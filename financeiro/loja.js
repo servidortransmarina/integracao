@@ -6,8 +6,6 @@ if (brandLogo) brandLogo.src = LOGO_FILIPPINI_DATA;
 /* =====================================================================
    FONTE DE DADOS: aba BASE da planilha Google Sheets publicada
    ===================================================================== */
-const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRpZhl2Vd3-lbag6mBOrtvNdlasYVf5BM8YN8HP9HE1NN-PRRwC_PKQHkOM6i9S9w/pub?gid=332649295&single=true&output=csv';
-const GOOGLE_DEPOSITS_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRpZhl2Vd3-lbag6mBOrtvNdlasYVf5BM8YN8HP9HE1NN-PRRwC_PKQHkOM6i9S9w/pub?gid=149122484&single=true&output=csv';
 const STORAGE_DEPOSITOS_KEY = 'filippini_depositos_snapshot_v1';
 let DEPOSITOS = [];
 // Só validamos saldos quando há pelo menos um depósito real carregado da fonte.
@@ -194,7 +192,7 @@ const CALENDARIO_CB = [
 ];
 
 const fmtBRL = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const fmtDate = d => { const [y,m,day]=d.split('-'); return `${day}/${m}/${y}`; };
+const fmtDate = d => { const [y,m,day]=String(d||"").split("-"); return escH(`${day}/${m}/${y}`); };
 const uniqueSorted = arr => [...new Set(arr)].sort((a,b)=> a>b?1:a<b?-1:0);
 
 let sortKeyV='viagem_id', sortDirV=1;
@@ -705,7 +703,7 @@ function drawViagemDoc(doc, viagem, y0){
 }
 
 function gerarPdfViagem(id){
-  const viagem = VIAGENS.find(v=>v.viagem_id===id);
+  const viagem = VIAGENS.find(v=>String(v.viagem_id)===String(id));
   if(!viagem) return;
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
@@ -906,6 +904,8 @@ function getCBWeekTrips(){
   const week=getSelectedCBWeek();
   return {week,trips:VIAGENS.filter(v=>v.data>=week[1]&&v.data<=week[2]).sort((a,b)=>a.data.localeCompare(b.data)||a.viagem_id-b.viagem_id)};
 }
+/* texto que vem da planilha enviada vai escapado para a tela (um arquivo com <tags> não vira código) */
+function escH(t){return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function cbTripStoreText(v){
   return v.kit.map(k=>`${k.destino||`Loja ${k.loja}`}${k.ordem!=null?` · OT ${k.ordem}`:''}`).join(' | ');
 }
@@ -914,7 +914,7 @@ function renderCBTrips(){
   const body=document.getElementById('tblCBTrips');
   if(!body)return;
   document.getElementById('cbTripsPeriod').textContent=`Semana do relatório: ${fmtDate(week[1])} a ${fmtDate(week[2])} · Relação extraída da BASE, sem aplicar outros filtros.`;
-  body.innerHTML=trips.map(v=>`<tr><td class="viagem-id">#${v.viagem_id}</td><td>${fmtDate(v.data)}</td><td>${v.motorista}</td><td>${cbTripStoreText(v)}</td><td class="num">${fmtBRL(v.frete_tabela)}</td><td class="num">${fmtBRL(v.valor_total4)}</td></tr>`).join('');
+  body.innerHTML=trips.map(v=>`<tr><td class="viagem-id">#${escH(v.viagem_id)}</td><td>${fmtDate(v.data)}</td><td>${escH(v.motorista)}</td><td>${escH(cbTripStoreText(v))}</td><td class="num">${fmtBRL(v.frete_tabela)}</td><td class="num">${fmtBRL(v.valor_total4)}</td></tr>`).join('');
   const totalFrete=trips.reduce((sum,v)=>sum+v.frete_tabela,0),totalValor=trips.reduce((sum,v)=>sum+v.valor_total4,0);
   document.getElementById('tblCBTripsFoot').innerHTML=trips.length?`<tr><th colspan="4">Total da semana</th><th class="num">${fmtBRL(totalFrete)}</th><th class="num">${fmtBRL(totalValor)}</th></tr>`:'';
   document.getElementById('cbTripsCount').textContent=trips.length?`${trips.length} viagem(ns) no período · Valores somados uma vez por viagem.`:'Nenhuma viagem encontrada para esta semana nos dados carregados. Atualize a BASE para conferir o período.';
@@ -1086,13 +1086,13 @@ function render(){
   });
   document.getElementById('tblViagens').innerHTML = sortedV.map(v=>`
     <tr>
-      <td class="viagem-id">#${v.viagem_id}</td>
+      <td class="viagem-id">#${escH(v.viagem_id)}</td>
       <td>${fmtDate(v.data)}</td>
-      <td>${v.motorista}</td>
-      <td>${v.kit.map(k=>`<span class="kit-badge"><b>${k.loja}</b> ${k.destino.split(' - ')[0]}${k.ordem?` · ord ${k.ordem}`:''}</span>`).join('')}</td>
+      <td>${escH(v.motorista)}</td>
+      <td>${v.kit.map(k=>`<span class="kit-badge"><b>${escH(k.loja)}</b> ${escH(String(k.destino||'').split(' - ')[0])}${k.ordem?` · ord ${escH(k.ordem)}`:''}</span>`).join('')}</td>
       <td class="num">${fmtBRL(v.frete_tabela)}</td>
       <td class="num">${fmtBRL(v.valor_total4)}</td>
-      <td><button class="btn-pdf-row" onclick="gerarPdfViagem(${v.viagem_id})">PDF</button></td>
+      <td><button class="btn-pdf-row" onclick="gerarPdfViagem(${JSON.stringify(String(v.viagem_id)).replace(/"/g,'&quot;')})">PDF</button></td>
     </tr>`).join('');
   document.getElementById('rowCountViagens').textContent = `${sortedV.length} viagem(ns) exibida(s)`;
 
@@ -1103,12 +1103,12 @@ function render(){
   });
   document.getElementById('tblOrdens').innerHTML = sortedO.map(l=>`
     <tr>
-      <td class="viagem-id">#${l.viagem_id}</td>
+      <td class="viagem-id">#${escH(l.viagem_id)}</td>
       <td>${fmtDate(l.data)}</td>
-      <td>${l.motorista}</td>
-      <td>${l.loja}</td>
-      <td>${l.destino}</td>
-      <td>${l.ordem ?? '-'}</td>
+      <td>${escH(l.motorista)}</td>
+      <td>${escH(l.loja)}</td>
+      <td>${escH(l.destino)}</td>
+      <td>${escH(l.ordem ?? '-')}</td>
     </tr>`).join('');
   document.getElementById('rowCountOrdens').textContent = `${sortedO.length} loja(s)/ordem(ns) exibida(s)`;
 

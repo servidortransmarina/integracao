@@ -2,14 +2,15 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdnjs.cloudflare.com https://cdn.sheetjs.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://drive.google.com https://drive.usercontent.google.com https://*.googleusercontent.com; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' blob: data: https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Financeiro › Loja</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-  <link rel="stylesheet" href="loja.css?v=52">
+  <link rel="stylesheet" href="loja.css?v=53">
 </head>
 <body>
 <div class="wrap">
@@ -308,7 +309,7 @@
   </button>
   <button class="siren-email" id="sirenEmail" type="button" hidden>Enviar e-mail de excedente</button>
   <button class="siren-email" id="advanceEmailOpen" type="button">E-mail - Antecipação</button>
-  <a class="siren-email" id="outlookLogin" href="https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=9199bf20-a13f-4107-85dc-02114787ef48&amp;scope=https%3A%2F%2Foutlook.office.com%2F.default%20openid%20profile%20offline_access&amp;redirect_uri=https%3A%2F%2Foutlook.live.com%2Fmail%2F&amp;client-request-id=9f29d6ed-29f6-476b-157d-67c6af9850ea&amp;response_mode=fragment&amp;client_info=1&amp;clidata=1&amp;prompt=select_account&amp;nonce=01a0eeeb-5aa5-7462-9bf6-682b5322a760&amp;state=eyJpZCI6IjAxYTBlZWViLTVhYTMtN2Y4Mi1iNzZiLTRkYjZhZDJiMGVmZiIsIm1ldGEiOnsiaW50ZXJhY3Rpb25UeXBlIjoicmVkaXJlY3QifX0%3D%7CaHR0cHM6Ly9vdXRsb29rLmxpdmUuY29tL21haWwvP2N1bHR1cmU9cHQtYnImY291bnRyeT1icg%7CeyJwcm9tcHQiOiJzZWxlY3RfYWNjb3VudCJ9&amp;claims=%7B%22id_token%22%3A%7B%22signin_state%22%3A%7B%22essential%22%3Afalse%7D%2C%22login_hint%22%3A%7B%22essential%22%3Afalse%7D%7D%2C%22access_token%22%3A%7B%22xms_cc%22%3A%7B%22values%22%3A%5B%22CP1%22%5D%7D%7D%7D&amp;x-client-SKU=msal.js.browser&amp;x-client-VER=5.19.0&amp;response_type=code&amp;code_challenge=7MgGJPPvsEiosRbjDZz61rkzoJ8mkmvyYeoSL_ZhokI&amp;code_challenge_method=S256&amp;cobrandid=ab0455a0-8d03-46b9-b18b-df2f57b9e44c&amp;fl=dob%2Cflname%2Cwld" target="_blank" rel="noopener noreferrer">Acessar Outlook 365</a>
+  <a class="siren-email" id="outlookLogin" href="https://outlook.office.com/mail/" target="_blank" rel="noopener noreferrer">Acessar Outlook 365</a>
 </div>
 
 
@@ -326,6 +327,6 @@
     </div>
   </section>
 </div>
-<script src="loja.js?v=52"></script>
+<script src="loja.js?v=53"></script>
 </body>
 </html>
