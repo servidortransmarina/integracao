@@ -1,0 +1,65 @@
+/* Toque — resposta visual imediata (ver js/toque.js). Vale para o Hub e para as telas de dentro. */
+
+/* botão esperando o servidor: na hora o cursor muda e não aceita clique duplo; a faixa de "trabalhando" aparece se demorar mais que um piscar */
+.toque-ocupado{cursor:progress!important;pointer-events:none}
+.toque-rel{position:relative}
+.toque-ocupado::after{content:"";position:absolute;left:10%;right:10%;bottom:3px;height:2px;border-radius:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,currentColor,transparent) no-repeat;background-size:40% 100%;opacity:0;
+  animation:toqueFaixa 1s linear .12s infinite,toqueAparece .15s ease .12s forwards}
+@keyframes toqueFaixa{from{background-position:-40% 0}to{background-position:140% 0}}
+@keyframes toqueAparece{to{opacity:.55}}
+
+/* gravou: pulso verde (o ✓ entra por cima, trocando com desfoque) — errou: treme com borda vermelha */
+.toque-ok{animation:toquePulso .7s ease-out}
+@keyframes toquePulso{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 10px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+.toque-erro{animation:toqueTreme .4s ease-in-out;box-shadow:0 0 0 2px rgba(220,38,38,.55)}
+@keyframes toqueTreme{0%,100%{translate:0}20%{translate:-5px}40%{translate:5px}60%{translate:-3px}80%{translate:3px}}
+.toque-simbolo{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.25em;font-weight:800;pointer-events:none;z-index:2}
+
+/* janela fechando: cópia só para a animação de saída */
+.toque-fantasma{position:fixed;inset:0;z-index:100000;pointer-events:none;background:rgba(17,24,39,.35)}
+
+/* tela de dentro carregando: esqueleto na hora */
+.toque-com-esqueleto{position:relative}
+.toque-esqueleto{position:absolute;inset:0;z-index:2;padding:18px;display:flex;flex-direction:column;gap:14px;background:var(--bg,#f3f4f6);border-radius:12px;pointer-events:none}
+.toque-esqueleto i{display:block;height:18px;border-radius:8px;background:linear-gradient(90deg,#e5e9ee 0%,#f3f5f8 40%,#e5e9ee 80%) 0 0/300% 100%;animation:toqueBrilho 1.2s linear infinite}
+.toque-esqueleto i:nth-child(1){width:38%;height:26px}.toque-esqueleto i:nth-child(2){width:62%}.toque-esqueleto i:nth-child(3){height:120px}.toque-esqueleto i:nth-child(4){width:80%}.toque-esqueleto i:nth-child(5){height:90px}
+@keyframes toqueBrilho{from{background-position:100% 0}to{background-position:-50% 0}}
+.toque-frame-entrando{opacity:0}
+iframe{transition:opacity .18s ease}
+
+/* puxar para atualizar (celular) */
+html.toque-ptr,html.toque-ptr body{overscroll-behavior-y:contain}
+.toque-puxar{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;z-index:9998;transform:translate(-50%,-48px);opacity:0;pointer-events:none;
+  display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:999px;background:#fff;color:#1f2937;font:600 13px/1 system-ui,sans-serif;
+  box-shadow:0 4px 16px rgba(15,23,42,.18);border:1px solid rgba(15,23,42,.08)}
+.toque-puxar-ic{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#eef2ff;color:var(--primary,#4f46e5);font-weight:800;font-size:15px}
+.toque-puxar.pronto .toque-puxar-ic{background:var(--primary,#4f46e5);color:#fff}
+.toque-puxar.girando .toque-puxar-ic{animation:toqueGira .8s linear infinite}
+.toque-puxar.ok .toque-puxar-ic{background:#16a34a;color:#fff}
+.toque-puxar.erro .toque-puxar-ic{background:#dc2626;color:#fff}
+@keyframes toqueGira{to{transform:rotate(360deg)}}
+
+/* avisos e mensagens aparecem por uma máscara (revelação), não "pulando" */
+.toast.show{animation:toqueRevela .32s cubic-bezier(.2,.8,.2,1)!important}
+.msg.show{animation:toqueRevelaDesce .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes toqueRevela{from{clip-path:inset(0 100% 0 0 round 8px);opacity:.4}to{clip-path:inset(0 0 0 0 round 8px);opacity:1}}
+@keyframes toqueRevelaDesce{from{clip-path:inset(0 0 100% 0 round 8px)}to{clip-path:inset(0 0 0 0 round 8px)}}
+.pop{animation:toqueMenu .2s cubic-bezier(.2,.8,.2,1);transform-origin:var(--toque-origem,top right)}
+@keyframes toqueMenu{from{clip-path:circle(0 at var(--toque-origem,100% 0));opacity:.5}to{clip-path:circle(150% at var(--toque-origem,100% 0));opacity:1}}
+
+/* Fitts: no celular, tudo que se toca tem pelo menos ~44 px de alvo */
+@media (pointer:coarse){
+  .modal-x{width:40px;height:40px}
+  .btn-nota,.btn-link,.crit-chip,.ax-del,.online-ind,.chip,.oc-op,.pd-nav{position:relative}
+  /* área de toque maior que o desenho (o visual não muda) */
+  .modal-x::before,.btn-nota::before,.btn-link::before,.crit-chip::after,.ax-del::after,.online-ind::after,.item-ocultar::after,.pd-nav::after{content:"";position:absolute;inset:-8px -4px}
+  .chip{min-height:34px}
+  .oc-op{min-height:36px}
+  .btn.small{min-height:36px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .toque-ocupado::after,.toque-ok,.toque-erro,.toast.show,.msg.show,.pop,.toque-puxar.girando .toque-puxar-ic,.toque-esqueleto i{animation:none!important}
+  .toque-puxar,iframe{transition:none!important}
+}

@@ -8,7 +8,7 @@ const PontoHub = {
     if (!this.frame) {
       this.pronto = false;
       this.frame = h('iframe', { src: 'ponto/index.html', title: 'Gestão de Ponto', class: 'ponto-frame', loading: 'eager' });
-      raiz.append(this.frame);
+      raiz.append(this.frame); if (window.Toque) Toque.aguardarFrame(this.frame);
       window.addEventListener('resize', this._aj = () => this.ajustar());
     }
     this.aba = aba; this.ajustar();

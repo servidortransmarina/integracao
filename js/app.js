@@ -94,8 +94,21 @@ const App = {
     $('#auth').hidden = true; $('#app').hidden = false; corBarra('#f3f4f6');
     this.montarUsuario(); this.montarNavegacao();
     if (login.trocarSenha) { exigirTrocaSenha(() => this.recarregar()); return; }
-    if (login.dados && login.dados.sucesso) { this.dados = login.dados; delete login.dados; await this.aplicarDados(); return; }
-    await this.recarregar();
+    if (login.dados && login.dados.sucesso) { this.dados = login.dados; delete login.dados; await this.aplicarDados(); this.adiantar(); return; }
+    await this.recarregar(); this.adiantar();
+  },
+  /** Com a pessoa parada, já baixa para o aparelho as telas de dentro que ela pode abrir (Ponto, Escalas, Financeiro):
+      quando tocar, abrem na hora em vez de esperar o download (no 4G são ~300 KB). Só arquivos do site, nada do servidor. */
+  adiantar() {
+    if (this._adiantou) return; this._adiantou = true;
+    const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+    const v = '?v=' + Online.VERSAO, sis = this.sistemasDoPerfil().map(x => x.id), lista = [];
+    if (sis.indexOf('ponto') >= 0) lista.push('ponto/index.html', 'ponto/ponto.css' + v, 'ponto/ponto.js' + v);
+    if (sis.indexOf('escalas') >= 0) lista.push('escalas/index.html', 'escalas/escalas.css' + v, 'escalas/escalas.js' + v);
+    if (sis.indexOf('financeiro') >= 0) lista.push('financeiro/rota.html', 'financeiro/rota.css' + v, 'financeiro/rota.js' + v, 'financeiro/loja.html', 'financeiro/loja.css' + v, 'financeiro/loja.js' + v);
+    if (!lista.length) return;
+    const vai = () => { let i = 0; const um = () => { if (i >= lista.length || !this.sessao) return; fetch(lista[i++], { credentials: 'same-origin' }).catch(() => {}).finally(() => setTimeout(um, 150)); }; um(); };
+    setTimeout(() => (window.requestIdleCallback || setTimeout)(vai, { timeout: 4000 }), 2500);
   },
 
   async recarregar(silencioso) {
@@ -121,6 +134,11 @@ const App = {
       if (!this.dados) { $('#gfRoot').hidden = true; const c = limpar($('#hubConteudo')); c.hidden = false; c.append(h('div', { class: 'card' }, h('h2', { text: 'Não consegui carregar os dados' }), h('p', { class: 'hint', text: e.message }), h('button', { class: 'btn', text: 'Tentar de novo', onclick: () => this.recarregar() }))); }
       return; }
     setLoading(false); await this.aplicarDados();
+  },
+  /** Puxar para atualizar (celular): a pessoa está olhando, então vai na frente da fila, sem a tela de "carregando". */
+  async atualizarAgora() {
+    const d = await API.chamar('getBootstrap', {}, { mudo: true });
+    if (!this.sessao) return; this.dados = d; await this.aplicarDados();
   },
   /** ATUALIZAÇÃO AUTOMÁTICA: o servidor manda a versão dos dados desta tela. O aviso de "online" (a cada 30 s) traz a versão
       atual; se mudou por causa de outra pessoa ou de um robô, atualiza sozinho por trás (sem atrapalhar quem está digitando). */
@@ -196,6 +214,8 @@ const App = {
     const r = ancora.getBoundingClientRect(), w = pop.offsetWidth, hh = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, paraCima ? r.left : r.right - w)) + 'px';
     pop.style.top = (paraCima ? Math.max(8, r.top - hh - 8) : r.bottom + 8) + 'px';
+    // o menu se revela a partir do nome/foto tocado
+    const pr = pop.getBoundingClientRect(); pop.style.setProperty('--toque-origem', Math.round(r.left + r.width / 2 - pr.left) + 'px ' + Math.round((paraCima ? r.top : r.bottom) - pr.top) + 'px');
   },
 
   /** Quem também dirige troca entre o perfil dele e o modo motorista (checklist, abastecimento, defeito…). */
@@ -380,6 +400,7 @@ const App = {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (window.Toque) Toque.puxarParaAtualizar(() => App.atualizarAgora(), () => !!App.sessao && window.innerWidth <= 820 && !$('#app').hidden && (!$('#hubConteudo').hidden || !$('#gfRoot').hidden) && !$('.overlay.show') && !$('#perfilPop'), () => [$('#hubConteudo'), $('#gfRoot')]);
   API.aoExpirar = () => { if (App.sessao) { toast('Sua sessão expirou. Entre novamente.', true); App.limparSessao(); } };
   document.addEventListener('click', e => { const p = $('#perfilPop'); if (p && !p.contains(e.target)) p.remove(); const o = $('#ocultarPop'); if (o && !o.contains(e.target)) o.remove(); });
   (function () {
@@ -423,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '57',
+  VERSAO: '58',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

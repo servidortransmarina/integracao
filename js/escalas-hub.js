@@ -7,7 +7,7 @@ const EscHub = {
     if (!this.frame) {
       this.pronto = false;
       this.frame = h('iframe', { src: 'escalas/index.html', title: 'Escalas', class: 'fin-frame esc-frame', loading: 'eager' });
-      raiz.append(this.frame);
+      raiz.append(this.frame); if (window.Toque) Toque.aguardarFrame(this.frame);
       window.addEventListener('resize', this._aj = () => this.ajustar());
     }
     this.aba = aba; this.ajustar();

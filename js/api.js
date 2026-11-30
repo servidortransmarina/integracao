@@ -40,7 +40,10 @@ const API = {
       const p = this._filaFundo.then(() => this.ocioso()).then(() => this._enviar(action, data, opc, true));
       this._filaFundo = p.catch(() => {}); return p;
     }
-    return this._enviar(action, data, opc, false);
+    const p = this._enviar(action, data, opc, false);
+    // o botão que a pessoa tocou mostra na hora que está trabalhando, e pulsa ✓ quando gravou (js/toque.js)
+    if (!(opc && opc.mudo) && window.Toque) try { Toque.acao(p, action === 'ponto' ? data && data.acao : action === 'lote' ? 'gravar' : action); } catch (e) { /* só visual */ }
+    return p;
   },
   async _enviar(action, data, opc, fundo) {
     let r;

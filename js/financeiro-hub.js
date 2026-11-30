@@ -66,7 +66,7 @@ const FinHub = {
     if (!this.frames[area]) {
       this.pronto[area] = false;
       const f = h('iframe', { src: this.AREAS[area].src, title: this.AREAS[area].titulo, class: 'fin-frame', loading: 'eager' });
-      this.frames[area] = f; raiz.append(f);
+      this.frames[area] = f; raiz.append(f); if (window.Toque) Toque.aguardarFrame(f);
       if (!this._aj) window.addEventListener('resize', this._aj = () => this.ajustar());
     }
     this.ajustar();

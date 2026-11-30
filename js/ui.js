@@ -39,7 +39,7 @@ const OLHO_RISCADO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="
 function comOlho(input) {
   const b = h('button', { type: 'button', class: 'senha-olho', title: 'Mostrar senha', 'aria-label': 'Mostrar senha', 'aria-pressed': 'false' });
   b.innerHTML = OLHO_SVG;      // SVG fixo, sem dado de ninguém
-  b.onclick = () => { const ver = input.type === 'password'; input.type = ver ? 'text' : 'password'; b.innerHTML = ver ? OLHO_RISCADO_SVG : OLHO_SVG; b.title = ver ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', ver ? 'true' : 'false'); input.focus(); };
+  b.onclick = () => { const ver = input.type === 'password'; input.type = ver ? 'text' : 'password'; const troca = () => { b.innerHTML = ver ? OLHO_RISCADO_SVG : OLHO_SVG; }; if (window.Toque) Toque.cruzar(b, troca); else troca(); b.title = ver ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', ver ? 'true' : 'false'); input.focus(); };
   return h('div', { class: 'senha-box' }, input, b);
 }
 function campo(rotulo, input, dica) { return h('div', { class: 'field' }, h('label', { text: rotulo }), input.type === 'password' ? comOlho(input) : input, dica ? h('div', { class: 'hint', text: dica }) : null); }
@@ -108,8 +108,9 @@ const Visor = {
     const ov = h('div', { class: 'visor', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Fotos', onclick: e => { if (e.target === ov || e.target.classList.contains('vs-palco')) fechar(); } },
       h('div', { class: 'vs-topo' }, cont, leg, h('button', { class: 'vs-x', type: 'button', 'aria-label': 'Fechar', text: '✕', onclick: fechar })),
       h('div', { class: 'vs-palco' }, carregando, img), seta('esq', -1), seta('dir', 1));
-    ov.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
-    ov.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) ir(at + (dx < 0 ? 1 : -1)); x0 = null; });
+    // deslizar: a foto segue o dedo; com uma foto só, estica e volta (elástico)
+    if (window.Toque) Toque.deslizar(ov, img, { temAnterior: () => fotos.length > 1, temProxima: () => fotos.length > 1, ir: n => ir(at + n) });
+    else { ov.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true }); ov.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) ir(at + (dx < 0 ? 1 : -1)); x0 = null; }); }
     window.addEventListener('keydown', tecla, true); document.body.append(ov); ir(at);
   }
 };
