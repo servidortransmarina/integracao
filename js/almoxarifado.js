@@ -35,7 +35,17 @@ const Almox = {
   movs() { return (App.dados && App.dados.movEstoque) || []; },
   k: n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
   porNome(nome) { const k = this.k(nome); return k ? this.todasPecas().find(p => this.k(p.nome) === k) || null : null; },
-  porId(id) { return this.todasPecas().find(p => String(p.id) === String(id)) || null; },
+  porId(id) { return this.idx().porId.get(String(id)) || null; },
+  /** Índices montados uma vez por desenho (antes: cada linha da lista varria todas as peças e movimentações). */
+  idx() {
+    const ps = this.todasPecas(), ms = this.movs(), x = this._ix;
+    if (x && x.ps === ps && x.ms === ms && x.np === ps.length && x.nm === ms.length) return x;
+    const porId = new Map(), ent = new Map();
+    ps.forEach(p => porId.set(String(p.id), p));
+    ms.forEach(m => { if (m.tipo === 'ENTRADA' && Number(m.valorUnit) > 0) { const k = String(m.pecaId); if (!ent.has(k)) ent.set(k, []); ent.get(k).push(m); } });
+    this._ix = { ps, ms, np: ps.length, nm: ms.length, porId, ent }; setTimeout(() => { this._ix = null; }, 0);
+    return this._ix;
+  },
   qtd: p => Number(p && p.quantidade) || 0,
   min: p => Number(p && p.estoqueMinimo) || 0,
   un: p => (p && p.unidade) || 'un',
@@ -53,7 +63,7 @@ const Almox = {
   baixas() { return this.pecas().filter(p => this.situacao(p) !== 'ok'); },
   fornecedores() { const s = new Set(); this.movs().forEach(m => { if (m.fornecedor && String(m.fornecedor).toLowerCase() !== 'oficina') s.add(String(m.fornecedor)); }); return Array.from(s).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
   /** Compras (com preço) de uma peça, mais nova primeiro. */
-  compras(pid) { return this.recentes(this.movs().filter(m => String(m.pecaId) === String(pid) && m.tipo === 'ENTRADA' && Number(m.valorUnit) > 0)); },
+  compras(pid) { return this.recentes(this.idx().ent.get(String(pid)) || []); },
   /** Mais novo primeiro: data, hora do lançamento e, no empate, a ordem da planilha. */
   recentes(lista) { return lista.map((m, i) => [m, i]).sort((a, b) => (String(b[0].data).slice(0, 10) + String(b[0].criadoEm)).localeCompare(String(a[0].data).slice(0, 10) + String(a[0].criadoEm)) || b[1] - a[1]).map(x => x[0]); },
   mediana(arr) { const a = arr.slice().sort((x, y) => x - y), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : 0; },
@@ -95,10 +105,13 @@ const Almox = {
   telaEstoque() {
     const todas = this.pecas(), baixas = this.baixas(), valorTotal = todas.reduce((t, p) => t + Math.max(0, this.qtd(p)) * (Number(p.custoUnit) || 0), 0);
     const q = this.k(this.busca);
-    const lista = todas.filter(p => (!q || this.k(p.nome + ' ' + (p.marca || '') + ' ' + (p.codigo || '') + ' ' + (p.categoria || '') + ' ' + (p.localizacao || '')).includes(q)) && (!this.filtro || (this.filtro === 'baixo' ? this.situacao(p) !== 'ok' : this.situacao(p) === 'sem')))
+    const chaveBusca = p => this.k(p.nome + ' ' + (p.marca || '') + ' ' + (p.codigo || '') + ' ' + (p.categoria || '') + ' ' + (p.localizacao || ''));
+    const lista = todas.filter(p => (!this.filtro || (this.filtro === 'baixo' ? this.situacao(p) !== 'ok' : this.situacao(p) === 'sem')))
       .sort((a, b) => { const o = { sem: 0, baixo: 1, ok: 2 }; return (o[this.situacao(a)] - o[this.situacao(b)]) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'); });
     const busca = h('input', { type: 'search', autocomplete: 'off', id: 'axBusca', class: 'ax-busca', placeholder: 'Buscar peça, marca, código ou local…', value: this.busca, 'aria-label': 'Buscar peça' });
-    busca.oninput = () => { this.busca = busca.value; const pos = busca.selectionStart; App.abrirAba(App.aba); const b = $('#axBusca'); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) {} } };
+    // a busca esconde/mostra as linhas na hora: não redesenha a tela (no celular o teclado não pisca e não trava digitando)
+    const filtrar = () => { const qq = this.k(this.busca); let n = 0; $$('#axTbody tr[data-k]').forEach(tr => { const ok = !qq || tr.dataset.k.includes(qq); tr.hidden = !ok; if (ok) n++; }); const v = $('#axSemBusca'); if (v) v.hidden = n > 0; };
+    busca.oninput = () => { this.busca = busca.value; filtrar(); };
     const filtroBtn = (v, t, n) => h('button', { type: 'button', class: 'ax-filtro' + (this.filtro === v ? ' on' : ''), 'aria-pressed': this.filtro === v ? 'true' : 'false', onclick: () => { this.filtro = v; App.abrirAba(App.aba); } }, t, n != null ? h('b', { text: String(n) }) : null);
     const topo = h('div', { class: 'ax-topo' },
       h('div', { class: 'ax-resumo' },
@@ -118,7 +131,7 @@ const Almox = {
       const acoes = this.soLeitura() ? h('td') : h('td', { class: 'ax-tdacoes' },
         h('button', { type: 'button', class: 'btn small secondary', text: 'Saída', title: 'Tirar do estoque', onclick: e => { e.stopPropagation(); this.abrirSaida(p); } }),
         h('button', { type: 'button', class: 'btn small secondary', text: 'Contar', title: 'Corrigir a quantidade pela contagem da prateleira', onclick: e => { e.stopPropagation(); this.abrirContagem(p); } }));
-      return h('tr', { class: 'ax-lin ' + this.situacao(p), tabindex: '0', onclick: () => this.abrirPeca(p), onkeydown: e => { if (e.key === 'Enter') this.abrirPeca(p); } },
+      return h('tr', { class: 'ax-lin ' + this.situacao(p), tabindex: '0', dataset: { k: chaveBusca(p) }, hidden: q && !chaveBusca(p).includes(q) ? true : null, onclick: () => this.abrirPeca(p), onkeydown: e => { if (e.key === 'Enter') this.abrirPeca(p); } },
         h('td', { class: 'ax-nome' }, h('b', { text: p.nome }), h('small', { text: [p.marca, p.codigo, p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })),
         h('td', { class: 'ax-q' }, h('b', { text: this.num(this.qtd(p)) + ' ' + this.un(p) }), this.selo(p), this.min(p) ? h('small', { text: 'mínimo ' + this.num(this.min(p)) }) : null),
         h('td', { class: 'ax-n', dataset: { rot: 'Custo médio' } }, Number(p.custoUnit) > 0 ? this.moeda(p.custoUnit) : h('span', { class: 'ax-dim', text: '—' })),
@@ -126,7 +139,7 @@ const Almox = {
     });
     const tabela = h('div', { class: 'card ax-card' }, h('div', { class: 'ax-tab' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', { text: 'Peça' }), h('th', { text: 'Em estoque' }), h('th', { class: 'ax-n', text: 'Custo médio' }), h('th', { class: 'ax-n', text: 'Último preço' }), h('th'))),
-      h('tbody', {}, linhas.length ? linhas : h('tr', {}, h('td', { colspan: '5', class: 'ax-vazio-l', text: 'Nenhuma peça com esse filtro.' }))))));
+      h('tbody', { id: 'axTbody' }, linhas, h('tr', { id: 'axSemBusca', hidden: linhas.length && (!q || lista.some(p => chaveBusca(p).includes(q))) ? true : null }, h('td', { colspan: '5', class: 'ax-vazio-l', text: 'Nenhuma peça com esse filtro.' }))))));
     return h('div', {}, topo, barra, tabela);
   },
   rotuloMov(m) {
@@ -150,7 +163,7 @@ const Almox = {
     const q = this.k(this.buscaMov), todos = this.recentes(this.movs());
     const lista = todos.filter(m => (!this.tipoMov || (this.tipoMov === 'manut' ? !!m.manutencaoId : m.tipo === this.tipoMov)) && (!q || this.k([(this.porId(m.pecaId) || {}).nome, m.placa, m.fornecedor, m.notaNum, m.obs, m.nome].join(' ')).includes(q)));
     const busca = h('input', { type: 'search', autocomplete: 'off', id: 'axBuscaMov', class: 'ax-busca', placeholder: 'Buscar peça, placa, loja ou nota…', value: this.buscaMov, 'aria-label': 'Buscar movimentação' });
-    busca.oninput = () => { this.buscaMov = busca.value; const pos = busca.selectionStart; App.abrirAba(App.aba); const b = $('#axBuscaMov'); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) {} } };
+    busca.oninput = () => { this.buscaMov = busca.value; clearTimeout(this._tBusca); this._tBusca = setTimeout(() => { const b0 = $('#axBuscaMov'); if (!b0) return; const pos = b0.selectionStart; App.abrirAba(App.aba); const b = $('#axBuscaMov'); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) {} } }, 250); };
     const sel = h('select', { 'aria-label': 'Tipo de movimentação', onchange: e => { this.tipoMov = e.target.value; App.abrirAba(App.aba); } },
       [['', 'Todas'], ['ENTRADA', 'Entradas (compras)'], ['SAIDA', 'Saídas'], ['manut', 'Usadas em manutenção'], ['AJUSTE', 'Contagens']].map(([v, t]) => h('option', { value: v, text: t, selected: this.tipoMov === v ? true : null })));
     const mostrar = lista.slice(0, this.limiteMov);
@@ -390,6 +403,7 @@ const Almox = {
         p: () => this.porNome(peca.value), q: () => this.valor(qtd.value) || (qtd.value.trim() ? NaN : 1),
         origem: () => origem, v: () => this.valor(vu.value), comp: () => comp.value.trim() ? this.valor(comp.value) : 0,
         custo: () => { const q = r.q(); if (!(q > 0)) return 0; if (origem === 'estoque') { const p = r.p(); return p ? q * (Number(p.custoUnit) || 0) : 0; } return origem === 'compra' && r.v() > 0 ? q * r.v() : 0; },
+        custoNota: () => { const q = r.q(); return origem === 'nota' && q > 0 && r.v() > 0 ? q * r.v() : 0; },
         suspeito: false
       };
       const pinta = () => {
@@ -408,7 +422,7 @@ const Almox = {
           r.suspeito = false; this.mostrarAviso(aviso, null);
         } else {
           const c = q > 0 && r.v() > 0 ? q * r.v() : 0, sobra = r.comp() > q ? r.comp() - q : 0;
-          info.textContent = (c ? (pl ? 'Previsto: ' : 'Peças: ') + this.moeda(c) + (origem === 'nota' ? ' (já está no valor do serviço, não soma de novo)' : ' (soma no valor da manutenção)') : '') + (sobra ? (c ? ' · ' : '') + 'sobra ' + this.num(sobra) + ' para o estoque' : '');
+          info.textContent = (c ? (pl ? 'Previsto: ' : 'Peças: ') + this.moeda(c) + (origem === 'nota' ? (op.naNota ? ' (faz parte do total da nota)' : ' (já está no valor do serviço, não soma de novo)') : ' (soma no valor da manutenção)') : '') + (sobra ? (c ? ' · ' : '') + 'sobra ' + this.num(sobra) + ' para o estoque' : '');
           if (!p && peca.value.trim().length > 1) info.textContent += (info.textContent ? ' · ' : '') + 'peça nova: vai para o almoxarifado';
           const ck = p && r.v() > 0 ? this.checarPreco(p, r.v(), q) : null; r.suspeito = !!ck; this.mostrarAviso(aviso, ck, vu, () => { pinta(); mudou(); });
         }
@@ -429,6 +443,7 @@ const Almox = {
       quantas: () => rows.length,
       atualizar: () => { rows.forEach(r => r.pinta()); botao(); },
       custo: () => this.r2(rows.reduce((t, r) => t + r.custo(), 0)),
+      custoNota: () => this.r2(rows.reduce((t, r) => t + r.custoNota(), 0)),
       precoSuspeito: () => rows.some(r => r.suspeito),
       obter: () => {
         const out = [];

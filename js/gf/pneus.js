@@ -291,10 +291,12 @@ function pneusRenderPainel(v, m) {
 /* Tabelas compactas: cada pneu cabe numa linha (ação principal + menu "Mais" com o resto). */
 const kmCurto = v => Math.round(Number(v) || 0).toLocaleString('pt-BR');
 function vidaCurta(p) { const r = p.recapagens || 0; return r === 0 ? 'Novo' : r + 'ª recap.'; }
+/* localeCompare com opções cria um comparador a cada chamada (30x mais lento numa lista grande): um só, reaproveitado */
+const COLL_NUM = new Intl.Collator('pt-BR', { numeric: true });
 function pneusRenderTabela() {
   const f = (document.getElementById('pneusFiltro').value || '').trim().toLowerCase();
   const lista = db.pneus.filter(p => !f || [p.codigo, p.marca, p.modelo, p.medida, p.placa, p.posicao, ROTULO_STATUS_PNEU[p.status]].join(' ').toLowerCase().includes(f))
-    .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true }));
+    .sort((a, b) => COLL_NUM.compare(String(a.codigo), String(b.codigo)));
   const el = document.getElementById('pneusTabela');
   if (!lista.length) { el.innerHTML = '<div class="empty">Nenhum pneu cadastrado.</div>'; return; }
   el.innerHTML = `<table class="pn-tab"><thead><tr><th>Pneu</th><th title="Vida do pneu · KM nesta vida / KM total">Vida · KM</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map(p => {

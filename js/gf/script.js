@@ -12,7 +12,8 @@ const unTempo = tipo => TEMPO_EM_DIAS.includes(tipo) ? 'dias' : 'meses';
 const LABEL_ULTIMA = { oleo: 'Último óleo do motor', alinhamento: 'Último alinhamento', oleo_caixa: 'Último óleo da caixa', oleo_diferencial: 'Último óleo do diferencial', engraxamento: 'Último engraxamento' };
 const CACHE_KEY = 'frotaCacheV13';
 
-function salvarCache() {}
+/** Chamado depois de toda mudança local nos dados: esquece os índices montados (a próxima consulta remonta). */
+function salvarCache() { _ultIdx = null; }
 
 /* ================= CAIXAS NATIVAS REFORMULADAS (PROMISSES) ================= */
 function confirmarCustom(titulo, msg) {
@@ -70,6 +71,15 @@ async function apiPost(action, data) {
     throw ultimo;
   });
 }
+
+/** Várias gravações numa ida só ao servidor (uma espera em vez de 3 ou 4 em fila). Servidor antigo sem "lote": manda uma por uma. */
+async function apiLote(acoes) {
+  acoes = acoes.filter(Boolean); if (!acoes.length) return null;
+  if (acoes.length === 1) return apiPost(acoes[0].action, acoes[0].data);
+  try { return await apiPost('lote', { acoes }); }
+  catch (e) { if (!/falta publicar/.test(e.message)) throw e; let r; for (const a of acoes) r = await apiPost(a.action, a.data); return r; }
+}
+const acaoLote = (action, data) => ({ action, data });
 
 function normalizarDadosDaPlanilha(raw) {
   const veiculos = (raw.veiculos || []).map(v => ({ placa: String(v.placa).trim().toUpperCase(), kmAtual: Number(v.kmAtual) || 0,
@@ -311,7 +321,18 @@ function renderManutTab() {
 
 function selecionarVeiculo(placa) { veiculoSel = placa; document.getElementById('manutListaWrap').style.display = 'none'; document.getElementById('manutDetalheWrap').style.display = 'block'; renderDetalhe(); }
 
-function ultimaManut(placa, tipo) { return db.manutencoes.filter(m => m.placa === placa && m.tipo === tipo && m.descricao !== 'Registro de KM').sort((a, b) => new Date(b.data) - new Date(a.data))[0] || null; }
+/* Última manutenção de cada caminhão/serviço: um índice montado de uma vez (antes: varria o histórico inteiro a cada pergunta, centenas de vezes por tela). */
+let _ultIdx = null;
+function ultimaManut(placa, tipo) {
+  const arr = db.manutencoes;
+  if (!_ultIdx || _ultIdx.arr !== arr || _ultIdx.n !== arr.length) {
+    const m = {}, t = {};
+    for (const x of arr) { if (x.descricao === 'Registro de KM') continue; const k = x.placa + '|' + x.tipo, ts = new Date(x.data).getTime(), v = isNaN(ts) ? -Infinity : ts;
+      if (!(k in m) || v > t[k]) { m[k] = x; t[k] = v; } }
+    _ultIdx = { arr, n: arr.length, m };
+  }
+  return _ultIdx.m[placa + '|' + tipo] || null;
+}
 function calcularLimite(placa, tipo) {
   garantirLimites(placa); const cfg = db.limites[placa][tipo]; if (!cfg) return null;
   const ult = ultimaManut(placa, tipo); if (!ult) return { temUltima: false, cfg };
@@ -501,7 +522,7 @@ async function salvarKmAtual() {
   db.manutencoes.push(registro);
   
   salvarCache(); renderDetalhe(); sincronizarAlertas(false); toast('Sincronizando KM...');
-  execBackground(async () => { await apiPost('addManutencao', registro); await apiPost('updateKmVeiculo', { placa: veiculoSel, kmAtual: val }); }, 'Erro ao salvar KM');
+  execBackground(async () => { await apiLote([acaoLote('addManutencao', registro), acaoLote('updateKmVeiculo', { placa: registro.placa, kmAtual: val })]); }, 'Erro ao salvar KM');
 }
 
 /* ---------- Classificação (preventiva, corretiva…) e criticidade (parar, cautela, normal) ---------- */
@@ -732,20 +753,31 @@ function abrirNotaServicos(op) {
   const salvar = h('button', { type: 'button', class: 'btn', text: 'Salvar' }), rows = [];
   const parse = x => { const n = parseNumeroBR(x); return isNaN(n) ? 0 : n; };
   const ehAg = () => modo.value === 'agendar';
+  // Duas formas de lançar a mesma nota: o valor do serviço já com as peças, ou o serviço só com a mão de obra e as peças
+  // ("veio na nota") com o valor delas. Vale a que fechar com o total; na segunda, as peças entram no valor do serviço ao salvar.
+  const pecasNota = () => Math.round(rows.reduce((t, r) => t + (r.ed ? r.ed.custoNota() : 0), 0) * 100) / 100;
+  const conferir = () => {
+    const soma = Math.round(rows.reduce((t, r) => t + parse(r.valor.value), 0) * 100) / 100, tot = parse(total.value), pn = pecasNota();
+    if (Math.abs(tot - soma) < 0.005) return { ok: true, separadas: false };
+    if (pn > 0 && Math.abs(tot - soma - pn) < 0.005) return { ok: true, separadas: true };
+    return { ok: false, separadas: false };
+  };
   const atualizar = () => {
     fData.hidden = fKm.hidden = ehAg(); fPrev.hidden = fCrit.hidden = !ehAg();
     rows.forEach(r => r.pintar());
-    const soma = Math.round(rows.reduce((t, r) => t + parse(r.valor.value), 0) * 100) / 100, tot = parse(total.value), dif = Math.round((tot - soma) * 100) / 100;
+    const soma = Math.round(rows.reduce((t, r) => t + parse(r.valor.value), 0) * 100) / 100, tot = parse(total.value), pn = pecasNota(), conta = conferir();
+    const dif = Math.round((tot - soma - (conta.separadas || (pn && !conta.ok) ? pn : 0)) * 100) / 100;
     limpar(rodape); rodape.className = 'nt-soma';
     if (tot > 0) {
-      if (Math.abs(dif) < 0.005) { rodape.classList.add('ok'); rodape.append(h('span', { text: '✓ A soma dos serviços bate com o total da nota (' + fmtMoeda(tot) + ').' })); }
+      if (conta.ok && !conta.separadas) { rodape.classList.add('ok'); rodape.append(h('span', { text: '✓ A soma dos serviços bate com o total da nota (' + fmtMoeda(tot) + ').' })); }
+      else if (conta.ok) { rodape.classList.add('ok'); rodape.append(h('span', { text: '✓ Serviços ' + fmtMoeda(soma) + ' + peças da nota ' + fmtMoeda(pn) + ' = total da nota (' + fmtMoeda(tot) + ').' })); }
       else {
-        rodape.classList.add('ruim'); rodape.append(h('span', { text: 'Serviços somam ' + fmtMoeda(soma) + ' de ' + fmtMoeda(tot) + ' — ' + (dif > 0 ? 'falta dividir ' + fmtMoeda(dif) : 'passou ' + fmtMoeda(-dif)) + '.' }));
+        rodape.classList.add('ruim'); rodape.append(h('span', { text: (pn ? 'Serviços ' + fmtMoeda(soma) + ' + peças da nota ' + fmtMoeda(pn) + ' = ' + fmtMoeda(soma + pn) : 'Serviços somam ' + fmtMoeda(soma)) + ' de ' + fmtMoeda(tot) + ' — ' + (dif > 0 ? (pn ? 'falta ' : 'falta dividir ') + fmtMoeda(dif) : 'passou ' + fmtMoeda(-dif)) + '.' }));
         const vazias = rows.filter(r => !r.valor.value.trim() && r.serv.value.trim());
         if (dif > 0 && vazias.length) rodape.append(h('button', { type: 'button', class: 'btn small secondary', text: vazias.length > 1 ? 'Dividir igual entre as ' + vazias.length + ' sem valor' : 'Pôr ' + fmtMoeda(dif) + ' na que está sem valor', onclick: () => {
           const cada = Math.floor(dif / vazias.length * 100) / 100; vazias.forEach((r, i) => { const vv = i === vazias.length - 1 ? Math.round((dif - cada * (vazias.length - 1)) * 100) / 100 : cada; r.valor.value = vv.toLocaleString('pt-BR', { minimumFractionDigits: 2 }); }); atualizar(); } }));
       }
-    } else rodape.append(h('span', { text: 'Total: ' + fmtMoeda(soma) + (rows.length > 1 ? ' em ' + rows.length + ' serviços' : '') + '. Preencha o total da nota para conferir a divisão.' }));
+    } else rodape.append(h('span', { text: 'Total: ' + fmtMoeda(soma + pn) + (pn ? ' (serviços ' + fmtMoeda(soma) + ' + peças da nota ' + fmtMoeda(pn) + ')' : '') + (rows.length > 1 ? ' em ' + rows.length + ' serviços' : '') + '. Preencha o total da nota para conferir a divisão.' }));
     const n = rows.filter(r => r.serv.value.trim()).length || rows.length;
     salvar.textContent = ehAg() ? (n > 1 ? 'Agendar ' + n + ' serviços' : 'Agendar serviço') : (n > 1 ? 'Salvar ' + n + ' manutenções' : 'Salvar manutenção');
   };
@@ -755,7 +787,7 @@ function abrirNotaServicos(op) {
     const valor = inp({ inputmode: 'decimal', placeholder: 'valor', value: l.valor ? Number(l.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', 'aria-label': 'Valor deste serviço' });
     const classe = h('select', { 'aria-label': 'Tipo de manutenção' }, Object.keys(CLASSES).map(k => h('option', { value: k, text: CLASSES[k] })));
     const leitura = h('div', { class: 'nt-leitura' }), x = h('button', { type: 'button', class: 'ax-x', title: 'Tirar este serviço', 'aria-label': 'Tirar este serviço', text: '✕' });
-    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => r.pintar(), planejar: () => ehAg() }) : null;
+    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true }) : null;
     const pecasBox = h('div', { class: 'nt-pecas' }, ed ? ed.el : null);
     const r = { serv, valor, classe, ed, el: null, mexeuClasse: false,
       ler: () => Servicos.ler(serv.value),
@@ -781,6 +813,7 @@ function abrirNotaServicos(op) {
     numerar(); r.pintar();
     return r;
   };
+  const atualizarRodape = () => { clearTimeout(atualizarRodape.t); atualizarRodape.t = setTimeout(atualizar, 0); };
   const numerar = () => rows.forEach((r, i) => { r.el.querySelector('.nt-n').textContent = (i + 1) + '.'; });
   (op.linhas && op.linhas.length ? op.linhas : [{}, {}]).forEach(l => novaLinha(l));
   [total, modo].forEach(e => e.addEventListener(e === modo ? 'change' : 'input', atualizar));
@@ -806,8 +839,12 @@ function abrirNotaServicos(op) {
       if (r.ed && r.ed.quantas()) { const ped = r.ed.obter(); if (ped.erro) { mensagem(msg, ped.erro); if (ped.campo) ped.campo.focus(); return; } item.pecas = ped.linhas; }
       itens.push(item);
     }
-    const tot = parse(total.value), soma = Math.round(itens.reduce((t, i) => t + i.valor, 0) * 100) / 100;
-    if (total.value.trim() && Math.abs(tot - soma) > 0.005) { mensagem(msg, 'A soma dos serviços (' + fmtMoeda(soma) + ') não bate com o total da nota (' + fmtMoeda(tot) + '). Divida o valor entre as linhas.'); return total.focus(); }
+    const tot = parse(total.value), conta = conferir();
+    if (total.value.trim() && !conta.ok) { const s0 = Math.round(itens.reduce((t, i) => t + i.valor, 0) * 100) / 100, pn = pecasNota();
+      mensagem(msg, 'Os valores não fecham com o total da nota (' + fmtMoeda(tot) + '): serviços ' + fmtMoeda(s0) + (pn ? ' + peças da nota ' + fmtMoeda(pn) : '') + '. Confira os valores.'); return total.focus(); }
+    // serviço lançado só com a mão de obra: a manutenção fica com o valor cheio (mão de obra + peças que vieram na nota)
+    if (conta.separadas || !total.value.trim()) usadas.forEach((r, i) => { const pn = r.ed ? r.ed.custoNota() : 0; if (pn && itens[i]) itens[i].valor = Math.round((itens[i].valor + pn) * 100) / 100; });
+    const soma = Math.round(itens.reduce((t, i) => t + i.valor, 0) * 100) / 100;
     let kmN = 0;
     if (!ag) {
       if (!data.value) { mensagem(msg, 'Preencha a data.'); return data.focus(); }
@@ -824,11 +861,13 @@ function abrirNotaServicos(op) {
       await apiPost('addNotaServicos', dados);
       md.fechar(); toast(ag ? itens.length + ' serviço(s) agendado(s).' : itens.length + (itens.length > 1 ? ' manutenções salvas.' : ' manutenção salva.'));
       if (!ag) execBackground(async () => {      // o que foi feito resolve o agendamento e o aviso daquele serviço
+        const lote = [];
         for (const it of itens) {
           const chave = normPeca(it.tipo === 'outro' ? it.descricao : it.tipo);
-          for (const a of db.agendamentos.filter(a => a.placa === placa && normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === chave && String(a.lote || '') !== dados.id)) await apiPost('deleteAgendamento', { id: a.id });
-          for (const a of db.alertas.filter(a => a.placa === placa && normPeca(a.tipo) === chave && a.status !== 'resolvido')) await apiPost('deleteAlerta', { id: a.id });
+          db.agendamentos.filter(a => a.placa === placa && normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === chave && String(a.lote || '') !== dados.id).forEach(a => lote.push(acaoLote('deleteAgendamento', { id: a.id })));
+          db.alertas.filter(a => a.placa === placa && normPeca(a.tipo) === chave && a.status !== 'resolvido').forEach(a => lote.push(acaoLote('deleteAlerta', { id: a.id })));
         }
+        for (let i = 0; i < lote.length; i += 20) await apiLote(lote.slice(i, i + 20));
         sincronizarAlertas(true);
       }, 'Erro ao atualizar os avisos');
     } catch (e) { salvar.disabled = false; salvar.textContent = t0; mensagem(msg, e.message); }
@@ -913,8 +952,9 @@ async function salvarManutencao() {
     const ag = { id: editando ? manutEditId : gerarId(), placa, tipo: tipoFinal, descricao: descricaoFinal, dataPrevista, valor, observacao, criadoEm: agOriginal ? agOriginal.criadoEm : hojeISO(), nome: nomeUsuario, classe: document.getElementById('mClasse').value, criticidade: document.getElementById('mCrit').value, pecas: pecas || [], lote: agOriginal ? agOriginal.lote || '' : '' };
     if (editando) { const idx = db.agendamentos.findIndex(a => a.id === manutEditId); if (idx >= 0) db.agendamentos[idx] = ag; } else { db.agendamentos.push(ag); }
     salvarCache(); renderTelaAtual(); toast(editando ? 'Agendamento atualizado...' : 'Agendamento salvo...');
-    execBackground(async () => { try { await apiPost(editando ? 'updateAgendamento' : 'addAgendamento', ag); } catch(e) { if(editando){ await apiPost('deleteAgendamento', { id: ag.id }); await apiPost('addAgendamento', ag); } else throw e; } }, 'Erro agendamento');
-    if (kmInput !== '' && km > 0) { execBackground(async () => { await apiPost('updateKmVeiculo', { placa, kmAtual: km }); }, 'Erro KM'); } return;
+    const comKm = kmInput !== '' && km > 0 ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null;
+    execBackground(async () => { try { await apiLote([acaoLote(editando ? 'updateAgendamento' : 'addAgendamento', ag), comKm]); } catch(e) { if(editando){ await apiLote([acaoLote('deleteAgendamento', { id: ag.id }), acaoLote('addAgendamento', ag), comKm]); } else throw e; } }, 'Erro agendamento');
+    return;
   }
 
   const registro = { id: editando ? manutEditId : gerarId(), placa, tipo: tipoFinal, descricao: descricaoFinal, km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : document.getElementById('mClasse').value, nota: manutOriginal ? manutOriginal.nota || '' : '',
@@ -932,10 +972,8 @@ async function salvarManutencao() {
   salvarCache(); renderDetalhe(); sincronizarAlertas(false); toast('Manutenção salva...');
   if (!editando && pecas) setTimeout(() => pneusDaManutencao(pecas, { placa, km, data, oficina: loja, observacao }), 600);
   execBackground(async () => {
-    await apiPost(editando ? 'updateManutencao' : 'addManutencao', envio);
-    for (const ag of agCumpridos) await apiPost('deleteAgendamento', { id: ag.id });
-    if (alertaAtivo) await apiPost('deleteAlerta', { id: alertaAtivo.id });
-    if (kmSubiu) await apiPost('updateKmVeiculo', { placa, kmAtual: km });
+    await apiLote([acaoLote(editando ? 'updateManutencao' : 'addManutencao', envio)].concat(agCumpridos.map(ag => acaoLote('deleteAgendamento', { id: ag.id })),
+      [alertaAtivo ? acaoLote('deleteAlerta', { id: alertaAtivo.id }) : null, kmSubiu ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null]));
     sincronizarAlertas(true);
   }, 'Erro manutenção');
 }
@@ -977,8 +1015,7 @@ async function resolverAgendamento(id) {
   
   salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Resolvido e salvo no histórico!');
   execBackground(async () => {
-    await apiPost('addManutencao', registro); await apiPost('deleteAgendamento', { id: ag.id }); await apiPost('updateKmVeiculo', { placa: ag.placa, kmAtual: kmParsed });
-    if (ex) await apiPost('deleteAlerta', { id: ex.id });
+    await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAgendamento', { id: ag.id }), acaoLote('updateKmVeiculo', { placa: ag.placa, kmAtual: kmParsed }), ex ? acaoLote('deleteAlerta', { id: ex.id }) : null]);
     sincronizarAlertas(true);
   }, 'Erro ao resolver');
 }
@@ -999,8 +1036,8 @@ async function excluirManutencao(id) {
   if (!quer) return;
   const m = db.manutencoes.find(x => x.id === id); db.manutencoes = db.manutencoes.filter(x => x.id !== id); salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Excluindo...');
   execBackground(async () => { 
-    await apiPost('deleteManutencao', { id }); 
-    if (m) { const orfaos = db.alertas.filter(a => a.status === 'resolvido' && a.placa === m.placa && a.dataResolucao === m.data); for (const a of orfaos) await apiPost('deleteAlerta', { id: a.id }); }
+    const orfaos = m ? db.alertas.filter(a => a.status === 'resolvido' && a.placa === m.placa && a.dataResolucao === m.data) : [];
+    await apiLote([acaoLote('deleteManutencao', { id })].concat(orfaos.map(a => acaoLote('deleteAlerta', { id: a.id }))));
     sincronizarAlertas(true); 
   }, 'Erro ao excluir');
 }
@@ -1114,8 +1151,10 @@ function renderDashboard() {
   
   let gastoGeral = 0, manutGeral = 0, kmGeralMatematica = 0, litrosGerais = 0, kmConsumo = 0, litConsumo = 0;
 
+  const porPlaca = {}; db.manutencoes.forEach(m => { (porPlaca[m.placa] || (porPlaca[m.placa] = [])).push(m); });      // agrupa uma vez (antes: varria tudo para cada caminhão)
+  const tsData = m => { const t = new Date(m.data).getTime(); return isNaN(t) ? 0 : t; };
   db.veiculos.forEach(v => {
-      let msV_All = db.manutencoes.filter(m => m.placa === v.placa).sort((a,b) => new Date(a.data) - new Date(b.data));
+      let msV_All = (porPlaca[v.placa] || []).map(m => [tsData(m), m]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
       let msV_Per = msV_All.filter(m => { let d = new Date(m.data + 'T00:00:00'); return d >= limiteInicio && d <= limiteFim; });
       
       let gastoComb = 0, gastoOfic = 0;
@@ -1343,7 +1382,7 @@ async function marcarResolvido(id) {
   
   const registro = { id: gerarId(), placa: a.placa, tipo: TIPOS_RASTREADOS.includes(a.tipo) ? a.tipo : 'outro', descricao: !TIPOS_RASTREADOS.includes(a.tipo) ? a.tipo : '', km: kmParsed, data: hojeISO(), valor: 0, observacao: '', nome: (GF.nome()) + " (em " + dataHoraAtual() + ")" };
   db.manutencoes.push(registro); db.alertas = db.alertas.filter(x => x.id !== a.id); salvarCache(); renderTelaAtual(); toast('Marcado como resolvido no histórico!');
-  execBackground(async () => { await apiPost('addManutencao', registro); await apiPost('deleteAlerta', { id: a.id }); await apiPost('updateKmVeiculo', { placa: a.placa, kmAtual: kmParsed }); sincronizarAlertas(true); }, 'Erro marcar resolvido');
+  execBackground(async () => { await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAlerta', { id: a.id }), acaoLote('updateKmVeiculo', { placa: a.placa, kmAtual: kmParsed })]); sincronizarAlertas(true); }, 'Erro marcar resolvido');
 }
 
 function alterarAlerta(id, status) {
@@ -1413,7 +1452,7 @@ async function reativarResolvido(id) {
   db.manutencoes = db.manutencoes.filter(x => x.id !== m.id);
   const novoAg = { id: gerarId(), placa: m.placa, tipo: m.tipo, descricao: m.descricao, dataPrevista: m.data, valor: m.valor, observacao: m.observacao, criadoEm: hojeISO(), nome: GF.nome() };
   db.agendamentos.push(novoAg); salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Desfeito! Voltou para agendamentos.');
-  execBackground(async () => { await apiPost('deleteManutencao', { id: m.id }); await apiPost('addAgendamento', novoAg); sincronizarAlertas(true); }, 'Erro desfazer');
+  execBackground(async () => { await apiLote([acaoLote('deleteManutencao', { id: m.id }), acaoLote('addAgendamento', novoAg)]); sincronizarAlertas(true); }, 'Erro desfazer');
 }
 
 function iniciarAnaliseAgendamento(id) {
@@ -1425,6 +1464,15 @@ function iniciarAnaliseAgendamento(id) {
 }
 function irParaVeiculo(placa) { Hub.ir('frota'); selecionarVeiculo(placa); }
 const estadoAccordions = { aprovar: true, ocorrencia: true, atrasado: true, pendente: true, andamento: true, resolvido: false };
+/* Resolvido = todo o histórico (milhares de linhas): desenha só os mais recentes e mostra mais quando pedir. */
+let limiteResolvidos = 60;
+function htmlResolvidos(manuts, ocsRes) {
+  const todos = manuts.map(a => ({ d: String(a.dataResolucao || ''), a })).concat(ocsRes.map(o => ({ d: String(o.resolvidoEm || o.dataAbertura || ''), o })))
+    .sort((x, y) => y.d.slice(0, 10).localeCompare(x.d.slice(0, 10)));
+  const html = todos.slice(0, limiteResolvidos).map(x => x.a ? montarCardAlerta(x.a) : montarCardOcorrencia(x.o, true)).join('');
+  const resto = todos.length - limiteResolvidos;
+  return html + (resto > 0 ? `<button type="button" class="btn secondary mais-resolvidos" onclick="limiteResolvidos += 100; renderAlertas()">Mostrar mais ${Math.min(100, resto)} (de ${resto})</button>` : '');
+}
 function toggleSecaoAlerta(header, secaoId) {
   const corpo = header.nextElementSibling; const seta = header.querySelector('.alert-secao-seta'); const estavaAberto = corpo.style.display !== 'none';
   corpo.style.display = estavaAberto ? 'none' : 'block'; seta.textContent = estavaAberto ? '▸' : '▾'; estadoAccordions[secaoId] = !estavaAberto; 
@@ -1625,7 +1673,7 @@ function renderAlertas() {
   const htmlAtrasados = listaAtrasados.map(item => item.html).join(''); const htmlPendentes = [...g.pendente.map(a => ({ c: CRITS[critDe('alerta', a)].n, html: montarCardAlerta(a) })), ...agsPendentes.map(ag => ({ c: CRITS[critDe('agend', ag)].n, html: montarCardAgPendente(ag) }))].sort((x, y) => x.c - y.c).map(x => x.html).join('');
   let mms = manutMotoristaPendentes(); if (termoLimpo) mms = mms.filter(x => (x.placa + ' ' + x.servico).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(termoLimpo));
   c.innerHTML = sec('aprovar', '🧾 Manutenções lançadas pelos motoristas', mms.map(montarCardManutMotorista).join(''), mms.length) +
-    sec('ocorrencia', '📣 Ocorrências dos motoristas', ocs.map(o => montarCardOcorrencia(o, true)).join(''), ocs.length) + sec('atrasado', '🔴 Atrasado', htmlAtrasados, listaAtrasados.length) + sec('pendente', '🟡 Pendente', htmlPendentes, g.pendente.length + agsPendentes.length) + sec('andamento', '🟠 Em andamento', g.andamento.map(montarCardAlerta).join(''), g.andamento.length) + sec('resolvido', '🟢 Resolvido', [...g.resolvido.map(a => ({ d: String(a.dataResolucao || ''), html: montarCardAlerta(a) })), ...ocsRes.map(o => ({ d: String(o.resolvidoEm || o.dataAbertura || ''), html: montarCardOcorrencia(o, true) }))].sort((x, y) => y.d.slice(0, 10).localeCompare(x.d.slice(0, 10))).map(x => x.html).join(''), g.resolvido.length + ocsRes.length);
+    sec('ocorrencia', '📣 Ocorrências dos motoristas', ocs.map(o => montarCardOcorrencia(o, true)).join(''), ocs.length) + sec('atrasado', '🔴 Atrasado', htmlAtrasados, listaAtrasados.length) + sec('pendente', '🟡 Pendente', htmlPendentes, g.pendente.length + agsPendentes.length) + sec('andamento', '🟠 Em andamento', g.andamento.map(montarCardAlerta).join(''), g.andamento.length) + sec('resolvido', '🟢 Resolvido', htmlResolvidos(g.resolvido, ocsRes), g.resolvido.length + ocsRes.length);
 }
 
 function filtrarHistorico() {
@@ -1731,7 +1779,13 @@ function calcularCicloServico(servicoNome) {
    FUNÇÃO DE IMPRESSÃO (Aviso de Serviço para Oficina)
    ======================================================= */
 /* ---------- Ordem de Serviço: escolhe o que imprimir (interna ou externa) ---------- */
+/* A lista é montada uma vez por desenho de tela (o quadro de OS pede ela para cada cartão): guarda até o fim desta rodada. */
+let _osItensMemo = null;
 function osItens() {
+  if (_osItensMemo) return _osItensMemo.slice();
+  const r = osItensMontar(); _osItensMemo = r; setTimeout(() => { _osItensMemo = null; }, 0); return r.slice();
+}
+function osItensMontar() {
   const itens = [], d = (typeof App !== 'undefined' && App.dados) || {}, mot = {}; (d.motoristas || []).forEach(m => { mot[m.id] = m.nome; });
   db.alertas.forEach(a => {
     if (a.status === 'resolvido' || a.tipo === 'Registro de KM' || ultimaManut(a.placa, a.tipo) === null) return;

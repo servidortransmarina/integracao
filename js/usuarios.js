@@ -3,7 +3,10 @@ const Usuarios = {
   pendentes: 0,
   lista: [],
   atualizarContagem() { const n = this.lista.filter(u => u.status === 'PENDENTE_APROVACAO').length, b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } },
-  async contarPendentes() { try { const r = await API.chamar('listarUsuarios'); this.lista = r.usuarios; this.atualizarContagem(); } catch (e) {} },
+  async contarPendentes(n) {
+    if (typeof n === 'number') { const b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } return; }      // já veio no carregamento
+    try { const r = await API.chamar('listarUsuarios'); this.lista = r.usuarios; this.atualizarContagem(); } catch (e) {}
+  },
   async abrir() {
     const caixa = h('div', {}, h('div', { class: 'empty', text: 'Carregando…' })); const mod = abrirModal('Usuários', caixa, { largo: true });
     /** Redesenha na hora com a lista que já temos (sem esperar o servidor); só busca de novo quando pedido. */

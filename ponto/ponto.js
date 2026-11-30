@@ -1,3 +1,5 @@
+/* comparadores reaproveitados (localeCompare com opções recria um a cada chamada) */
+const COLL_BASE_NUM=new Intl.Collator('pt-BR',{sensitivity:'base',numeric:true}),COLL_BASE=new Intl.Collator('pt-BR',{sensitivity:'base'});
 /* PONTO embutido no Hub Transmarina (iframe). Login, sessão e chamadas ao servidor são do Hub. */
 const STORAGE_KEY = 'transmarina_gestao_sessao_v2';
 const APP = {sessao:null, cartas:[], pendentes:[], acoesCartas:[], assinaturasResponsaveis:[], saldos:[], funcionarios:[], folgas:[], selecionadas:new Set(), aba:'horas', subaba:'controle', cartaEditando:null, usuarios:{pendentes:[],ativos:[],recusados:[]}};
@@ -1582,7 +1584,7 @@ function filtrarEOrdenarCartasPendentes(cartas,config) {
   const anterior=(a,b)=>dataOrdemCarta(b)-dataOrdemCarta(a); // desempate estável
   const comparar=(a,b)=>{
     if(tipo==='NOME_ASC'||tipo==='NOME_DESC'){
-      const dif=chaveNome(a).localeCompare(chaveNome(b),'pt-BR',{sensitivity:'base',numeric:true});
+      const dif=COLL_BASE_NUM.compare(chaveNome(a),chaveNome(b));
       if(dif)return tipo==='NOME_ASC'?dif:-dif;
       const dataA=chaveData(a),dataB=chaveData(b);
       if(dataA&&dataB&&dataA!==dataB)return dataA<dataB?-1:1;
@@ -1593,7 +1595,7 @@ function filtrarEOrdenarCartasPendentes(cartas,config) {
     // Datas vazias ou inválidas sempre no fim, independentemente da direção.
     if(!da&&db)return 1;
     if(da&&!db)return -1;
-    return chaveNome(a).localeCompare(chaveNome(b),'pt-BR',{sensitivity:'base',numeric:true})||anterior(a,b);
+    return COLL_BASE_NUM.compare(chaveNome(a),chaveNome(b))||anterior(a,b);
   };
   return filtradas.sort(comparar);
 }
@@ -2111,7 +2113,7 @@ function agruparResumoParaImagem(linhas) {
     resultado.get(chave).linhas.push(linha);
   });
   return [...resultado.values()].sort((a,b)=>a.ordem-b.ordem||a.nome.localeCompare(b.nome,'pt-BR'))
-    .map(g=>({...g,linhas:g.linhas.sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR',{sensitivity:'base'}))}));
+    .map(g=>({...g,linhas:g.linhas.sort((a,b)=>COLL_BASE.compare(a.nome,b.nome))}));
 }
 function rankingParaCompartilhar() {
   // A imagem compartilhada usa a mesma contagem da tabela e do gráfico.

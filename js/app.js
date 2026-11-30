@@ -72,7 +72,9 @@ const Hub = {
   /** Chamado sempre que App.dados muda: prepara o db do GF e sincroniza alertas automáticos. */
   aposDados(semSync) {
     if (App.sessao.perfil === 'motorista') return;
-    db = normalizarDadosDaPlanilha(limparTextoGF(App.dados));
+    // só as listas que o GF usa passam pela limpeza (antes ia tudo: checklists, estoque, pontos…)
+    const raw = {}; ['veiculos', 'manutencoes', 'abastecimentos', 'limites', 'alertas', 'agendamentos', 'pneus', 'movPneus'].forEach(k => { raw[k] = limparTextoGF(App.dados[k]); });
+    db = normalizarDadosDaPlanilha(raw);
     db.veiculos.forEach(v => garantirLimites(v.placa));
     // depois de um patch (resposta de uma gravação) não sincroniza alertas: a sincronização grava, a gravação devolve patch… e a tela ficaria se redesenhando sozinha
     if (!semSync) { try { sincronizarAlertas(true); } catch (e) { console.error(e); } }
@@ -157,7 +159,7 @@ const App = {
     this.sessao.perfil = this.dados.perfil || this.sessao.perfil;
     this.juntarHistorico();
     Hub.aposDados(); this.montarUsuario(); this.montarNavegacao();
-    if (this.sessao.perfil === 'master') await Usuarios.contarPendentes();
+    if (this.sessao.perfil === 'master') { if (typeof this.dados.usuariosPendentes === 'number') Usuarios.contarPendentes(this.dados.usuariosPendentes); else await Usuarios.contarPendentes(); }
     const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y);     // recarregar em segundo plano não joga a tela para o topo
     Online.atualizar(this.dados);
     // depois de abrir: completa os últimos 12 meses em segundo plano, sem travar a tela
@@ -421,7 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '50',
+  VERSAO: '52',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
