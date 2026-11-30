@@ -15,15 +15,21 @@ Auth.telas.entrar = () => {
   if (Auth._usuarioNovo) u.value = Auth._usuarioNovo;
   const s = h('input', { type: 'password', id: 'senha', name: 'password', autocomplete: 'current-password', enterkeyhint: 'go' });
   const m = h('div', { class: 'msg' }), b = h('button', { class: 'btn block', type: 'submit', text: 'Entrar' });
+  // A chave da senha (cálculo de ~0,3 s no PC, até 1 s no celular) já começa a ser feita quando a pessoa para de digitar
+  // (ou o gerenciador de senhas preenche): ao tocar em Entrar, normalmente já está pronta. Fica só na memória desta tela.
+  let pre = null, tPre = 0;
+  const preparar = () => { clearTimeout(tPre); tPre = setTimeout(() => { const uv = u.value.trim(), sv = s.value; if (!uv || !sv || uv.indexOf('@') >= 0 || (pre && pre.uv === uv && pre.sv === sv)) return;
+    pre = { uv, sv, p: Cripto.chave(uv, sv).catch(() => null) }; }, 300); };
+  [u, s].forEach(x => { x.addEventListener('input', preparar); x.addEventListener('change', preparar); });
   const f = h('form', { method: 'post', action: '#', id: 'form-login', onsubmit: async e => {
     e.preventDefault(); mensagem(m, ''); b.disabled = true; b.textContent = 'Entrando…';
     try {
       const usuario = u.value.trim(); if (usuario.indexOf('@') >= 0) { mensagem(m, 'Aqui vai o seu usuário (como Nome.123456), não o e-mail. Se não lembra, use "Esqueci a senha".'); b.disabled = false; b.textContent = 'Entrar'; return; }
-      const chave = await Cripto.chave(usuario, s.value); let r;
+      const chave = (pre && pre.uv === usuario && pre.sv === s.value && await pre.p) || await Cripto.chave(usuario, s.value); pre = null; let r;
       try { r = await API.chamar('login', { usuario, chave, comDados: true }, { semExpirar: true }); }
       catch (e1) { if (e1.codigo !== 'ATUALIZAR') throw e1; r = await API.chamar('login', { usuario, chave, senha: s.value, comDados: true }, { semExpirar: true }); }   // conta antiga: converte uma vez
       // Pede ao navegador para guardar/atualizar a senha (Chrome/Android e Edge); no iPhone o preenchimento vem do Chaveiro do Safari.
-      try { if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) await navigator.credentials.store(new PasswordCredential({ id: usuario, password: s.value, name: usuario })); } catch (e2) { /* sem suporte: segue */ }
+      try { if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) navigator.credentials.store(new PasswordCredential({ id: usuario, password: s.value, name: usuario })).catch(() => {}); } catch (e2) { /* sem suporte: segue */ }   // não espera: abre o Painel já
       s.value = ''; await App.iniciar(r);
     }
     catch (err) { mensagem(m, err.message); }

@@ -139,7 +139,9 @@ function descreverFonte(info){
   if(!info||!info.fonte) return 'Base do sistema';
   return info.fonte==='arquivo' ? `Arquivo "${info.arquivo||''}" carregado por ${info.quem||'—'} em ${info.quando||'—'}` : `Planilha online lida em ${info.quando||'—'}${info.conferido&&info.conferido!==info.quando?` · conferida às ${String(info.conferido).slice(11,16)}`:''}`;
 }
+let LOJA_VER='';
 function aplicarDadosHub(r){
+  if(r.versao) LOJA_VER=r.versao;
   LOJA_DESTINOS={}; (r.destinos||[]).forEach(d=>{ const n=Number(d[0]); if(n&&d[1]) LOJA_DESTINOS[n]=String(d[1]); });
   const novas=buildFromCsvRows([CAB_BASE].concat((r.base||[]).map(l=>l.map(c=>c==null?'':c))));   // números seguem como número (parseBRL trata)
   novas.forEach(v=>v.kit.forEach(k=>{ if(LOJA_DESTINOS[k.loja]) k.destino=LOJA_DESTINOS[k.loja]; }));
@@ -1181,7 +1183,8 @@ async function iniciar(){
 }
 iniciar();
 // confere a base a cada 5 min com a tela visível (o robô do servidor lê a planilha a cada 30 min)
-setInterval(()=>{if(!document.hidden) carregarDaPlanilha(false,false,true);},5*60*1000);   // atualização automática: segundo plano
+// atualização automática: pergunta só a versão (leve) a cada minuto e baixa a base de novo apenas quando alguém/robô mudou algo
+setInterval(async()=>{ if(document.hidden) return; try{ const r=await hubFin().chamar('financeiroLojaVersao',{},{fundo:true}); if(r.versao&&r.versao!==LOJA_VER) carregarDaPlanilha(false,false,true); }catch(e){} },60*1000);
 // o Hub troca a aba (Operacional, Financeiro, CB) pela barra de cima
 window.addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.tipo!=='fin-aba') return; if(['operacional','financeiro','cb'].indexOf(e.data.aba)>=0) selecionarVisao(e.data.aba); });
 try{ window.parent.postMessage({tipo:'fin-pronto',area:'loja'},location.origin); }catch(e){}
