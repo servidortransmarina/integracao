@@ -156,8 +156,8 @@ function placaHtmlEl(placa) {
   return h('div', { class: 'placa-veiculo ' + (mercosul ? 'mercosul' : 'antiga'), style: 'cursor:default' }, h('div', { class: 'placa-topo', text: mercosul ? 'BRASIL' : 'TRANSMARINA' }), h('div', { class: 'placa-numero', text: p }));
 }
 
-/** Abre a aba Alertas já filtrada pela placa. */
+/** Abre o quadro da oficina (Ordens de serviço) já filtrado pela placa. */
 function irParaAlertas(placa) {
-  App.abrirAba('alertas');
-  const f = document.getElementById('filtroPlacaAlerta'); if (f) { f.value = placa; renderAlertas(); }
+  if (typeof osBusca !== 'undefined') { osBusca = String(placa || ''); osFiltro = 'abertas'; }
+  App.abrirAba('ordens');
 }

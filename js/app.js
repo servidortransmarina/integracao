@@ -13,8 +13,7 @@ const ABAS = [
   { id: 'inicio', sis: 'painel', nome: 'Painel Transmarina', curto: 'Painel', ic: '🏠', perfis: TODOS_P },
   { id: 'frota', sis: 'frota', nome: 'Frota & Manutenções', curto: 'Frota', ic: '🚛', perfis: OFICINA_P, gf: 'manutencao' },
   { id: 'dashboard', sis: 'frota', nome: 'Dashboard', curto: 'Dashboard', ic: '📊', perfis: OFICINA_P, gf: 'dashboard' },
-  { id: 'alertas', sis: 'frota', nome: 'Alertas', curto: 'Alertas', ic: '🔔', perfis: OFICINA_P, gf: 'alertas', contador: () => Hub.contarAtencao() },
-  { id: 'ordens', sis: 'frota', nome: 'Ordens de serviço', curto: 'OS', ic: '🧾', perfis: OFICINA_P, gf: 'ordens', contador: () => (typeof contarOSAtencao === 'function' ? contarOSAtencao() : 0) },
+  { id: 'ordens', sis: 'frota', nome: 'Ordens de serviço', curto: 'OS', ic: '🧾', perfis: OFICINA_P, gf: 'ordens', contador: () => Hub.contarAtencao() + (typeof contarOSAtencao === 'function' ? contarOSAtencao() : 0) },      // a antiga aba Alertas está dentro do quadro de OS
   { id: 'pneus', sis: 'frota', nome: 'Pneus', curto: 'Pneus', ic: '🛞', perfis: GESTAO_P, gf: 'pneus' },
   { id: 'checklists', sis: 'fleet', nome: 'Checklist', curto: 'Checklist', ic: '✅', perfis: TODOS_P, hub: () => App.sessao.perfil === 'motorista' ? Motorista.checklist() : Motorista.gestaoChecklists() },
   { id: 'abastecimento', sis: 'fleet', nome: 'Abastecimento', curto: 'Abastecer', ic: '⛽', perfis: ['motorista'], hub: () => Motorista.abastecer() },
@@ -79,7 +78,7 @@ const Hub = {
     // depois de um patch (resposta de uma gravação) não sincroniza alertas: a sincronização grava, a gravação devolve patch… e a tela ficaria se redesenhando sozinha
     if (!semSync) { try { sincronizarAlertas(true); } catch (e) { console.error(e); } }
   },
-  contarAtencao() { try { return db.alertas.filter(a => a.status !== 'resolvido' && grupoAlerta(a) === 'atrasado').length + ocorrenciasAbertas().length; } catch (e) { return 0; } }   // atrasados + ocorrências dos motoristas pendentes
+  contarAtencao() { try { return db.alertas.filter(a => a.status !== 'resolvido' && grupoAlerta(a) === 'atrasado').length + ocorrenciasAbertas().filter(o => String(o.status).toUpperCase() === 'ABERTA').length; } catch (e) { return 0; } }   // atrasados + ocorrências dos motoristas pendentes
 };
 
 const App = {
@@ -167,7 +166,7 @@ const App = {
   },
 
   abasDoPerfil() { const sis = this.sistemasDoPerfil().map(x => x.id), pp = this.sessao.pontoPerfil || ''; return ABAS.filter(a => a.perfis.indexOf(this.sessao.perfil) >= 0 && (a.sis === 'painel' || sis.indexOf(a.sis) >= 0) && (!a.visivel || a.visivel()) && (!a.ponto || (pp && (a.pontoPerfis || ['adm', 'encarregado']).indexOf(pp) >= 0))); },
-  abaValida(id) { const a = this.abasDoPerfil().find(x => x.id === id); return a ? id : 'inicio'; },
+  abaValida(id) { if (id === 'alertas') id = 'ordens'; const a = this.abasDoPerfil().find(x => x.id === id); return a ? id : 'inicio'; },
   sistemasDoPerfil() { const v = this.sessao.sistemas || []; return SISTEMAS.filter(x => v.indexOf(x.chave) >= 0); },
   abaAtual() { return ABAS.find(x => x.id === this.aba); },
 
@@ -258,7 +257,7 @@ const App = {
   atalhosSalvos() { try { const v = JSON.parse(localStorage.getItem(this.chaveAtalhos()) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } },
   atalhos() {
     const ops = this.opcoesAtalho(), esc = this.atalhosSalvos();
-    const val = esc ? esc.map(k => ops.find(o => o.k === k)).filter(Boolean).slice(0, this.ATALHOS_MAX) : [];
+    const val = esc ? esc.map(k => k === 'a:alertas' ? 'a:ordens' : k).map(k => ops.find(o => o.k === k)).filter((o, i, a) => o && a.indexOf(o) === i).slice(0, this.ATALHOS_MAX) : [];      // atalho antigo de Alertas vira o de OS
     return val.length ? val : ops.filter(o => o.tipo === 's').slice(0, this.ATALHOS_MAX);
   },
   configAtalhos() {
@@ -287,6 +286,7 @@ const App = {
   },
 
   abrirAba(id) {
+    if (id === 'alertas') id = 'ordens';      // a aba Alertas entrou no quadro de Ordens de serviço (links e avisos antigos continuam funcionando)
     const a = ABAS.find(x => x.id === id); if (!a) return;
     if (a.acao) { a.acao(); return; }
     this.aba = id; (this.ultimaAba = this.ultimaAba || {})[a.sis] = id;
@@ -337,7 +337,7 @@ const App = {
 
   async sair() { try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); },
   limparSessao() {
-    this._ver = '';
+    this._ver = ''; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
     API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
     $$('.overlay.show').forEach(o => { if (!o.id) o.remove(); else o.classList.remove('show'); });
     const p = $('#perfilPop'); if (p) p.remove();
@@ -423,7 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '54',
+  VERSAO: '56',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

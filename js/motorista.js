@@ -496,9 +496,9 @@ const Motorista = {
     return v && v.paradoDesde ? h('span', { class: 'tag-parado', text: '🚫 Parado' }) : null;
   },
   linhaOc(o, acao, comPlaca = true) {
-    const ST = { ABERTA: ['pendente', 'amber'], AGUARDANDO: ['aguardando aprovação', 'gray'], DESCARTADA: ['descartada', 'gray'], RESOLVIDA: ['resolvida', 'green'] }, s = ST[String(o.status).toUpperCase()] || [o.status, 'gray'];
+    const ST = { ABERTA: ['pendente', 'amber'], EM_ANDAMENTO: ['em andamento na oficina', 'blue'], AGUARDANDO: ['aguardando aprovação', 'gray'], DESCARTADA: ['descartada', 'gray'], RESOLVIDA: ['resolvida', 'green'] }, s = ST[String(o.status).toUpperCase()] || [o.status, 'gray'];
     const grave = o.prioridade === 'ALTA' || /sim/i.test(o.restringeCirculacao || '');
-    return h('div', { class: 'oc-linha' + (grave && o.status === 'ABERTA' ? ' grave' : '') },
+    return h('div', { class: 'oc-linha' + (grave && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO') ? ' grave' : '') },
       h('div', { class: 'oc-tx' }, h('b', { text: (grave ? '🚨 ' : '⚠️ ') + o.item + (comPlaca ? ' · ' + o.placa : '') }, this.paradoTag(o.placa)), h('p', { text: o.descricao || '' }),
         h('small', { text: [this.dia(o.dataAbertura), o.origem === 'relato' ? 'defeito relatado' : 'checklist', App.sessao.perfil === 'motorista' && /sim/i.test(o.restringeCirculacao || '') ? 'você indicou que não roda' : '', o.resolucao || ''].filter(Boolean).join(' · ') })),
       h('div', { class: 'oc-lado' }, h('span', { class: 'badge ' + s[1], text: s[0] }), acao || null));
@@ -550,7 +550,7 @@ const Motorista = {
     // cada ocorrência: Pendente (vai para a oficina no GF) ou Resolvido (já foi resolvido, não vira pendência)
     const escolha = {}, todas = det.ocorrencias || [], decide = c.aprovacao === 'PENDENTE' && gestor;
     // ✕ em item impeditivo: já virou OS P1 e bloqueou o caminhão. A gestão confere e pode revogar.
-    const imp = todas.filter(o => String(o.criticidade).toUpperCase() === 'P1' && o.status === 'ABERTA'), ocs = todas.filter(o => imp.indexOf(o) < 0);
+    const imp = todas.filter(o => String(o.criticidade).toUpperCase() === 'P1' && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')), ocs = todas.filter(o => imp.indexOf(o) < 0);
     if (imp.length) {
       const v = ((typeof db !== 'undefined' && db.veiculos) || []).find(x => x.placa === c.placa), bloq = !!(v && v.paradoDesde);
       const rev = gestor && bloq ? h('button', { class: 'btn small', type: 'button', text: '✅ Revogar bloqueio', onclick: async () => {
@@ -672,13 +672,13 @@ const Motorista = {
   },
   gestaoOcorrencias() {
     const todas = (this.d().ocorrencias || []).slice().sort((a, b) => String(b.dataAbertura).localeCompare(String(a.dataAbertura)));
-    const f = this.filtroOc, ST = { pendentes: o => o.status === 'ABERTA', aguardando: o => o.status === 'AGUARDANDO', resolvidas: o => o.status === 'RESOLVIDA' || o.status === 'DESCARTADA', todas: () => true };
+    const f = this.filtroOc, ST = { pendentes: o => o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO', aguardando: o => o.status === 'AGUARDANDO', resolvidas: o => o.status === 'RESOLVIDA' || o.status === 'DESCARTADA', todas: () => true };
     const pode = ['master', 'admin', 'mecanico'].indexOf(this.d().perfil) >= 0, raiz = h('div');
     const refaz = () => App.abrirAba('ocorrencias');
     // caminhões: geral + um chip por placa (com quantas pendentes)
-    const placas = Array.from(new Set(todas.map(o => o.placa))).sort(), pend = p => todas.filter(o => o.placa === p && o.status === 'ABERTA').length;
+    const placas = Array.from(new Set(todas.map(o => o.placa))).sort(), pend = p => todas.filter(o => o.placa === p && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')).length;
     const chip = (rot, ativo, n, clique) => h('button', { class: 'chip' + (ativo ? ' active' : ''), type: 'button', onclick: clique }, rot, n ? h('span', { class: 'n', text: String(n) }) : null);
-    const chipsPl = h('div', { class: 'chips oc-chips' }, chip('Geral', !f.placa, todas.filter(o => o.status === 'ABERTA').length, () => { f.placa = ''; refaz(); }), ...placas.map(p => chip(p, f.placa === p, pend(p), () => { f.placa = p; refaz(); })));
+    const chipsPl = h('div', { class: 'chips oc-chips' }, chip('Geral', !f.placa, todas.filter(o => o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO').length, () => { f.placa = ''; refaz(); }), ...placas.map(p => chip(p, f.placa === p, pend(p), () => { f.placa = p; refaz(); })));
     const nAg = todas.filter(o => o.status === 'AGUARDANDO').length;
     const chipsSt = h('div', { class: 'oc-st' }, ...[['pendentes', 'Pendentes'], ['aguardando', 'Aguardando aprovação'], ['resolvidas', 'Resolvidas'], ['todas', 'Todas']].filter(([k]) => k !== 'aguardando' || nAg)
       .map(([k, t]) => h('button', { type: 'button', class: 'oc-op' + (f.st === k ? ' on' : ''), text: t, onclick: () => { f.st = k; refaz(); } })));
@@ -688,7 +688,7 @@ const Motorista = {
     if (!l.length) cx.append(h('div', { class: 'empty', text: f.st === 'pendentes' ? 'Nenhuma ocorrência pendente' + (f.placa ? ' neste caminhão' : '') + '. ✅' : 'Nada por aqui.' }));
     const acao = async (nome, o, ok) => { try { await API.chamar(nome, { id: o.id }); toast(ok); App.recarregar(true); } catch (e) { toast(e.message, true); } };
     l.forEach(o => {
-      const st = String(o.status).toUpperCase(), btn = !pode ? null : st === 'ABERTA' ? h('button', { class: 'btn small', type: 'button', text: 'Resolvido', onclick: () => abrirResolverOcorrencia(o, () => App.recarregar(true)) })
+      const st = String(o.status).toUpperCase(), btn = !pode ? null : st === 'ABERTA' || st === 'EM_ANDAMENTO' ? h('button', { class: 'btn small', type: 'button', text: 'Resolvido', onclick: () => abrirResolverOcorrencia(o, () => App.recarregar(true)) })
         : (st === 'RESOLVIDA' || st === 'DESCARTADA') ? h('button', { class: 'btn small secondary', type: 'button', text: 'Reabrir', onclick: () => acao('reabrirOcorrencia', o, 'Reaberta: voltou para pendente no GF.') }) : null;
       cx.append(this.linhaOc(o, btn, !f.placa));
     });

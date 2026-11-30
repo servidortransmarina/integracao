@@ -3,7 +3,7 @@
    Prazo (SLA) em horas corridas a partir da abertura; aguardando peça pausa o prazo da oficina e corre o de Compras.
    O servidor (OS.gs) é quem grava e quem avisa os atrasos; aqui só mostramos e chamamos as ações. */
 const OS_SLA_PADRAO = { P1: { tri: 30, interna: 240, terceira: 1440 }, P2: { tri: 120, interna: 1440, terceira: 2880 }, P3: { tri: 1440, interna: 10080, terceira: 14400 }, P4: { tri: 2880, interna: 43200, terceira: null } };
-const OS_ST = { ABERTA: ['Aberta', 'aberta'], EM_ATENDIMENTO: ['Na oficina', 'oficina'], AGUARDANDO_PECA: ['Aguardando peça', 'peca'], CONCLUIDA: ['Concluída', 'feita'], CANCELADA: ['Cancelada', 'cancelada'] };
+const OS_ST = { ABERTA: ['Aberta', 'aberta'], EM_ATENDIMENTO: ['Na oficina', 'oficina'], AGUARDANDO_PECA: ['Pendente', 'peca'], CONCLUIDA: ['Concluída', 'feita'], CANCELADA: ['Cancelada', 'cancelada'] };
 let osFiltro = 'abertas';
 
 function osSla() { return (App.dados && App.dados.osSla) || OS_SLA_PADRAO; }
@@ -30,22 +30,44 @@ function contarOSAtencao() {
 }
 function osPeso(o) { return (CRITS[normCrit(o.criticidade)] || CRITS.P3).n; }
 
+let osBusca = '', osColMob = 'aberta';      // no celular as 3 colunas viram abas (uma de cada vez)
+/** Quadro único da oficina (a antiga aba Alertas entrou aqui):
+    • Atrasados e abertas — OS abertas, ocorrências, serviços atrasados e o que os motoristas lançaram para aprovar
+    • Em andamento        — OS na oficina, ocorrências e serviços em andamento
+    • Pendente            — OS pendentes (peça, instalação…: o prazo pausa) e os serviços agendados / a vencer
+    "Concluídas" mostra as OS fechadas e todo o histórico resolvido. */
 function renderOS() {
   const box = document.getElementById('osPainel'); if (!box) return;
-  const todas = osLista(), abertas = todas.filter(o => ['ABERTA', 'EM_ATENDIMENTO', 'AGUARDANDO_PECA'].includes(o.status));
+  const termo = osBusca.trim().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const bateOS = o => !termo || (o.placa + ' ' + o.numero + ' ' + osItensDe(o).map(i => i.nome).join(' ') + ' ' + (o.pecaMotivo || '') + ' ' + (o.peca || '')).toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(termo);
+  const todas = osLista().filter(bateOS), abertas = todas.filter(o => ['ABERTA', 'EM_ATENDIMENTO', 'AGUARDANDO_PECA'].includes(o.status));
   const fechadas = todas.filter(o => !abertas.includes(o)).sort((a, b) => String(b.concluidaEm).localeCompare(String(a.concluidaEm)));
+  const q = typeof quadroAlertas === 'function' ? quadroAlertas(termo) : { aprovar: [], ocs: [], ocsAnd: [], atrasados: [], pendentes: [], andamento: [], resolvidos: [], ocsRes: [] };
+  const ordOS = st => abertas.filter(o => o.status === st).sort((a, b) => (osPeso(a) - osPeso(b)) || String(a.abertaEm).localeCompare(String(b.abertaEm))).map(cartaoOS);
+  const sub = (k, tit, l) => l.length ? `<div class="os-bloco os-b-${k}"><div class="os-sub">${tit} <b>${l.length}</b></div>${l.join('')}</div>` : '';
   const chip = (k, t, n) => `<button type="button" class="os-fchip${osFiltro === k ? ' on' : ''}" onclick="osFiltro='${k}';renderOS()">${t}${n != null ? ` <b>${n}</b>` : ''}</button>`;
+  const c1 = [ordOS('ABERTA'), q.aprovar, q.ocs, q.atrasados], c2 = [ordOS('EM_ATENDIMENTO'), q.ocsAnd, q.andamento], c3 = [ordOS('AGUARDANDO_PECA'), q.pendentes];
+  const n = l => l.reduce((t, x) => t + x.length, 0), nAbertas = n(c1) + n(c2) + n(c3), nFechadas = fechadas.length + q.resolvidos.length + q.ocsRes.length;
   let corpo = '';
   if (osFiltro === 'abertas') {
-    if (!abertas.length) corpo = '<p class="empty">Nenhuma ordem de serviço aberta. ✅<br><small>Para abrir, use o botão 🖨️ (Ordem de serviço) e marque os itens de cada caminhão.</small></p>';
-    else {
-      const col = (st, tit) => { const l = abertas.filter(o => o.status === st).sort((a, b) => (osPeso(a) - osPeso(b)) || String(a.abertaEm).localeCompare(String(b.abertaEm)));
-        return `<div class="os-col os-col-${OS_ST[st][1]}"><div class="os-col-tit">${tit} <span>${l.length}</span></div>${l.map(cartaoOS).join('') || '<p class="os-vazio">—</p>'}</div>`; };
-      corpo = `<div class="os-board">${col('ABERTA', '📥 Abertas')}${col('EM_ATENDIMENTO', '🔧 Na oficina')}${col('AGUARDANDO_PECA', '🛒 Aguardando peça')}</div>`;
-    }
-  } else corpo = fechadas.length ? `<div class="os-fechadas">${fechadas.map(cartaoOS).join('')}</div>` : '<p class="empty">Nenhuma OS concluída ou cancelada nos últimos 60 dias.</p>';
-  box.innerHTML = `<div class="card os-topo"><div class="os-topo-l"><h2>Ordens de serviço</h2><p class="hint">Prazo em horas corridas desde a abertura. P1 ${tempoTxt(osSla().P1.interna)} · P2 ${tempoTxt(osSla().P2.interna)} · P3 ${tempoTxt(osSla().P3.interna)} · P4 até 30 dias (oficina interna).</p></div>
-    <div class="os-topo-r">${chip('abertas', 'Abertas', abertas.length)}${chip('fechadas', 'Concluídas e canceladas', fechadas.length)}<button class="btn" type="button" onclick="imprimirRelatorioMecanico()">＋ Nova OS</button></div></div>${corpo}`;
+    const col = (cls, tit, partes, html) => `<div class="os-col os-col-${cls}${osColMob === cls ? ' on' : ''}"><div class="os-col-tit">${tit} <span>${n(partes)}</span></div>${html || '<p class="os-vazio">—</p>'}</div>`;
+    const aba = (cls, tit, partes) => `<button type="button" class="os-mtab${osColMob === cls ? ' on' : ''}" onclick="osColMob='${cls}';renderOS()">${tit} <b>${n(partes)}</b></button>`;
+    corpo = `<div class="os-mtabs">${aba('aberta', '🔴 Atrasados', c1)}${aba('oficina', '🔧 Andamento', c2)}${aba('peca', '⏸️ Pendente', c3)}</div><div class="os-board">${col('aberta', '🔴 Atrasados e abertas', c1, sub('osab', '🧾 OS abertas', c1[0]) + sub('aprovar', '📝 Para aprovar (lançadas pelos motoristas)', c1[1]) + sub('ocs', '📣 Ocorrências', c1[2]) + sub('atrasados', '⏰ Serviços atrasados', c1[3]))}`
+      + `${col('oficina', '🔧 Em andamento', c2, sub('osof', '🧾 OS na oficina', c2[0]) + sub('ocsand', '📣 Ocorrências', c2[1]) + sub('andamento', '🛠️ Serviços', c2[2]))}`
+      + `${col('peca', '⏸️ Pendente', c3, sub('ospend', '🧾 OS pendentes', c3[0]) + sub('agend', '🗓️ Agendados e a vencer', c3[1]))}</div>`;
+  } else {
+    const hist = typeof htmlResolvidos === 'function' ? htmlResolvidos(q.resolvidos, q.ocsRes) : '';
+    corpo = (fechadas.length ? `<div class="os-sub">🧾 Ordens de serviço <b>${fechadas.length}</b></div><div class="os-fechadas">${fechadas.map(cartaoOS).join('')}</div>` : '')
+      + (hist ? `<div class="os-sub">🟢 Resolvidos (histórico) <b>${q.resolvidos.length + q.ocsRes.length}</b></div><div class="os-resolvidos">${hist}</div>` : '')
+      || '<p class="empty">Nada concluído ainda.</p>';
+  }
+  const foco = document.activeElement && document.activeElement.id === 'osBusca' ? document.activeElement.selectionStart : null;
+  box.innerHTML = `<div class="card os-topo"><div class="os-topo-l"><h2>Ordens de serviço</h2><p class="hint">Prazo em horas corridas desde a abertura. P1 ${tempoTxt(osSla().P1.interna)} · P2 ${tempoTxt(osSla().P2.interna)} · P3 ${tempoTxt(osSla().P3.interna)} · P4 até 30 dias (oficina interna). Pendente pausa o prazo.</p></div>
+    <div class="os-topo-r">${chip('abertas', 'No quadro', nAbertas)}${chip('fechadas', 'Concluídas', nFechadas)}<button class="btn" type="button" onclick="imprimirRelatorioMecanico()">＋ Nova OS</button></div>
+    <input type="search" id="osBusca" class="os-busca" placeholder="🔎 Filtrar por placa, serviço ou OS…" autocomplete="off" value="${escAttr(osBusca)}"></div>${corpo}`;
+  const b = document.getElementById('osBusca');
+  b.oninput = () => { osBusca = b.value; clearTimeout(renderOS._t); renderOS._t = setTimeout(renderOS, 200); };
+  if (foco !== null) { b.focus(); try { b.setSelectionRange(foco, foco); } catch (e) {} }
 }
 
 function cartaoOS(o) {
@@ -55,15 +77,17 @@ function cartaoOS(o) {
     if (p.prazo == null) prazo = `<div class="os-prazo ok">Sem prazo rígido · fazer na próxima parada</div>`;
     else { const atr = p.resta < 0, perto = !atr && p.pct >= 75;
       prazo = `<div class="os-prazo ${atr ? 'atrasada' : perto ? 'perto' : 'ok'}"><div class="os-sla-barra"><i style="width:${p.pct.toFixed(0)}%"></i></div>
-        <span>${p.pausado ? '⏸️ Prazo pausado (aguardando peça há ' + tempoTxt(p.compras) + ') · ' : ''}${atr ? '⏰ Atrasada ' + tempoTxt(-p.resta) : 'Faltam ' + tempoTxt(p.resta)} · prazo ${tempoTxt(p.prazo)} (${o.oficina === 'terceira' ? 'terceira' : 'interna'})</span></div>`; }
+        <span>${p.pausado ? '⏸️ Prazo pausado (pendente há ' + tempoTxt(p.compras) + ') · ' : ''}${atr ? '⏰ Atrasada ' + tempoTxt(-p.resta) : 'Faltam ' + tempoTxt(p.resta)} · prazo ${tempoTxt(p.prazo)} (${o.oficina === 'terceira' ? 'terceira' : 'interna'})</span></div>`; }
     if (!p.triado) prazo += `<div class="os-tri ${p.triResta < 0 ? 'atrasada' : ''}">⏱️ Triagem: ${p.triResta < 0 ? 'atrasada ' + tempoTxt(-p.triResta) : 'classificar em até ' + tempoTxt(p.triResta)} — confira o tipo e a criticidade</div>`;
   } else prazo = `<div class="os-prazo fim">${o.status === 'CONCLUIDA' ? '✅ Concluída' : '✖️ Cancelada'} em ${fmtQuando(o.concluidaEm)}${o.concluidaPor ? ' por ' + escHtml(o.concluidaPor) : ''} · ${tempoTxt(p.usado)} de oficina${Number(o.compraMin) > 0 ? ' · ' + tempoTxt(o.compraMin) + ' aguardando peça' : ''}${o.status === 'CONCLUIDA' && Number(o.valor) > 0 ? ' · ' + fmtMoeda(Number(o.valor)) : ''}${o.motivo ? ' — ' + escHtml(o.motivo) : ''}</div>`;
   const op = aberta && c !== 'P4' ? backlogP4(o.placa) : [];
   const gest = GF.perfil() !== 'mecanico', id = escAttr(o.id), b = (t, f, cls) => `<button type="button" class="btn small ${cls || ''}" onclick="${f}('${id}')">${t}</button>`;
   let acoes = '';
-  if (o.status === 'ABERTA') acoes = b('Classificar', 'osClassificar', 'secondary') + b('🔧 Entrou na oficina', 'osIniciar');
-  else if (o.status === 'EM_ATENDIMENTO') acoes = b('🛒 Aguardando peça', 'osPeca', 'secondary') + b('✅ Concluir', 'osConcluir');
-  else if (o.status === 'AGUARDANDO_PECA') acoes = b('✏️ Editar peças', 'osEditarPeca', 'secondary') + b('📦 Peça chegou', 'osPecaChegou', 'secondary') + b('✅ Concluir', 'osConcluir');
+  const comPecas = osPecasDe(o).length > 0;
+  if (o.status === 'ABERTA') acoes = b('Classificar', 'osClassificar', 'secondary') + b('🔧 Entrou na oficina', 'osIniciar') + b('⏸️ Pendente', 'osPendente', 'secondary');
+  else if (o.status === 'EM_ATENDIMENTO') acoes = b('🛒 Aguardando peça', 'osPeca', 'secondary') + b('⏸️ Outra pendência', 'osPendente', 'secondary') + b('✅ Concluir', 'osConcluir');
+  else if (o.status === 'AGUARDANDO_PECA') acoes = (comPecas ? b('✏️ Editar peças', 'osEditarPeca', 'secondary') + b('📦 Peça chegou', 'osPecaChegou', 'secondary')
+    : b('✏️ Motivo', 'osPendente', 'secondary') + b('▶️ Retomar', 'osRetomar', 'secondary')) + b('✅ Concluir', 'osConcluir');
   if (aberta && o.status !== 'ABERTA') acoes = b('Classificar', 'osClassificar', 'secondary') + acoes;
   acoes += b('🖨️', 'osImprimirUma', 'secondary os-imp') + (aberta && gest ? b('Cancelar', 'osCancelar', 'secondary os-canc') : '');
   return `<div class="os-card ${cr.cls}${aberta ? '' : ' fechada'}">
@@ -108,7 +132,7 @@ function osIniciar(id) {
 /** Peças em espera (lista) e o motivo, no cartão da OS. */
 function osPecasDe(o) { const l = parseJsonSeguro(o.pecasEspera, []); return l.length ? l : (o.peca ? [{ nome: o.peca, qtd: 1 }] : []); }
 function osPecaHtml(o) {
-  const l = osPecasDe(o); if (!l.length) return '';
+  const l = osPecasDe(o); if (!l.length) return o.pecaMotivo ? `<div class="os-peca">⏸️ <b>Pendente:</b> ${escHtml(o.pecaMotivo)}</div>` : '';
   const nome = p => escHtml(p.nome) + (Number(p.qtd) !== 1 ? ' ×' + escHtml(String(p.qtd).replace('.', ',')) : '');
   const mot = p => p.motivo || o.pecaMotivo || '', ms = l.map(mot), umSo = ms.every(m => m === ms[0]);
   // um motivo para todas: uma linha só; motivos diferentes: cada peça com o seu
@@ -160,6 +184,14 @@ function osPecaModal(o, editar) {
 function osPeca(id) { const o = osAtual(id); if (o) osPecaModal(o, false); }
 function osEditarPeca(id) { const o = osAtual(id); if (o) osPecaModal(o, true); }
 function osPecaChegou(id) { osAcao(id, { acao: 'pecaChegou' }, 'Peça recebida: o prazo da oficina voltou a correr.'); }
+function osRetomar(id) { osAcao(id, { acao: 'pecaChegou' }, 'Pendência resolvida: a OS voltou para a oficina e o prazo voltou a correr.'); }
+/** Pendência com motivo livre (aguardando instalação, oficina externa…): a OS vai para a coluna Pendente e o prazo pausa. */
+async function osPendente(id) {
+  const o = osAtual(id); if (!o) return;
+  const t = await pedirTextoCustom(o.status === 'AGUARDANDO_PECA' ? 'Motivo da pendência' : 'Marcar como pendente', 'Qual é a pendência? Ex.: aguardando instalação, aguardando oficina externa, aguardando aprovação do orçamento.', o.pecaMotivo || '');
+  if (t === null) return; if (String(t).trim().length < 3) return toast('Diga o motivo da pendência.', true);
+  osAcao(id, { acao: 'pendente', motivo: String(t).trim() }, 'OS pendente: o prazo da oficina fica pausado.');
+}
 async function osCancelar(id) {
   const t = await pedirTextoCustom('Cancelar OS', 'Por que esta OS está sendo cancelada? Os itens voltam a ficar pendentes.');
   if (t === null) return; if (String(t).trim().length < 3) return toast('Diga o motivo.', true);
