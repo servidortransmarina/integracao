@@ -2007,3 +2007,41 @@ body.embed main {padding:16px clamp(10px,2vw,28px) 40px;}
   .cartoes-tab td,.cartoes-tab th {padding-left:6px;padding-right:6px;}
   .cartoes-tab .cartao-st {white-space:nowrap;}
 }
+
+/* Cartas da pasta do Drive */
+#capa-pasta .filter-row{align-items:center;flex-wrap:wrap}
+#pasta-mes{min-width:190px}
+#pasta-busca{flex:1;min-width:180px}
+#pasta-link{flex:1;min-width:260px}
+.pasta-ajuda{color:var(--muted,#6b7280);margin:4px 0 12px;max-width:70ch}
+.pasta-tab tbody tr:not(.pasta-grupo){cursor:pointer}
+.pasta-tab tbody tr.sel td{background:#eef6ff}
+.pasta-tab .pasta-nome{font-weight:600}
+.pasta-tab .pasta-tipo-col{width:110px;color:var(--muted,#6b7280)}
+.pasta-tab tr.pasta-grupo td{background:#f3f6f9;color:#35506a;font-weight:700;font-size:12.5px;padding-top:7px;padding-bottom:7px;cursor:default}
+.pasta-imp{color:#166534;font-weight:700;font-size:12.5px;white-space:nowrap}
+.pasta-imp small{font-weight:500;font-size:12px;color:#3f6b4f}
+.pasta-nao{color:var(--muted,#6b7280);font-size:12.5px;white-space:nowrap}
+.pasta-progresso{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:13px;font-weight:600;color:#173a57}
+.pasta-barra{flex:1;max-width:340px;height:8px;border-radius:99px;background:#e8eef3;overflow:hidden}
+.pasta-barra i{display:block;height:100%;width:0;background:#173a57;transition:width .3s}
+.pasta-rodape{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--muted,#6b7280)}
+.pasta-rodape span{margin-right:auto}
+.pasta-rodape .btn{padding:6px 12px;font-size:12.5px;min-height:0}
+#pasta-imprimir:disabled{opacity:.6;cursor:default}
+@media (max-width:700px){
+  .capa-aba{font-size:13px;padding:11px 4px}
+  .pasta-so-pc,#capa-pasta label[for=pasta-mes]{display:none}
+  .pasta-tab .pasta-tipo-col{display:none}
+  .pasta-tab .emp-cel{display:block;color:var(--muted,#6b7280);font-size:11px;margin-top:2px}
+  #pasta-mes,#pasta-link{flex:1 1 100%;min-width:0;width:100%}
+  #pasta-busca{flex:1 1 55%;min-width:0}
+  #pasta-filtro{flex:1 1 35%;min-width:0}
+  #capa-pasta .actions{width:100%}
+  #pasta-imprimir{width:100%}
+  .pasta-imp small{display:block}
+  .pasta-imp,.pasta-nao{font-size:12px}
+  /* com cartas marcadas, o botão de imprimir fica preso embaixo, sempre à mão */
+  #capa-pasta.tem-sel #pasta-imprimir{position:fixed;left:16px;right:16px;bottom:12px;width:auto;z-index:30;box-shadow:0 6px 18px rgba(23,58,87,.35);min-height:50px;font-size:15px}
+  #capa-pasta.tem-sel #pasta-lista{margin-bottom:76px}
+}
