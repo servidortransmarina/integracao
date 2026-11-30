@@ -1925,12 +1925,17 @@ function filtrarPeriodoRelatorio() {const mes=$('filtro-relatorio-mes').value;re
 function renderRelatorios() {
   const data=filtrarPeriodoRelatorio(),mes=$('filtro-relatorio-mes').value;
   const periodo=mes?`${mes.slice(5,7)}/${mes.slice(0,4)}`:'TODO O PERÍODO';
-  // Top 15 idêntico na tabela, gráfico e imagem para manter a leitura no celular.
-  const arr=agruparCartasPorFuncionario(data).slice(0,15);
+  // Tabela e gráfico: TODOS os funcionários com carta no período (para conferir na hora de escanear). A imagem compartilhada continua com os 15 primeiros.
+  const todos=agruparCartasPorFuncionario(data).map((f,i)=>({...f,pos:i+1}));
+  const q=norm($('ranking-busca').value||''),porNome=$('ranking-ordem').value==='nome';
+  let arr=q?todos.filter(f=>norm(f.nome).includes(q)):todos.slice();
+  if(porNome)arr.sort((a,b)=>COLL_BASE.compare(a.nome,b.nome));
+  const totCartas=todos.reduce((s,f)=>s+f.total,0);
+  $('ranking-resumo').textContent=todos.length?`${todos.length} funcionário${todos.length>1?'s':''} · ${totCartas} carta${totCartas>1?'s':''}`+(q?` · ${arr.length} na busca`:''):'Nenhuma carta';
   $('titulo-ranking').textContent='RANKING DE CARTAS — '+periodo.toUpperCase();
   $('titulo-barras').textContent='QUANTIDADE DE CARTAS DE PONTO POR FUNCIONÁRIO — '+periodo.toUpperCase();
-  $('tbody-ranking').innerHTML=arr.length?arr.map((f,i)=>`<tr><td class="rank-num">${i+1}º</td><td><strong class="ranking-nome">${esc(f.nome)}</strong><small class="block">${esc(detalharCartas(f))}</small></td><td><strong class="ranking-quantidade">${f.total}</strong></td></tr>`).join(''):'<tr><td colspan="3" class="empty">Sem cartas para o período selecionado.</td></tr>';
-  const top=arr,max=top[0]?.total||1;
+  $('tbody-ranking').innerHTML=arr.length?arr.map(f=>`<tr><td class="rank-num">${f.pos}º</td><td><strong class="ranking-nome">${esc(f.nome)}</strong><small class="block">${esc(detalharCartas(f))}</small></td><td><strong class="ranking-quantidade">${f.total}</strong></td></tr>`).join(''):'<tr><td colspan="3" class="empty">Sem cartas para o período selecionado.</td></tr>';
+  const top=arr,max=todos[0]?.total||1;
   $('grafico-barras').innerHTML=top.length?`<div class="bars">${top.map((x,i)=>`<div class="bar-row"><span class="bar-name" title="${esc(x.nome+' — '+detalharCartas(x))}">${esc(x.nome)}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.max(1,x.total/max*100)}%;background:${chartColors[i%chartColors.length]}"></div></div><b class="bar-count" title="${esc(detalharCartas(x))}">${x.total}</b></div>`).join('')}</div><p class="chart-caption">Top 15 • cartas normais e faltas somadas por funcionário • detalhamento no ranking</p>`:'<p class="empty">Sem dados para construir o gráfico.</p>';
   const porResponsavel=new Map();for(const c of data){const nome=c.responsavel.trim()||'NÃO INFORMADO';const k=norm(nome);const o=porResponsavel.get(k)||{nome,total:0};o.total++;porResponsavel.set(k,o);}
   const responsaveis=[...porResponsavel.values()].sort((a,b)=>b.total-a.total);
@@ -2543,6 +2548,8 @@ function registrarEventos() {
   });
   $('imprimir-capa').addEventListener('click',imprimirCapa);
   $('filtro-relatorio-mes').addEventListener('change',renderRelatorios);
+  $('ranking-busca').addEventListener('input',renderRelatorios);
+  $('ranking-ordem').addEventListener('change',renderRelatorios);
   $('relatorio-todos').addEventListener('click',()=>{$('filtro-relatorio-mes').value='';renderRelatorios();});
   $('resumo-empresa').addEventListener('change',renderResumoBanco);
   $('resumo-busca').addEventListener('input',renderResumoBanco);

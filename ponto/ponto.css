@@ -2045,3 +2045,18 @@ body.embed main {padding:16px clamp(10px,2vw,28px) 40px;}
   #capa-pasta.tem-sel #pasta-imprimir{position:fixed;left:16px;right:16px;bottom:12px;width:auto;z-index:30;box-shadow:0 6px 18px rgba(23,58,87,.35);min-height:50px;font-size:15px}
   #capa-pasta.tem-sel #pasta-lista{margin-bottom:76px}
 }
+
+/* Ranking completo: todos os funcionários com carta (busca e ordem para conferir na hora de escanear) */
+.report-actions{align-items:center}
+.ranking-ferramentas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-right:auto;flex:1 1 auto}
+#ranking-busca{width:240px;flex:0 1 240px;min-width:0}
+#ranking-ordem{width:auto;flex:0 0 auto}
+#ranking-resumo{display:inline-flex;white-space:nowrap}
+.report-grid .table-scroll{max-height:none}
+@media (max-width:700px){
+  .ranking-ferramentas{width:100%;margin-right:0}
+  #ranking-busca{flex:1 1 100%;width:100%;min-width:0}
+  #ranking-ordem{flex:1 1 auto}
+  #ranking-resumo{flex:1 1 100%;justify-content:center}
+  .report-actions .btn{flex:1 1 auto}
+}
