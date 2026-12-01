@@ -251,7 +251,7 @@ const App = {
     if (S.podeMotorista) pop.append(h('button', { class: 'pop-modo', onclick: () => { pop.remove(); this.trocarModo(S.modo === 'motorista' ? '' : 'motorista'); } }, S.modo === 'motorista' ? '↩️ Voltar para o meu perfil' : '🚚 Entrar como motorista'));
     pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.abrir(); } }, '❓ Ajuda'));
     if (S.perfil === 'master') { const np2 = ((this.dados && this.dados.problemas) || []).length; pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.problemas(); } }, '🐞 Problemas relatados', np2 ? h('span', { class: 'badge red', text: String(np2) }) : null)); }
-    pop.append(h('hr'), h('button', { onclick: () => { pop.remove(); this.sair(); } }, '🚪 Sair do sistema'));
+    pop.append(h('hr'), h('button', { onclick: () => { pop.remove(); this.sair(); } }, '🚪 Sair do sistema'), h('small', { class: 'pop-versao', text: 'Versão ' + Online.VERSAO }));
     document.body.append(pop);
     const r = ancora.getBoundingClientRect(), w = pop.offsetWidth, hh = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, paraCima ? r.left : r.right - w)) + 'px';
@@ -498,7 +498,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '65',
+  VERSAO: '67',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
@@ -518,11 +518,26 @@ const Online = {
     if (d.online) this._dados = { online: d.online, nomes: d.onlineNomes };
     this.montar();
     document.querySelectorAll('.online-ind').forEach(b => this.pintar(b));
-    if (App.sessao.perfil === 'master' && !this._avisouVersao && String(d.versaoApi || '') !== this.VERSAO) {
+    if (App.sessao.perfil === 'master' && !this._avisouVersao && !(Number(d.versaoApi) >= Number(this.VERSAO))) {
       this._avisouVersao = true;
       toast('O servidor está numa versão anterior (' + (d.versaoApi || 'antiga') + '). No Apps Script: Implantar → Gerenciar implantações → editar → Nova versão.', true);
     }
+    // site novo publicado (o servidor já está numa versão mais nova que esta tela): o app se atualiza sozinho.
+    // Sem isso, o app aberto em segundo plano no celular continua com a versão velha até alguém fechar e abrir.
+    if (Number(d.versaoApi) > Number(this.VERSAO)) this.atualizarSite(String(d.versaoApi));
     if (!this._timer) this._timer = setInterval(() => this.pingar(), 30000);      // também é o que traz a versão dos dados (atualização automática)
+  },
+  /** Recarrega a página uma vez por versão, quando ninguém está no meio de nada (janela aberta ou digitando). Rascunhos e fotos do checklist ficam no aparelho. */
+  atualizarSite(v) {
+    let ja = ''; try { ja = sessionStorage.getItem('trm.recarregou') || ''; } catch (e) {}
+    if (ja === v || this._recarregando) return;
+    const livre = () => { const a = document.activeElement; return !document.querySelector('.overlay.show, #perfilPop') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && API._frente === 0; };
+    const tenta = n => {
+      if (!livre() && n < 120) { setTimeout(() => tenta(n + 1), 5000); return; }
+      this._recarregando = true; try { sessionStorage.setItem('trm.recarregou', v); } catch (e) {}
+      toast('Atualizando o sistema para a versão nova…'); setTimeout(() => location.reload(), 900);
+    };
+    tenta(0);
   },
   async pingar() {
     if (!App.sessao || document.hidden) return;

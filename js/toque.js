@@ -198,19 +198,25 @@
     const desce = (dist, anim) => { if (calmo() || !mover) return; (mover() || []).forEach(el => { if (!el || el.hidden) return; el.style.transition = anim ? 'transform .25s ' + CURVA : 'none'; el.style.transform = dist > 0 ? `translateY(${Math.round(dist * .55)}px)` : ''; if (!dist) setTimeout(() => { el.style.transition = ''; }, 260); }); };
     const pinta = (dist, anim) => { desce(dist, anim); ind.style.transition = anim ? 'transform .25s ' + CURVA + ', opacity .2s' : 'none'; ind.style.transform = `translate(-50%, ${dist - 48}px)`; ind.style.opacity = dist > 6 ? 1 : 0; ic.style.transform = `rotate(${Math.min(180, dist / LIM * 180)}deg)`; };
     const rolavelAcima = el => { for (let n = el; n && n !== D.body && n !== D.documentElement; n = n.parentElement) { if (n.scrollTop > 0) return true; const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2 && n.scrollTop > 0) return true; } return false; };
+    // O "segurar o toque" (touchmove que pode cancelar a rolagem) só existe enquanto o dedo começou no topo da tela.
+    // No resto do tempo não há nada escutando: a rolagem do navegador nunca espera o JavaScript.
+    let ouvindo = false;
+    const ouvir = on => { if (on === ouvindo) return; ouvindo = on; if (on) D.addEventListener('touchmove', move, { passive: false }); else D.removeEventListener('touchmove', move, { passive: false }); };
     D.addEventListener('touchstart', e => {
-      if (ocupado || e.touches.length !== 1 || W.scrollY > 0 || (pode && !pode()) || rolavelAcima(e.target) || e.target.closest('input, textarea, select, .overlay, .modal-overlay, .visor, iframe, .sub-tabs, .chips')) { y0 = null; return; }
-      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; ativo = false;
+      const alvo = e.target && e.target.closest ? e.target : null;
+      if (ocupado || e.touches.length !== 1 || W.scrollY > 0 || !alvo || (pode && !pode()) || rolavelAcima(alvo) || alvo.closest('input, textarea, select, .overlay, .modal-overlay, .visor, iframe, .sub-tabs, .chips')) { y0 = null; ouvir(false); return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; ativo = false; ouvir(true);
     }, { passive: true });
-    D.addEventListener('touchmove', e => {
-      if (y0 == null) return;
+    const move = e => {
+      if (y0 == null) { ouvir(false); return; }
       const dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
-      if (!ativo) { if (dy > 8 && dy > dx * 1.5 && W.scrollY <= 0) ativo = true; else if (dy < -4 || dx > 12) { y0 = null; return; } else return; }
+      if (!ativo) { if (dy > 8 && dy > dx * 1.5 && W.scrollY <= 0) ativo = true; else if (dy < -4 || dx > 12) { y0 = null; ouvir(false); return; } else return; }
       d = elastico(Math.max(0, dy)); pinta(d, false);
       tx.textContent = d >= LIM ? 'Solte para atualizar' : 'Puxe para atualizar'; ind.classList.toggle('pronto', d >= LIM);
       if (e.cancelable) e.preventDefault();
-    }, { passive: false });
+    };
     const solta = async () => {
+      ouvir(false);
       if (y0 == null) return; y0 = null; if (!ativo) return; ativo = false;
       if (d < LIM) { pinta(0, true); return; }
       ocupado = true; ind.classList.remove('pronto'); ind.classList.add('girando'); tx.textContent = 'Atualizando…'; ic.textContent = '↻'; pinta(56, true);

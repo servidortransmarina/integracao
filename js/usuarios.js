@@ -1,12 +1,12 @@
 /* Gestão de usuários — só master (o servidor também confere). */
 const Usuarios = {
   pendentes: 0,
-  lista: [],
-  atualizarContagem() { const n = this.lista.filter(u => u.status === 'PENDENTE_APROVACAO').length, b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } },
+  lista: null,       // null = ainda não buscou (lista vazia [] seria desenhada como "ninguém")
+  atualizarContagem() { const n = (this.lista || []).filter(u => u.status === 'PENDENTE_APROVACAO').length, b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } },
   async contarPendentes(n) {
     if (typeof n === 'number') { const b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; }      // já veio no carregamento
       // e já deixa a lista de usuários pronta em segundo plano: abrir "Usuários" fica instantâneo
-      if (!this.lista && !this._pref) { this._pref = true; setTimeout(() => API.chamar('listarUsuarios', {}, { mudo: true }).then(r => { if (!this.lista) this.lista = r.usuarios; }).catch(() => { this._pref = false; }), 2500); }
+      if (!this.lista && !this._pref) { this._pref = true; setTimeout(() => API.chamar('listarUsuarios', {}, { fundo: true }).then(r => { if (!this.lista) this.lista = r.usuarios; }).catch(() => { this._pref = false; }), 2500); }
       return; }
     try { const r = await API.chamar('listarUsuarios'); this.lista = r.usuarios; this.atualizarContagem(); } catch (e) {}
   },
@@ -59,7 +59,7 @@ const Usuarios = {
       if (typeof App !== 'undefined' && App.sessao) { App.montarUsuario(); App.montarNavegacao(); }
     };
     this.desenharModal = desenhar;
-    if (!this.lista) return desenhar(true);
+    if (!this.lista || !this.lista.length) return desenhar(true);
     // já tem a lista (pré-carregada ou da última vez): mostra na hora e confere com o servidor por trás; só redesenha se algo mudou
     desenhar(false);
     API.chamar('listarUsuarios', {}, { mudo: true }).then(r => {
