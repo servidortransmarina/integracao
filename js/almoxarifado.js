@@ -180,8 +180,9 @@ const Almox = {
       const varia = cs.length > 1 && ref ? (Number(ult.valorUnit) - ref) / ref : null;
       return { p, cs, medio, ult, min: Math.min(...vs), max: Math.max(...vs), fora, varia };
     }).filter(Boolean).sort((a, b) => (b.fora - a.fora) || String(a.p.nome).localeCompare(String(b.p.nome), 'pt-BR'));
-    if (!linhas.length) return h('div', { class: 'card ax-vazio' }, h('h3', { text: 'Ainda não há compras com preço' }), h('p', { text: 'Os preços aparecem aqui conforme as compras forem lançadas (entrada de compra ou peça comprada ao lançar manutenção).' }));
-    return h('div', { class: 'card ax-card' }, h('p', { class: 'hint ax-dica', text: 'Preço por unidade de cada compra. "Fora do normal" = o último preço ficou mais de 2,5× acima ou abaixo do que costuma ser — pode ter sido digitado o valor total no lugar do unitário.' }),
+    const rep = this.cardRepeticao();
+    if (!linhas.length) return h('div', {}, h('div', { class: 'card ax-vazio' }, h('h3', { text: 'Ainda não há compras com preço' }), h('p', { text: 'Os preços aparecem aqui conforme as compras forem lançadas (entrada de compra ou peça comprada ao lançar manutenção).' })), rep);
+    return h('div', {}, this.graficoPrecos(linhas), rep, h('div', { class: 'card ax-card' }, h('h2', { class: 'ax-tit', text: 'Todas as compras' }), h('p', { class: 'hint ax-dica', text: 'Preço por unidade de cada compra. "Fora do normal" = o último preço ficou mais de 2,5× acima ou abaixo do que costuma ser — pode ter sido digitado o valor total no lugar do unitário.' }),
       h('div', { class: 'ax-tab' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', { text: 'Peça' }), h('th', { class: 'ax-n', text: 'Preço médio' }), h('th', { class: 'ax-n', text: 'Último preço' }), h('th', { class: 'ax-n', text: 'Menor · maior' }), h('th', { class: 'ax-n', text: 'Compras' }))),
         h('tbody', {}, linhas.map(x => h('tr', { class: 'ax-lin' + (x.fora ? ' fora' : ''), tabindex: '0', onclick: () => this.abrirPeca(x.p), onkeydown: e => { if (e.key === 'Enter') this.abrirPeca(x.p); } },
@@ -189,7 +190,43 @@ const Almox = {
           h('td', { class: 'ax-n', dataset: { rot: 'Preço médio' }, text: this.moeda(x.medio) }),
           h('td', { class: 'ax-n', dataset: { rot: 'Último preço' } }, h('div', {}, this.moeda(x.ult.valorUnit), x.varia != null && Math.abs(x.varia) >= 0.05 ? h('small', { class: x.varia > 0 ? 'sobe' : 'desce', text: (x.varia > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(x.varia) * 100) + '% do normal' }) : null, h('small', { text: this.dt(x.ult.data) + (x.ult.fornecedor ? ' · ' + x.ult.fornecedor : '') }))),
           h('td', { class: 'ax-n', dataset: { rot: 'Menor · maior' }, text: this.moeda(x.min) + ' · ' + this.moeda(x.max) }),
-          h('td', { class: 'ax-n', dataset: { rot: 'Compras' }, text: String(x.cs.length) })))))));
+          h('td', { class: 'ax-n', dataset: { rot: 'Compras' }, text: String(x.cs.length) }))))))));
+  },
+  /** Gráfico: cada peça numa linha, na escala dela (do menor ao maior preço pago). A faixa é de onde o preço já andou, o traço é o preço
+      médio e a bolinha é o preço da última compra — vermelha se está acima do médio, verde se está abaixo. */
+  graficoPrecos(linhas) {
+    const ordem = this._ordemPreco || 'compras';
+    const lista = linhas.slice().sort((a, b) => ordem === 'nome' ? String(a.p.nome).localeCompare(String(b.p.nome), 'pt-BR')
+      : ordem === 'varia' ? Math.abs(b.varia || 0) - Math.abs(a.varia || 0) : b.cs.length - a.cs.length || String(a.p.nome).localeCompare(String(b.p.nome), 'pt-BR'));
+    const mostra = this._precosTodos ? lista : lista.slice(0, 12);
+    const lin = x => {
+      const ini = x.min * 0.92, fim = x.max * 1.08, esc = v => fim > ini ? (v - ini) / (fim - ini) * 100 : 50, atual = Number(x.ult.valorUnit);
+      const dif = x.medio ? (atual - x.medio) / x.medio : 0, cls = Math.abs(dif) < 0.03 ? 'igual' : dif > 0 ? 'acima' : 'abaixo';
+      const dica = x.p.nome + ': médio ' + this.moeda(x.medio) + ' · última compra ' + this.moeda(atual) + ' · menor ' + this.moeda(x.min) + ' · maior ' + this.moeda(x.max) + ' (' + x.cs.length + ' compra' + (x.cs.length > 1 ? 's' : '') + ')';
+      return h('button', { type: 'button', class: 'axg-lin', title: dica, 'aria-label': dica, onclick: () => this.abrirPeca(x.p) },
+        h('span', { class: 'axg-nome', text: x.p.nome }),
+        h('span', { class: 'axg-trilho' },
+          h('i', { class: 'axg-faixa', style: 'left:' + esc(x.min).toFixed(1) + '%;width:' + Math.max(1.5, esc(x.max) - esc(x.min)).toFixed(1) + '%' }),
+          h('i', { class: 'axg-medio', style: 'left:' + esc(x.medio).toFixed(1) + '%' }),
+          h('i', { class: 'axg-atual ' + cls, style: 'left:' + esc(atual).toFixed(1) + '%' })),
+        h('span', { class: 'axg-val' }, h('b', { class: cls, text: this.moeda(atual) }), h('small', { text: x.cs.length > 1 ? 'médio ' + this.moeda(x.medio) : '1 compra só' })));
+    };
+    const ord = (id, nome) => h('button', { type: 'button', class: 'chip' + (ordem === id ? ' on' : ''), 'aria-pressed': ordem === id ? 'true' : 'false', text: nome, onclick: () => { this._ordemPreco = id; App.abrirAba('almox-precos'); } });
+    return h('div', { class: 'card axg' },
+      h('div', { class: 'axg-cab' }, h('h2', { class: 'ax-tit', text: 'Preço de cada peça' }), h('div', { class: 'axg-ordem', role: 'group', 'aria-label': 'Ordem' }, ord('compras', 'Mais compradas'), ord('varia', 'Maior variação'), ord('nome', 'A–Z'))),
+      h('div', { class: 'axg-leg', 'aria-hidden': 'true' }, h('span', {}, h('i', { class: 'axg-faixa' }), 'menor a maior preço pago'), h('span', {}, h('i', { class: 'axg-medio' }), 'preço médio'),
+        h('span', {}, h('i', { class: 'axg-atual acima' }), 'última compra acima do médio'), h('span', {}, h('i', { class: 'axg-atual abaixo' }), 'abaixo')),
+      h('div', { class: 'axg-lista' }, mostra.map(lin)),
+      lista.length > 12 ? h('button', { type: 'button', class: 'btn-link axg-mais', text: this._precosTodos ? 'Mostrar só as 12 primeiras' : 'Ver todas as ' + lista.length + ' peças', onclick: () => { this._precosTodos = !this._precosTodos; App.abrirAba('almox-precos'); } }) : null);
+  },
+  /** Média de repetição por serviço/peça (de quantos em quantos km cada caminhão troca). Veio do Dashboard da manutenção. */
+  cardRepeticao() {
+    const card = h('div', { class: 'card ax-rep' });
+    card.innerHTML = '<div class="ax-rep-cab"><h2 class="ax-tit">Média de repetição por serviço / peça</h2><div class="field"><label for="dashFiltroCiclo">Serviço ou peça</label>'
+      + '<select id="dashFiltroCiclo" onchange="calcularCicloServico(this.value)"><option value="">Selecione um serviço ou peça...</option></select></div></div>'
+      + '<p class="hint ax-dica">De quantos em quantos km cada caminhão faz este serviço (pelas manutenções lançadas).</p><div id="dashCiclosTabela"></div>';
+    setTimeout(() => { if (typeof renderDashboardCiclos === 'function' && card.isConnected) renderDashboardCiclos(); }, 0);
+    return card;
   },
 
   // ---------- janelas ----------

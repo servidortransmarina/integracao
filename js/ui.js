@@ -38,8 +38,9 @@ const OLHO_RISCADO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="
 /** Campo de senha com o botão de mostrar/ocultar (ícone de olho desenhado, igual em todos os aparelhos). */
 function comOlho(input) {
   const b = h('button', { type: 'button', class: 'senha-olho', title: 'Mostrar senha', 'aria-label': 'Mostrar senha', 'aria-pressed': 'false' });
-  b.innerHTML = OLHO_SVG;      // SVG fixo, sem dado de ninguém
-  b.onclick = () => { const ver = input.type === 'password'; input.type = ver ? 'text' : 'password'; const troca = () => { b.innerHTML = ver ? OLHO_RISCADO_SVG : OLHO_SVG; }; if (window.Toque) Toque.cruzar(b, troca); else troca(); b.title = ver ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', ver ? 'true' : 'false'); input.focus(); };
+  // os dois olhos ficam sempre no botão, um sobre o outro: a troca é só CSS (sem pulo e sem ficar no ícone errado com toques rápidos)
+  b.innerHTML = '<span class="olho olho-aberto">' + OLHO_SVG + '</span><span class="olho olho-fechado">' + OLHO_RISCADO_SVG + '</span>';      // SVG fixo, sem dado de ninguém
+  b.onclick = () => { const ver = input.type === 'password'; input.type = ver ? 'text' : 'password'; b.title = ver ? 'Ocultar senha' : 'Mostrar senha'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', ver ? 'true' : 'false'); input.focus(); };
   return h('div', { class: 'senha-box' }, input, b);
 }
 function campo(rotulo, input, dica) { return h('div', { class: 'field' }, h('label', { text: rotulo }), input.type === 'password' ? comOlho(input) : input, dica ? h('div', { class: 'hint', text: dica }) : null); }

@@ -1719,7 +1719,7 @@ function renderDashboardCiclos() {
     return;
   }
 
-  sel.innerHTML = '<option value="">Selecione um serviço ou peça...</option>' + servicosArray.map(s => `<option value="${s}">${s}</option>`).join('');
+  sel.innerHTML = '<option value="">Selecione um serviço ou peça...</option>' + servicosArray.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
   
   if ([...sel.options].some(o => o.value === atual)) {
     sel.value = atual;
@@ -1743,7 +1743,7 @@ function calcularCicloServico(servicoNome) {
   });
 
   if (historico.length === 0) {
-    resEl.innerHTML = `<div class="empty" style="padding: 15px; font-size: 13px; color: var(--dim);">Nenhum registro encontrado para "${servicoNome}".</div>`;
+    resEl.innerHTML = `<div class="empty" style="padding: 15px; font-size: 13px; color: var(--dim);">Nenhum registro encontrado para "${esc(servicoNome)}".</div>`;
     return;
   }
 
@@ -1753,35 +1753,16 @@ function calcularCicloServico(servicoNome) {
     porVeiculo[m.placa].push(m);
   });
 
-  let htmlResult = `<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">`;
+  let htmlResult = `<div class="rep-lista">`;
 
   Object.keys(porVeiculo).sort().forEach(placa => {
     const manutencoesPlaca = porVeiculo[placa].sort((a, b) => new Date(a.data) - new Date(b.data));
-    
-    let somaKm = 0;
-    let contagemIntervalos = 0;
-    for (let i = 1; i < manutencoesPlaca.length; i++) {
-      let diffKm = manutencoesPlaca[i].km - manutencoesPlaca[i-1].km;
-      if (diffKm > 0) {
-        somaKm += diffKm;
-        contagemIntervalos++;
-      }
-    }
-
-    let mediaKmPlaca = contagemIntervalos > 0 ? Math.round(somaKm / contagemIntervalos) : 0;
-
-    htmlResult += `
-      <div style="background: var(--surface-card, #f8fafc); padding: 12px 15px; border-radius: 6px; border: 1px solid var(--border, #e2e8f0); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-        <div>
-          <div style="font-weight: 600; color: var(--primary); margin-bottom: 4px; font-size: 15px;">🚛 Placa: ${placa}</div>
-          <div style="font-size: 13px; color: var(--text);">Média de Troca: <b>${mediaKmPlaca > 0 ? '~' + fmtKm(mediaKmPlaca) : 'Dados insuficientes para média'}</b></div>
-        </div>
-        <div style="font-size: 12px; color: var(--dim); text-align: right;">
-          ${manutencoesPlaca.length} intervenção(ões) registrada(s)<br>
-          Última em: ${fmtData(manutencoesPlaca[manutencoesPlaca.length - 1].data)} (${fmtKm(manutencoesPlaca[manutencoesPlaca.length - 1].km)})
-        </div>
-      </div>
-    `;
+    let somaKm = 0, contagemIntervalos = 0;
+    for (let i = 1; i < manutencoesPlaca.length; i++) { const diffKm = manutencoesPlaca[i].km - manutencoesPlaca[i - 1].km; if (diffKm > 0) { somaKm += diffKm; contagemIntervalos++; } }
+    const mediaKmPlaca = contagemIntervalos > 0 ? Math.round(somaKm / contagemIntervalos) : 0, ult = manutencoesPlaca[manutencoesPlaca.length - 1];
+    htmlResult += `<div class="rep-lin"><div class="rep-placa">🚛 ${esc(placa)}</div>
+      <div class="rep-media">${mediaKmPlaca > 0 ? `<b>a cada ~${fmtKm(mediaKmPlaca)}</b>` : '<span class="rep-sem">precisa de 2 lançamentos com KM para ter média</span>'}</div>
+      <div class="rep-info">${manutencoesPlaca.length} ${manutencoesPlaca.length > 1 ? 'vezes' : 'vez'} · última em ${fmtData(ult.data)}${ult.km ? ' (' + fmtKm(ult.km) + ')' : ''}</div></div>`;
   });
 
   htmlResult += `</div>`;

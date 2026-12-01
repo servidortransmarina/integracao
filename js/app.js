@@ -49,7 +49,7 @@ const ABAS = [
   { id: 'esc-hist', sis: 'escalas', nome: 'Histórico de cargas', curto: 'Histórico', ic: '🗂️', perfis: GESTAO_P, esc: 'history' },
   { id: 'almox-estoque', sis: 'almoxarifado', nome: 'Estoque', curto: 'Estoque', ic: '📦', perfis: OFICINA_P, hub: () => Almox.tela('estoque'), contador: () => (App.dados && App.dados.pecas ? Almox.baixas().length : 0) },
   { id: 'almox-mov', sis: 'almoxarifado', nome: 'Movimentações', curto: 'Movimentos', ic: '🔁', perfis: OFICINA_P, hub: () => Almox.tela('mov') },
-  { id: 'almox-precos', sis: 'almoxarifado', nome: 'Preços das peças', curto: 'Preços', ic: '💲', perfis: OFICINA_P, hub: () => Almox.tela('precos') },
+  { id: 'almox-precos', sis: 'almoxarifado', nome: 'Preços e repetição', curto: 'Preços', ic: '💲', perfis: OFICINA_P, hub: () => Almox.tela('precos') },
   { id: 'podio', sis: 'fleet', nome: 'Pódio', curto: 'Pódio', ic: '🏆', perfis: GESTAO_P, hub: () => Podio.tela() }
 ];
 
@@ -361,14 +361,13 @@ const App = {
     document.body.dataset.sis = (a.sis === 'ponto' || a.sis === 'fleet' || a.sis === 'financeiro') ? a.sis : '';
     const hubC = limpar($('#hubConteudo')), gfR = $('#gfRoot');
     $('#btnImprimir').hidden = !(a.gf && OFICINA_P.indexOf(this.sessao.perfil) >= 0);
-    $('#btnAtualizar').hidden = false;
     const dash = $('#tab-dashboard'); if (dash) dash.classList.toggle('dash-mec', this.sessao.perfil === 'mecanico');
     if (a.esc) {
-      PontoHub.esconder(); FinHub.esconder(); hubC.hidden = true; gfR.hidden = true; $('#btnAtualizar').hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); EscHub.abrir(a.esc);
+      PontoHub.esconder(); FinHub.esconder(); hubC.hidden = true; gfR.hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); EscHub.abrir(a.esc);
     } else if (a.fin) {
-      EscHub.esconder(); PontoHub.esconder(); hubC.hidden = true; gfR.hidden = true; $('#btnAtualizar').hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); FinHub.abrir(a.fin);
+      EscHub.esconder(); PontoHub.esconder(); hubC.hidden = true; gfR.hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); FinHub.abrir(a.fin);
     } else if (a.ponto) {
-      EscHub.esconder(); FinHub.esconder(); hubC.hidden = true; gfR.hidden = true; $('#btnAtualizar').hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); PontoHub.abrir(a.ponto);
+      EscHub.esconder(); FinHub.esconder(); hubC.hidden = true; gfR.hidden = true; if ($('#tituloTopo').hidden) $('.hub-top').classList.add('vazio'); PontoHub.abrir(a.ponto);
     } else if (a.gf) {
       EscHub.esconder(); PontoHub.esconder(); FinHub.esconder(); hubC.hidden = true; gfR.hidden = false;
       $$('#gfRoot > .tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + a.gf));
@@ -499,7 +498,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '63',
+  VERSAO: '64',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

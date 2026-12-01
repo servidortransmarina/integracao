@@ -117,13 +117,13 @@ const Inicio = {
     return r;
   },
   renderBase() {
-    const S = App.sessao, raiz = h('div'), hora = new Date().getHours();
+    const S = App.sessao, raiz = h('div', { class: 'painel' }), hora = new Date().getHours();
     const saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
     if (S.perfil === 'motorista') return this.renderMotorista(raiz, saud);
     const brutos = this.itens(), ocultosLista = brutos.filter(i => this.estaOculto(i)).map(i => Object.assign(i, { oculto: true }));
     const todos = brutos.filter(i => !this.estaOculto(i)), vis = this.filtro === 'ocultos' ? ocultosLista : todos.filter(i => this.filtro === 'tudo' || i.sis === this.filtro);
     const precisa = vis.filter(i => !i.acompanhar), acomp = vis.filter(i => i.acompanhar), n = todos.filter(i => !i.acompanhar).length;
-    raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) }), h('p', { text: n ? n + (n > 1 ? ' itens precisam de você' : ' item precisa de você') : 'Tudo em dia por aqui.' }), h('button', { class: 'btn secondary small sau-atualizar', type: 'button', text: '🔄 Atualizar', onclick: () => atualizarManualmente() })));
+    raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) }), h('p', { text: n ? n + (n > 1 ? ' itens precisam de você' : ' item precisa de você') : 'Tudo em dia por aqui.' })));
     const chips = h('div', { class: 'chips' });
     [['tudo', 'Tudo']].concat((S.sistemas || []).indexOf('manutencao') >= 0 ? [['frota', 'Manutenção']] : []).concat((S.sistemas || []).indexOf('fleet') >= 0 && ['master', 'admin'].indexOf(S.perfil) >= 0 ? [['fleet', 'Fleet']] : []).concat(S.pontoPerfil ? [['ponto', 'Ponto']] : []).concat(S.perfil === 'master' ? [['portal', 'Geral']] : []).concat([['ocultos', 'Silenciados' + (ocultosLista.length ? ' (' + ocultosLista.length + ')' : '')]]).forEach(([id, nome]) => chips.append(h('button', { class: 'chip' + (this.filtro === id ? ' active' : ''), type: 'button', text: nome, onclick: () => { this.filtro = id; App.abrirAba('inicio'); } })));
     raiz.append(chips, h('div', { class: 'painel-cols' }, this.coluna('Precisa de você', 'p:', precisa, 'Nada pendente. ✅'), this.coluna('Para acompanhar', 'a:', acomp, 'Nada em andamento.'), this.podio()));

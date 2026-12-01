@@ -71,8 +71,16 @@
   /** Troca um ícone/texto com desfoque (ex.: olho da senha, ✓ depois de copiar). */
   T.cruzar = function (el, aplicar) {
     if (calmo() || !el.animate) { aplicar(); return; }
-    el.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(4px)' }], { duration: 90, easing: 'ease-in' }).onfinish = () => {
-      aplicar(); el.animate([{ opacity: 0, filter: 'blur(4px)', transform: 'scale(.85)' }, { opacity: 1, filter: 'blur(0)', transform: 'scale(1)' }], { duration: 160, easing: CURVA });
+    // toque repetido no meio da troca: a anterior termina na hora (o último toque vale); usa "scale" e não "transform"
+    // para não desfazer o posicionamento do elemento (o olho da senha é centralizado com transform e "pulava" para baixo)
+    if (el._cruzar) { el._cruzar.forEach(a => a.cancel()); if (el._cruzarAplicar) el._cruzarAplicar(); }
+    el._cruzarAplicar = aplicar;
+    const sai = el.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(4px)' }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
+    el._cruzar = [sai];
+    sai.onfinish = () => {
+      if (el._cruzarAplicar !== aplicar) return; el._cruzarAplicar = null; aplicar();
+      const entra = el.animate([{ opacity: 0, filter: 'blur(4px)', scale: '.85' }, { opacity: 1, filter: 'blur(0)', scale: '1' }], { duration: 160, easing: CURVA });
+      sai.cancel(); el._cruzar = [entra]; entra.onfinish = () => { el._cruzar = null; };
     };
   };
 

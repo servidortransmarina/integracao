@@ -558,7 +558,7 @@ const Motorista = {
   /** Abre o checklist com itens, ocorrências e fotos; admin/master aprovam ou devolvem. */
   async abrirCheckGestao(c, gestor) {
     const st = this.statusCheck(c), cx = h('div', {}, h('p', {}, h('b', { text: c.protocolo }), ' · ' + this.nomeMot(c.motoristaId) + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + Number(c.km).toLocaleString('pt-BR') + ' km'),
-      h('p', {}, h('span', { class: 'badge tipo', text: c.tipo === 'DIARIO' ? 'Diário' : 'Semanal' }), ' ', h('span', { class: 'badge ' + st[1], text: st[0] }), ' ' + c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' + (c.pontos !== '' && c.pontos != null && c.aprovacao === 'APROVADO' ? ' · ' + this.fmtPts(c.pontos) + ' pts' : '')));
+      h('p', {}, h('span', { class: 'badge tipo', text: c.tipo === 'DIARIO' ? 'Diário' : 'Semanal' }), ' ', h('span', { class: 'badge ' + st[1], text: st[0] }), ' ' + c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' + (c.pontos !== '' && c.pontos != null && c.aprovacao === 'APROVADO' ? ' · ' + this.fmtPts(c.pontos) + '\u00a0pts' : '')));
     const m = abrirModal('Checklist · ' + c.placa, cx), corpo = h('div', {}, h('div', { class: 'hint', text: 'Carregando…' })); cx.append(corpo);
     let det; try { det = await API.chamar('checklistDetalhe', { id: c.id }, { mudo: true }); } catch (e) { corpo.textContent = e.message; return; }
     corpo.textContent = '';
@@ -586,7 +586,7 @@ const Motorista = {
     // ---- itens que o caminhão não tem: o motorista marca "não tem", a gestão confirma (some dos próximos checklists) ----
     const naMot = (det.itens || []).filter(i => i.status === 'na').map(i => i.item), naSel = new Set((det.naoAplica || []).concat(naMot)), naPode = det.naPode || [];
     const R = det.regras || { semanal: 54, diario: 10 }, aval = {}, ptsEl = h('b'), falsoEl = h('small', { class: 'pts-falso' }), ia = { itens: {}, obs: {}, limpeza: 'limpo' };
-    const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det, ia); ptsEl.textContent = this.fmtPts(p.total) + ' pontos (' + p.pct + '% do perfeito)';
+    const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det, ia); ptsEl.textContent = this.fmtPts(p.total) + '\u00a0pontos\u00a0(' + p.pct + '%\u00a0do\u00a0perfeito)';
       falsoEl.textContent = p.nFalsos ? ' · ' + p.nFalsos + (p.nFalsos > 1 ? ' itens Ok que não estavam' : ' item Ok que não estava') + ' (−' + this.fmtPts(p.perdeu) + ' pts)' : ''; return p; };
     if (gestor && (decide || naSel.size)) {
       const chips = h('div', { class: 'na-chips' }), pinta = () => { limpar(chips); Array.from(naSel).sort().forEach(n => chips.append(h('span', { class: 'na-chip' + (naMot.indexOf(n) >= 0 && (det.naoAplica || []).indexOf(n) < 0 ? ' novo' : '') }, n,

@@ -30,7 +30,7 @@ const API = {
   /** Erro do servidor que só diz o que deu errado: completa com o que fazer. */
   explicar(msg) {
     const m = String(msg || '');
-    if (/não encontrad[oa]\.$/i.test(m) && m.length < 60) return m + ' Talvez alguém tenha acabado de mudar ou excluir: atualize a tela (puxe para baixo ou toque em 🔄 Atualizar) e tente de novo.';
+    if (/não encontrad[oa]\.$/i.test(m) && m.length < 60) return m + ' Talvez alguém tenha acabado de mudar ou excluir: atualize a tela (F5 no computador; no celular, puxe a tela para baixo) e tente de novo.';
     if (m === 'Sem acesso.') return 'Sua conta não tem acesso a esta função. Se precisar, peça ao administrador para liberar.';
     if (m === 'Você não tem permissão para esta operação.') return 'Seu perfil não pode fazer isto. Se precisar, peça a um administrador.';
     if (m === 'Placa inválida.') return 'Placa inválida: use o formato ABC1234 ou ABC1D23.';
