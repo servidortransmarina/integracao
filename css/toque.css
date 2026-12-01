@@ -45,8 +45,6 @@ html.toque-ptr,html.toque-ptr body{overscroll-behavior-y:contain}
 .msg.show{animation:toqueRevelaDesce .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes toqueRevela{from{clip-path:inset(0 100% 0 0 round 8px);opacity:.4}to{clip-path:inset(0 0 0 0 round 8px);opacity:1}}
 @keyframes toqueRevelaDesce{from{clip-path:inset(0 0 100% 0 round 8px)}to{clip-path:inset(0 0 0 0 round 8px)}}
-.pop{animation:toqueMenu .2s cubic-bezier(.2,.8,.2,1);transform-origin:var(--toque-origem,top right)}
-@keyframes toqueMenu{from{clip-path:circle(0 at var(--toque-origem,100% 0));opacity:.5}to{clip-path:circle(150% at var(--toque-origem,100% 0));opacity:1}}
 
 /* Fitts: no celular, tudo que se toca tem pelo menos ~44 px de alvo */
 @media (pointer:coarse){
@@ -60,6 +58,6 @@ html.toque-ptr,html.toque-ptr body{overscroll-behavior-y:contain}
 }
 
 @media (prefers-reduced-motion:reduce){
-  .toque-ocupado::after,.toque-ok,.toque-erro,.toast.show,.msg.show,.pop,.toque-puxar.girando .toque-puxar-ic,.toque-esqueleto i{animation:none!important}
+  .toque-ocupado::after,.toque-ok,.toque-erro,.toast.show,.msg.show,.toque-puxar.girando .toque-puxar-ic,.toque-esqueleto i{animation:none!important}
   .toque-puxar,iframe{transition:none!important}
 }

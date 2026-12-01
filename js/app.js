@@ -214,8 +214,7 @@ const App = {
     const r = ancora.getBoundingClientRect(), w = pop.offsetWidth, hh = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, paraCima ? r.left : r.right - w)) + 'px';
     pop.style.top = (paraCima ? Math.max(8, r.top - hh - 8) : r.bottom + 8) + 'px';
-    // o menu se revela a partir do nome/foto tocado
-    const pr = pop.getBoundingClientRect(); pop.style.setProperty('--toque-origem', Math.round(r.left + r.width / 2 - pr.left) + 'px ' + Math.round((paraCima ? r.top : r.bottom) - pr.top) + 'px');
+    if (window.Toque) Toque.abrirMenu(pop, ancora);      // abre a partir do nome/foto tocado, já no lugar certo
   },
 
   /** Quem também dirige troca entre o perfil dele e o modo motorista (checklist, abastecimento, defeito…). */
@@ -444,7 +443,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '61',
+  VERSAO: '62',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

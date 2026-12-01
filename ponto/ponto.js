@@ -621,8 +621,7 @@ function escolherCapaAba(aba) {
   document.querySelectorAll('.capa-aba').forEach(b=>{const on=b.dataset.capa===aba;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');});
   $('capa-cartas').hidden=aba!=='cartas';
   $('capa-cartoes').hidden=aba!=='cartoes';
-  $('capa-pasta').hidden=aba!=='pasta';
-  if(aba==='cartas')renderCapa(); else if(aba==='pasta')pastaAbrir(); else carregarCartoes();
+  if(aba==='cartas')renderCapa(); else carregarCartoes();
 }
 
 // Administração de contas — leitura e decisões sempre validadas no Apps Script.
@@ -2507,19 +2506,6 @@ function registrarEventos() {
   $('imprimir-cartoes').addEventListener('click',imprimirCartoes);
   $('check-todos-cartoes').addEventListener('change',e=>cartoesMarcarImpressao(cartoesVisiveis(),e.target.checked));
   $('cartoes-todos').addEventListener('click',marcarTodosCartoes);
-  $('pasta-mes').addEventListener('change',()=>pastaCarregarArquivos($('pasta-mes').value));
-  $('pasta-busca').addEventListener('input',renderPasta);
-  $('pasta-filtro').addEventListener('change',renderPasta);
-  $('pasta-atualizar').addEventListener('click',()=>pastaAbrir(true));
-  $('pasta-trocar').addEventListener('click',()=>pastaMostrarConfig(true));
-  $('pasta-cancelar').addEventListener('click',()=>pastaMostrar());
-  $('pasta-salvar').addEventListener('click',pastaSalvarLink);
-  $('pasta-link').addEventListener('keydown',e=>{if(e.key==='Enter')pastaSalvarLink();});
-  $('pasta-imprimir').addEventListener('click',pastaImprimir);
-  $('pasta-sel-visiveis').addEventListener('click',()=>{pastaVisiveis().forEach(a=>PASTA.sel.add(a.id));renderPasta();});
-  $('pasta-limpar').addEventListener('click',()=>{PASTA.sel.clear();renderPasta();});
-  $('check-todas-pasta').addEventListener('change',e=>{pastaVisiveis().forEach(a=>e.target.checked?PASTA.sel.add(a.id):PASTA.sel.delete(a.id));renderPasta();});
-  $('tbody-pasta').addEventListener('change',e=>{const c=e.target.closest('.pasta-chk');if(!c)return;c.checked?PASTA.sel.add(c.dataset.id):PASTA.sel.delete(c.dataset.id);renderPasta();});
   $('check-todas-capa').addEventListener('change',e=>{
     for(const c of cartasCapaFiltradas().slice(0,250))
       if(e.target.checked)APP.selecionadas.add(c.id);else APP.selecionadas.delete(c.id);
@@ -2945,139 +2931,3 @@ function imprimirCartoes(){
     <script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
   win.document.close();
 }
-
-/* ===== Cartas da pasta do Drive: escolhe o mês, marca e imprime tudo numa vez (o servidor converte Word → PDF) ===== */
-const PASTA={info:null,arquivos:[],pasta:'',sel:new Set(),ocupado:false,carregando:0};
-function pastaErro(e){const m=(e&&e.message)||String(e);return /não reconhecida/i.test(m)?'Esta função ainda não está no servidor: falta publicar a nova versão do Apps Script.':m;}
-async function pastaAbrir(forcar){
-  if(PASTA.info&&!forcar){pastaMostrar();return;}
-  $('tbody-pasta').innerHTML='<tr><td colspan="4" class="empty">Lendo a pasta…</td></tr>';
-  try{const r=await api('cartasPastaMeses',forcar?{forcar:true}:{});PASTA.info=r.dados||{};if(forcar)PASTA.pasta='';}
-  catch(e){PASTA.info=null;$('pasta-lista').hidden=false;$('tbody-pasta').innerHTML=`<tr><td colspan="4" class="empty">${esc(pastaErro(e))}</td></tr>`;return;}
-  pastaMostrar();
-}
-function pastaMostrarConfig(trocar){
-  $('pasta-config').hidden=false;$('pasta-lista').hidden=true;$('pasta-aviso').hidden=true;$('pasta-acoes').hidden=true;
-  $('pasta-cancelar').hidden=!trocar;if(!trocar)$('pasta-link').value='';setTimeout(()=>$('pasta-link').focus(),50);
-}
-function pastaMostrar(){
-  const i=PASTA.info||{};
-  if(!i.configurada){if(i.podeConfigurar)pastaMostrarConfig(false);else{$('pasta-config').hidden=true;$('pasta-lista').hidden=true;$('pasta-acoes').hidden=true;$('pasta-aviso').hidden=false;}return;}
-  $('pasta-config').hidden=true;$('pasta-aviso').hidden=true;$('pasta-lista').hidden=false;$('pasta-acoes').hidden=false;$('pasta-trocar').hidden=!i.podeConfigurar;$('pasta-raiz-nome').textContent=i.pasta||'—';
-  const meses=i.meses||[],sel=$('pasta-mes');
-  sel.innerHTML=meses.map(m=>`<option value="${esc(m.id)}" title="${esc(m.caminho)}">${esc(m.nome)}</option>`).join('');
-  if(!meses.length){$('tbody-pasta').innerHTML='<tr><td colspan="4" class="empty">Nenhuma pasta de mês encontrada.</td></tr>';return;}
-  // abre no mês atual (ou no mais recente que existir)
-  const atual=diaSessaoBrasil().slice(0,7),ok=meses.some(m=>m.id===PASTA.pasta);
-  const alvo=ok?PASTA.pasta:((meses.find(m=>m.chave&&m.chave<=atual)||meses[0]).id);
-  sel.value=alvo;if(!ok||!PASTA.arquivos.length)pastaCarregarArquivos(alvo);else renderPasta();
-}
-async function pastaSalvarLink(){
-  const link=$('pasta-link').value.trim();if(!link)return showMessage('Cole o link da pasta do Google Drive.','Pasta das cartas',true);
-  const b=$('pasta-salvar');b.disabled=true;b.textContent='Conferindo a pasta…';
-  try{const r=await api('cartasPastaDefinir',{link});PASTA.info=r.dados||{};PASTA.pasta='';PASTA.arquivos=[];PASTA.sel.clear();feedbackAtualizacao('Pasta das cartas salva');pastaMostrar();}
-  catch(e){showMessage(pastaErro(e),'Pasta das cartas',true);}
-  finally{b.disabled=false;b.textContent='Usar esta pasta';}
-}
-async function pastaCarregarArquivos(id){
-  if(!id)return;const n=++PASTA.carregando;
-  PASTA.pasta=id;PASTA.arquivos=[];PASTA.sel.clear();$('pasta-busca').value='';
-  $('tbody-pasta').innerHTML='<tr><td colspan="4" class="empty">Lendo as cartas do mês…</td></tr>';$('pasta-cont').textContent='—';$('pasta-sel').textContent='0';
-  try{const r=await api('cartasPastaArquivos',{pasta:id});if(n!==PASTA.carregando)return;PASTA.arquivos=(r.dados&&r.dados.arquivos)||[];renderPasta();}
-  catch(e){if(n===PASTA.carregando)$('tbody-pasta').innerHTML=`<tr><td colspan="4" class="empty">${esc(pastaErro(e))}</td></tr>`;}
-}
-function pastaVisiveis(){
-  const q=norm($('pasta-busca').value||''),f=$('pasta-filtro').value;
-  return PASTA.arquivos.filter(a=>(!q||norm(a.nome+' '+a.sub).includes(q))&&(!f||(f==='SIM')===!!a.impressa));
-}
-function pastaDia(iso){const m=String(iso||'').match(/^(\d{4})-(\d\d)-(\d\d)/);return m?m[3]+'/'+m[2]:'';}
-function renderPasta(){
-  const vis=pastaVisiveis(),tot=PASTA.arquivos.length,imp=PASTA.arquivos.filter(a=>a.impressa).length;
-  $('pasta-cont').textContent=tot?tot+(tot===1?' carta':' cartas')+(imp?' · '+imp+' já impressa'+(imp>1?'s':''):''):'—';
-  $('pasta-sel').textContent=PASTA.sel.size;$('pasta-imprimir').disabled=PASTA.ocupado||!PASTA.sel.size;$('capa-pasta').classList.toggle('tem-sel',PASTA.sel.size>0||PASTA.ocupado);
-  const chk=$('check-todas-pasta'),vs=vis.filter(a=>PASTA.sel.has(a.id)).length;chk.checked=!!vis.length&&vs===vis.length;chk.indeterminate=vs>0&&vs<vis.length;
-  let grupo=null;
-  $('tbody-pasta').innerHTML=vis.length?vis.map(a=>{
-    const cab=a.sub!==grupo&&(grupo!==null||a.sub)?`<tr class="pasta-grupo"><td colspan="4">📁 ${esc(a.sub||'Na pasta do mês')}</td></tr>`:'';grupo=a.sub;
-    const on=PASTA.sel.has(a.id);
-    return cab+`<tr class="${on?'sel':''}"><td class="check-col"><input type="checkbox" class="pasta-chk" data-id="${esc(a.id)}" ${on?'checked':''} aria-label="${esc('Marcar '+a.nome)}"></td>
-      <td><span class="pasta-nome">${esc(a.nome)}</span><span class="emp-cel">${esc(a.tipo)}</span></td><td class="pasta-tipo-col">${esc(a.tipo)}</td>
-      <td>${a.impressa?`<span class="pasta-imp">✓ Impressa ${esc(pastaDia(a.impressa))}${a.impressaPor?'<small> por '+esc(a.impressaPor)+'</small>':''}</span>`:'<span class="pasta-nao">Não impressa</span>'}</td></tr>`;
-  }).join(''):`<tr><td colspan="4" class="empty">${tot?'Nenhuma carta com esse filtro.':'Nenhuma carta em Word ou PDF nesta pasta.'}</td></tr>`;
-  // tocar em qualquer lugar da linha marca/desmarca
-  document.querySelectorAll('#tbody-pasta tr:not(.pasta-grupo)').forEach(tr=>{const c=tr.querySelector('.pasta-chk');if(c)tr.addEventListener('click',e=>{if(e.target===c)return;e.preventDefault();c.checked=!c.checked;c.dispatchEvent(new Event('change',{bubbles:true}));});});
-}
-function pastaProgresso(feito,total,txt){
-  const p=$('pasta-progresso');p.hidden=total===0;$('pasta-barra').style.width=(total?Math.round(feito/total*100):0)+'%';$('pasta-progresso-txt').textContent=txt||'';
-  $('pasta-imprimir').innerHTML=PASTA.ocupado?esc(txt||'Preparando…'):'Imprimir marcadas (<span id="pasta-sel">'+PASTA.sel.size+'</span>)';
-}
-let _pdfJs=null;
-/** Leitor de PDF (o mesmo do Escalas): cada página vira imagem e a impressão sai igual no PC e no celular, sem depender do leitor de PDF do aparelho. */
-function pastaPdfJs(){
-  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
-  return _pdfJs||(_pdfJs=new Promise((ok,falha)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    s.onload=()=>{if(!window.pdfjsLib)return falha(Error('Não carregou o leitor de PDF.'));window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok(window.pdfjsLib);};
-    s.onerror=()=>{_pdfJs=null;falha(Error('Sem internet para carregar o leitor de PDF. Tente de novo.'));};document.head.appendChild(s);}));
-}
-/** Páginas de um PDF como imagens (≈ 190 dpi, boa para texto e assinatura). */
-async function pastaPaginas(lib,bytes){
-  const doc=await lib.getDocument({data:bytes}).promise,out=[];
-  try{for(let i=1;i<=doc.numPages;i++){
-    const pg=await doc.getPage(i),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(3,1600/Math.min(v0.width,v0.height))});
-    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-    await pg.render({canvasContext:ctx,viewport:v}).promise;
-    const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.9));out.push({url:URL.createObjectURL(blob),deitada:v.width>v.height});c.width=c.height=0;pg.cleanup();
-  }}finally{try{doc.destroy();}catch(e){}}
-  return out;
-}
-function pastaB64(b64){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
-function pastaJanela(win,html){try{if(win&&!win.closed){win.document.open();win.document.write(html);win.document.close();}}catch(e){}}
-const PASTA_ESPERA=t=>`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Cartas para imprimir</title><style>body{font-family:Arial,sans-serif;display:grid;place-items:center;min-height:90vh;color:#173a57;margin:0}p{font-size:17px}</style></head><body><p>${esc(t)}</p></body></html>`;
-async function pastaImprimir(){
-  if(PASTA.ocupado)return;
-  const lista=PASTA.arquivos.filter(a=>PASTA.sel.has(a.id));
-  if(!lista.length)return showMessage('Marque as cartas que quer imprimir.','Cartas da pasta',true);
-  // a janela abre já no toque (senão o navegador bloqueia) e mostra o andamento
-  const win=window.open('','_blank');
-  if(!win)return showMessage('Seu navegador bloqueou a janela de impressão. Libere pop-ups para este site.','Impressão bloqueada',true);
-  pastaJanela(win,PASTA_ESPERA('Preparando '+lista.length+(lista.length>1?' cartas':' carta')+'…'));
-  PASTA.ocupado=true;renderPasta();
-  const pdfs=new Array(lista.length);let feito=0,proximo=0;const falhas=[];
-  const passo=()=>{const t='Preparando '+feito+' de '+lista.length+'…';pastaProgresso(feito,lista.length,t);pastaJanela(win,PASTA_ESPERA(t));};
-  passo();
-  try{
-    const lib=pastaPdfJs().catch(e=>e);
-    // 3 de cada vez: cada carta em Word leva alguns segundos para virar PDF no servidor
-    await Promise.all([0,1,2].map(async()=>{while(proximo<lista.length){const i=proximo++;
-      try{const r=await api('cartasPastaPdf',{id:lista[i].id});pdfs[i]=pastaB64(r.dados.pdf);}catch(e){falhas.push(lista[i].nome+': '+pastaErro(e));}
-      feito++;passo();}}));
-    if(!pdfs.some(Boolean))throw Error(falhas[0]||'Nenhuma carta pôde ser preparada.');
-    pastaProgresso(feito,lista.length,'Montando a impressão…');pastaJanela(win,PASTA_ESPERA('Montando a impressão…'));
-    const L=await lib;if(L instanceof Error)throw L;
-    const paginas=[];
-    for(let i=0;i<pdfs.length;i++)if(pdfs[i]){try{(await pastaPaginas(L,pdfs[i])).forEach(p=>paginas.push(p));}catch(e){pdfs[i]=null;falhas.push(lista[i].nome+': o PDF veio com defeito');}}
-    if(!paginas.length)throw Error(falhas[0]||'Nenhuma carta pôde ser preparada.');
-    setTimeout(()=>paginas.forEach(p=>URL.revokeObjectURL(p.url)),15*60*1000);
-    if(win.closed)throw Error('A janela de impressão foi fechada antes de terminar.');
-    const qtd=pdfs.filter(Boolean).length;
-    pastaJanela(win,`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(qtd+(qtd>1?' cartas':' carta')+' para imprimir')}</title><style>
-      *{box-sizing:border-box}html,body{margin:0;background:#e8eef3}body{font-family:Arial,sans-serif}
-      .topo{position:sticky;top:0;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;background:#173a57;color:#fff;font-size:14px;z-index:1}
-      .topo button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:10px 18px;background:#fff;color:#173a57;cursor:pointer}
-      .pg{width:min(100%,820px);margin:14px auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}.pg img{display:block;width:100%;height:auto}
-      @page{size:A4;margin:0}
-      @media print{html,body{background:#fff}.topo{display:none}.pg{width:210mm;height:297mm;margin:0;box-shadow:none;break-after:page;display:flex;align-items:center;justify-content:center;overflow:hidden}
-        .pg:last-child{break-after:auto}.pg img{width:100%;height:100%;object-fit:contain}.pg.deitada img{width:297mm;height:210mm;transform:rotate(90deg)}}
-      </style></head><body><div class="topo"><span>${esc(qtd+(qtd>1?' cartas':' carta')+' · '+paginas.length+(paginas.length>1?' páginas':' página'))}</span><button type="button" onclick="print()">Imprimir</button></div>
-      ${paginas.map((p,i)=>`<div class="pg${p.deitada?' deitada':''}"><img src="${p.url}" alt="Página ${i+1}"></div>`).join('')}
-      <script>(()=>{const im=[...document.images];let n=0;const vai=()=>{if(++n>=im.length)setTimeout(()=>print(),300);};im.forEach(i=>i.complete?vai():(i.onload=i.onerror=vai));})()<\/script></body></html>`);
-    // marca como impressas (fica o dia e quem imprimiu)
-    const ids=lista.filter((a,i)=>pdfs[i]).map(a=>a.id),quem=String(APP.sessao?.usuario||'').split(/[ .]/)[0],hoje=diaSessaoBrasil();
-    PASTA.arquivos.forEach(a=>{if(ids.includes(a.id)){a.impressa=hoje;a.impressaPor=quem;}});
-    api('cartasPastaMarcar',{ids}).then(r=>{const d=r&&r.dados;if(d)PASTA.arquivos.forEach(a=>{if(ids.includes(a.id)){a.impressa=d.dia;a.impressaPor=d.quem;}});renderPasta();}).catch(()=>{});
-    PASTA.sel.clear();
-    if(falhas.length)showMessage('Estas não entraram na impressão: '+falhas.join(' · '),'Algumas cartas falharam',true);
-  }catch(e){try{win.close();}catch(x){}showMessage(pastaErro(e),'Não deu para imprimir',true);}
-  finally{PASTA.ocupado=false;pastaProgresso(0,0,'');renderPasta();}
-}
-

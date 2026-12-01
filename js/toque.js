@@ -87,14 +87,10 @@
     ov._toqueDe = o ? o.el : null; ov._toqueFoco = D.activeElement;
     if (calmo()) return;
     ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    // cresce a partir do ponto tocado (sem atravessar a tela): o conteúdo já vem junto, nada aparece depois
     const r = cx.getBoundingClientRect();
-    if (o && r.width && r.height) {
-      const s = Math.max(.25, Math.min(1, o.r.width / r.width)), dx = (o.r.left + o.r.width / 2) - (r.left + r.width / 2), dy = (o.r.top + o.r.height / 2) - (r.top + r.height / 2);
-      cx.animate([{ transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: 0, borderRadius: '18px' }, { opacity: 1, offset: .35 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: CURVA, delay: 20 });
-    } else cx.animate([{ transform: 'translateY(10px) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: CURVA });
-    // conteúdo chega logo depois da caixa (no máximo 6 blocos, bem rápido)
-    Array.from(cx.children).filter(c => !c.matches('.modal-cab, .modal-x, .modalhead, h2, h3')).slice(0, 6).forEach((c, i) =>
-      c.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: CURVA, delay: 120 + i * 35, fill: 'backwards' }));
+    const ox = o && r.width ? Math.max(0, Math.min(r.width, o.r.left + o.r.width / 2 - r.left)) : r.width / 2, oy = o && r.height ? Math.max(0, Math.min(r.height, o.r.top + o.r.height / 2 - r.top)) : r.height / 2;
+    cx.animate([{ transform: 'scale(.9)', opacity: 0, transformOrigin: ox + 'px ' + oy + 'px' }, { transform: 'none', opacity: 1, transformOrigin: ox + 'px ' + oy + 'px' }], { duration: 200, easing: CURVA });
     // PC: o cursor já vai para o primeiro campo (no celular não, para o teclado não cobrir a janela)
     if (!toqueFino()) setTimeout(() => {
       if (!ov.isConnected || cx.contains(D.activeElement)) return;
@@ -119,10 +115,10 @@
     const folha = folhaDaPagina(); if (!folha) return;
     const raiz = g.attachShadow({ mode: 'closed' }); raiz.adoptedStyleSheets = [folha]; raiz.appendChild(copia); D.body.appendChild(g); copia.scrollTop = cx.scrollTop;
     const rd = de && de.isConnected && de.offsetParent !== null ? de.getBoundingClientRect() : null;
-    const fim = rd ? { transform: `translate(${(rd.left + rd.width / 2) - (r0.left + r0.width / 2)}px,${(rd.top + rd.height / 2) - (r0.top + r0.height / 2)}px) scale(${Math.max(.2, Math.min(1, rd.width / r0.width))})`, opacity: 0 }
-      : { transform: 'translateY(8px) scale(.97)', opacity: 0 };
-    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
-    copia.animate([{ transform: 'none', opacity: 1 }, fim], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = () => g.remove();
+    const org = rd ? Math.max(0, Math.min(r0.width, rd.left + rd.width / 2 - r0.left)) + 'px ' + Math.max(0, Math.min(r0.height, rd.top + rd.height / 2 - r0.top)) + 'px' : 'center';
+    copia.style.transformOrigin = org;
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+    copia.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.92)', opacity: 0 }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = () => g.remove();
     setTimeout(() => g.remove(), 600);
   }
   // estilos da página para a cópia de saída (montado uma vez só)
@@ -155,6 +151,14 @@
     W.addEventListener('resize', lembrar, { passive: true }); D.addEventListener('pointerdown', lembrar, true); D.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Enter') lembrar(); }, true);
   };
   if (D.body) ligar(); else D.addEventListener('DOMContentLoaded', ligar);
+
+  /** Menu que abre a partir do que foi tocado (ex.: menu do nome/foto). Chamado DEPOIS de posicionar o menu. */
+  T.abrirMenu = function (menu, ancora) {
+    if (calmo() || !menu.animate) return;
+    const r = ancora.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    const org = Math.max(0, Math.min(m.width, r.left + r.width / 2 - m.left)) + 'px ' + Math.max(0, Math.min(m.height, (r.top + r.height / 2) - m.top)) + 'px';
+    menu.animate([{ transform: 'scale(.94)', opacity: 0, transformOrigin: org }, { transform: 'none', opacity: 1, transformOrigin: org }], { duration: 160, easing: CURVA });
+  };
 
   /* ---------- tela de dentro carregando (Ponto, Escalas, Financeiro): esqueleto na hora, some quando a tela chega ---------- */
   T.aguardarFrame = function (f) {
