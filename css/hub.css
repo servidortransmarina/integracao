@@ -1304,3 +1304,41 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .nt .nt-val input{padding-left:118px}
 }
 
+/* Checklist na aprovação: avaliar a FOTO e o ITEM (Ok falso) + limpeza do caminhão */
+.ckf-grid.aval{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}
+.ck-av-ajuda{margin:4px 0 10px}
+.ck-av-rot{font-size:10.5px;font-weight:700;color:var(--dim);margin-top:2px}
+.aval-seg.dois{grid-template-columns:1fr 1fr}
+.aval-seg.dois button.on[data-v=warn]{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.aval-seg.dois button.on[data-v=bad]{background:#dc2626;border-color:#dc2626;color:#fff}
+.ck-it{border-top:1px dashed var(--border);margin-top:4px;padding-top:5px;display:grid;gap:5px}
+.ck-it-l{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.ck-it-l span{font-size:11px;color:#15803d;font-weight:600}
+.ck-falso{border:1px solid #fecaca;background:#fff;color:#b91c1c;font:inherit;font-size:11.5px;font-weight:700;padding:5px 8px;border-radius:6px;cursor:pointer}
+.ck-falso[aria-pressed=true]{background:#fff;color:#374151;border-color:var(--border)}
+.ck-it.on .ck-it-l span{color:#b91c1c;text-decoration:line-through}
+.ck-it-det{display:grid;gap:5px}
+.ck-it-det input,.ck-it-sf input{font-size:12.5px;padding:6px 8px;min-height:0}
+.ckf-aval.falso{background:#fde3e1;box-shadow:inset 0 0 0 2px #dc2626}
+.ck-it-st{font-size:11px;font-weight:600;border-top:1px dashed var(--border);margin-top:4px;padding-top:5px}
+.ck-it-st.warn{color:#b45309}.ck-it-st.bad{color:#b91c1c}
+.ck-limp{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#f0f7ff;border:1px solid #cfe2f7;border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.ck-limp b{display:block;font-size:14px}.ck-limp small{color:var(--dim);font-size:12px}
+.aval-seg.limp{min-width:240px}
+.aval-seg.limp button{font-size:13px;padding:8px 0}
+.aval-seg.limp button.on[data-v=limpo]{background:#16a34a;border-color:#16a34a;color:#fff}
+.aval-seg.limp button.on[data-v=regular]{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.aval-seg.limp button.on[data-v=sujo]{background:#dc2626;border-color:#dc2626;color:#fff}
+.ck-it-extra{display:grid;gap:8px;margin-top:8px}
+.ck-it-sf{display:grid;grid-template-columns:minmax(0,1fr) 160px minmax(0,1.2fr) 32px;gap:8px;align-items:center;background:#fde3e1;border-radius:10px;padding:8px 10px}
+.ck-it-x{border:0;background:transparent;font-size:20px;cursor:pointer;color:#7f1d1d}
+.ck-viu{background:#fff4f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:13px;display:grid;gap:3px}
+.pts-falso{color:#b91c1c;font-weight:600}
+@media (max-width:760px){
+  .ckf-grid.aval{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .aval-seg.limp{min-width:0;width:100%}
+  .ck-it-sf{grid-template-columns:minmax(0,1fr) 32px}
+  .ck-it-sf .aval-seg,.ck-it-sf input{grid-column:1 / -1}
+  .ck-it-sf .ck-it-x{grid-row:1;grid-column:2}
+}
+

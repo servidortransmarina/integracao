@@ -855,7 +855,8 @@ function abrirNotaServicos(op) {
       toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }
     catch (e) { soResolver.disabled = false; mensagem(msg, e.message); }
   };
-  atualizar(); setTimeout(() => { const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
+  atualizar(); setTimeout(() => { const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
+    const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
   salvar.onclick = async () => {
     mensagem(msg, '');
     const ag = ehAg(), itens = [], usadas = rows.filter(r => r.serv.value.trim() || r.valor.value.trim() || (r.ed && r.ed.quantas()));

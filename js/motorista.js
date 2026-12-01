@@ -208,7 +208,7 @@ const Motorista = {
     if (!Motorista._ckOuvindo) { Motorista._ckOuvindo = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && Motorista._ckFlush) Motorista._ckFlush(); }); }
     const apagarRasc = () => { clearTimeout(tServ); tServ = null; Motorista._ckFlush = null; try { localStorage.removeItem(chave); } catch (e) { /* ok */ } this.fotosPend.limpar(chave); };
     // foto de cada item (opcional): itens que já têm foto no cartão de fotos (pneus e cabine) não pedem de novo
-    const jaTemFoto = (mod.fotos && mod.fotos.pneus || []).concat(mod.fotos && mod.fotos.cabineItem ? [mod.fotos.cabineItem] : []);
+    const jaTemFoto = (mod.fotos && mod.fotos.pneus || []).concat(mod.fotos && mod.fotos.cabineItem ? [mod.fotos.cabineItem] : [], mod.fotos && mod.fotos.limpezaItem ? [mod.fotos.limpezaItem] : []);      // limpeza do caminhão: vale pelas fotos da carroceria
     const comFotoPropria = mod.semFotoItem ? [] : mod.categorias.reduce((l, c) => l.concat(c.itens.filter(n => jaTemFoto.indexOf(n) < 0)), []), contFotos = h('span', { class: 'ck-fotos-cont' });
     const naPode = mod.naPode || [], naCam = () => ((mod.naoAplica || {})[placa.value] || []);
     const pintaCont = () => { if (mod.semFotoItem) { contFotos.textContent = ''; return; } const l = comFotoPropria.filter(n => naCam().indexOf(n) < 0 && resp[n] !== 'na'), n = l.filter(x => fotoItem[x]).length; contFotos.textContent = '📷 Fotos dos itens: ' + n + ' de ' + l.length + ' · cada foto boa vale pontos'; };
@@ -454,17 +454,26 @@ const Motorista = {
   },
   fmtPts(v) { return (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }); },
   /** Mesma conta do servidor (_pontosChecklist_), para a gestão ver os pontos enquanto avalia as fotos. */
-  calcPontos(c, itens, aval, na, R, rec, det) {     // mesma conta do servidor (_pontosChecklist_)
-    let f = null; try { f = JSON.parse(c.fotos || 'null'); } catch (e) { f = null; } f = f || {};
-    const P = det.pesos || { item: 0.5, itemFoto: 0.5, obrig: 1, extra: 0.5 }, cfg = det.fotosCfg || { carroceriaMin: 4, pneus: [], cabineItem: '' }, diario = c.tipo === 'DIARIO', qtds = det.qtds || [];
+  calcPontos(c, itens, aval, na, R, rec, det, ex) {     // mesma conta do servidor (_pontosChecklist_)
+    let f = null; try { f = JSON.parse(c.fotos || 'null'); } catch (e) { f = null; } f = f || {}; ex = ex || {};
+    const P = Object.assign({ item: 0.5, itemFoto: 0.5, obrig: 1, extra: 0.5, limpeza: 1, falso: 2 }, det.pesos || {}), cfg = det.fotosCfg || { carroceriaMin: 4, pneus: [], cabineItem: '' }, diario = c.tipo === 'DIARIO', qtds = det.qtds || [];
     const g = id => aval[id] || 'boa', vale = (id, cheio, meia) => g(id) === 'boa' ? cheio : g(id) === 'meia' ? (rec ? 0 : meia) : 0, min = diario ? 0 : cfg.carroceriaMin;
     const resp = itens.filter(i => ['ok', 'warn', 'bad'].indexOf(i.status) >= 0 && qtds.indexOf(i.item) < 0 && !/^Outro:/.test(i.item) && na.indexOf(i.item) < 0);
     const car = f.c || [], obrig = car.slice(0, min).concat(Object.values(f.p || {}), f.k ? [f.k] : []), extras = car.slice(min), fi = Object.keys(f.i || {}).filter(n => na.indexOf(n) < 0).map(n => f.i[n]);
-    const comFoto = diario ? [] : resp.filter(i => (cfg.pneus || []).indexOf(i.item) < 0 && i.item !== cfg.cabineItem), nObrig = diario ? (det.diarioFotos || []).length : cfg.carroceriaMin + (cfg.pneus || []).length + 1;
-    const max = resp.length * P.item + comFoto.length * P.itemFoto + nObrig * P.obrig;
-    const nota = resp.length * P.item + fi.reduce((a, id) => a + vale(id, P.itemFoto, P.itemFoto), 0) + obrig.reduce((a, id) => a + vale(id, P.obrig, P.obrig / 2), 0) + extras.reduce((a, id) => a + vale(id, P.extra, P.extra), 0);
-    const frac = max ? Math.min(1, nota / max) : 0;
-    return { total: Math.round(frac * (diario ? R.diario : R.semanal) * 100) / 100, pct: Math.round(frac * 100) };
+    const comFoto = diario ? [] : resp.filter(i => (cfg.pneus || []).indexOf(i.item) < 0 && i.item !== cfg.cabineItem && i.item !== cfg.limpezaItem), nObrig = diario ? (det.diarioFotos || []).length : cfg.carroceriaMin + (cfg.pneus || []).length + 1;
+    const itLz = !diario && cfg.limpezaItem ? resp.find(i => i.item === cfg.limpezaItem) : null, lz = ex.limpeza === 'sujo' ? 'sujo' : ex.limpeza === 'regular' ? 'regular' : 'limpo';
+    const max = resp.length * P.item + comFoto.length * P.itemFoto + nObrig * P.obrig + (itLz ? P.limpeza : 0);
+    let nota = resp.length * P.item + fi.reduce((a, id) => a + vale(id, P.itemFoto, P.itemFoto), 0) + obrig.reduce((a, id) => a + vale(id, P.obrig, P.obrig / 2), 0) + extras.reduce((a, id) => a + vale(id, P.extra, P.extra), 0)
+      + (itLz ? (lz === 'limpo' ? P.limpeza : lz === 'regular' ? P.limpeza / 2 : 0) : 0);
+    // Ok falso: o item vale 0 e ainda desconta o dobro do que valeria
+    const falsos = {}, okDe = n => resp.some(i => i.item === n && i.status === 'ok');
+    Object.keys(ex.itens || {}).forEach(n => { const v = ex.itens[n]; if ((v === 'warn' || v === 'bad') && okDe(n)) falsos[n] = v; });
+    if (itLz && lz === 'sujo' && itLz.status === 'ok') falsos[cfg.limpezaItem] = 'bad';
+    let desconto = 0;
+    Object.keys(falsos).forEach(n => { const fv = f.i && f.i[n] && na.indexOf(n) < 0 ? vale(f.i[n], P.itemFoto, P.itemFoto) : 0; nota -= P.item + fv; desconto += P.falso * (P.item + (comFoto.some(i => i.item === n) ? P.itemFoto : 0)); });
+    nota = Math.max(0, nota - desconto);
+    const frac = max ? Math.min(1, nota / max) : 0, valor = diario ? R.diario : R.semanal;
+    return { total: Math.round(frac * valor * 100) / 100, pct: Math.round(frac * 100), nFalsos: Object.keys(falsos).length, perdeu: Math.round((desconto + Object.keys(falsos).length * P.item) / (max || 1) * valor * 100) / 100, falsos };
   },
   linhaCheck(c) {
     const s = this.statusCheck(c), itens = (this.d().checklistItens || []).filter(i => String(i.checklistId) === String(c.id));
@@ -475,17 +484,23 @@ const Motorista = {
       h('p', { text: c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' }));
     ruins.forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: i.item }), h('small', { text: i.descricao })), h('span', { class: 'badge ' + (i.status === 'bad' ? 'red' : 'amber'), text: i.status === 'bad' ? 'ruim' : 'atenção' }))));
     itens.filter(i => i.quantidade !== '' && i.quantidade != null).forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('b', { text: i.item }), h('span', { text: String(i.quantidade) }))));
-    if (!ruins.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' })); cx.append(this.galeria(c)); abrirModal('Checklist', cx);
+    if (!ruins.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' })); cx.append(this.galeria(c, c.aprovacao === 'APROVADO' ? c.avaliacao : '', { fotosCfg: (this.d().checklistModelo || {}).fotos })); abrirModal('Checklist', cx);
   },
   /** Fotos guardadas no Drive: miniaturas que abrem em tamanho grande. */
-  galeria(c, avaliacao) {
+  galeria(c, avaliacao, det) {
     let f = null; try { f = JSON.parse(c.fotos || 'null'); } catch (e) { f = null; }
-    let av = {}; try { av = (JSON.parse(avaliacao || 'null') || {}).fotos || {}; } catch (e) { av = {}; }
+    let avTudo = {}; try { avTudo = JSON.parse(avaliacao || 'null') || {}; } catch (e) { avTudo = {}; } const av = avTudo.fotos || {}, fal = avTudo.falsos || {}, cfgG = (det && det.fotosCfg) || {};
     if (!f) return h('div', { class: 'hint', text: 'Este checklist não tem fotos (foi enviado antes da exigência).' });
     const th = (id, tam) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + tam;
     const itens = []; (f.c || []).forEach((id, i) => itens.push({ id, leg: 'Carroceria ' + (i + 1) })); Object.keys(f.p || {}).forEach(n => itens.push({ id: f.p[n], leg: n })); if (f.k) itens.push({ id: f.k, leg: 'Cabine' }); Object.keys(f.i || {}).forEach(n => itens.push({ id: f.i[n], leg: n }));
-    const foto = (x, i) => h('button', { class: 'ckf-gal', type: 'button', title: 'Ampliar: ' + x.leg, onclick: () => Visor.abrir(itens.map(y => ({ src: th(y.id, 1600), leg: y.leg })), i) }, h('img', { src: th(x.id, 320), alt: x.leg, loading: 'lazy', onerror: e => { const i = e.target; if (!i.dataset.tentou) { i.dataset.tentou = 1; i.src = 'https://lh3.googleusercontent.com/d/' + x.id + '=w320'; } } }), h('small', { text: x.leg + (av[x.id] === 'meia' ? ' · meia boca' : av[x.id] === 'ruim' ? ' · ruim' : '') }));
+    const foto = (x, i) => h('button', { class: 'ckf-gal', type: 'button', title: 'Ampliar: ' + x.leg, onclick: () => Visor.abrir(itens.map(y => ({ src: th(y.id, 1600), leg: y.leg })), i) }, h('img', { src: th(x.id, 320), alt: x.leg, loading: 'lazy', onerror: e => { const i = e.target; if (!i.dataset.tentou) { i.dataset.tentou = 1; i.src = 'https://lh3.googleusercontent.com/d/' + x.id + '=w320'; } } }), h('small', { text: x.leg + (av[x.id] === 'meia' ? ' · foto meia boca' : av[x.id] === 'ruim' ? ' · foto ruim' : '') + (fal[itemDe(x)] ? ' · ✕ não estava Ok' : '') }));
     const g = h('div', { class: 'ckf-galeria' }, h('div', { class: 'sec-t', text: 'Fotos' }));
+    // o que a gestão viu nas fotos (itens Ok que não estavam e a limpeza)
+    const nf = Object.keys(fal), obsF = avTudo.obsFalsos || {}, lzA = avTudo.limpeza;
+    if (nf.length || (lzA && lzA !== 'limpo')) g.append(h('div', { class: 'ck-viu' }, h('b', { text: 'A gestão viu nas fotos' }),
+      ...nf.map(n => h('div', { text: '✕ ' + n + ' não estava Ok (' + (fal[n] === 'bad' ? 'ruim' : 'atenção') + ')' + (obsF[n] ? ': ' + obsF[n] : '') })),
+      lzA && lzA !== 'limpo' ? h('div', { text: '🧽 Limpeza do caminhão: ' + (lzA === 'sujo' ? 'suja' : 'regular') }) : null));
+    const itemDe = x => x.leg === 'Cabine' ? cfgG.cabineItem || 'Limpeza da cabine' : x.leg;
     const lista = h('div', { class: 'ckf-grid' }); itens.forEach((x, i) => lista.append(foto(x, i)));
     g.append(lista); return g;
   },
@@ -570,8 +585,9 @@ const Motorista = {
     if (!ocs.length && !imp.length) corpo.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' }));
     // ---- itens que o caminhão não tem: o motorista marca "não tem", a gestão confirma (some dos próximos checklists) ----
     const naMot = (det.itens || []).filter(i => i.status === 'na').map(i => i.item), naSel = new Set((det.naoAplica || []).concat(naMot)), naPode = det.naPode || [];
-    const R = det.regras || { semanal: 54, diario: 10 }, aval = {}, ptsEl = h('b');
-    const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det); ptsEl.textContent = this.fmtPts(p.total) + ' pontos (' + p.pct + '% do perfeito)'; return p; };
+    const R = det.regras || { semanal: 54, diario: 10 }, aval = {}, ptsEl = h('b'), falsoEl = h('small', { class: 'pts-falso' }), ia = { itens: {}, obs: {}, limpeza: 'limpo' };
+    const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det, ia); ptsEl.textContent = this.fmtPts(p.total) + ' pontos (' + p.pct + '% do perfeito)';
+      falsoEl.textContent = p.nFalsos ? ' · ' + p.nFalsos + (p.nFalsos > 1 ? ' itens Ok que não estavam' : ' item Ok que não estava') + ' (−' + this.fmtPts(p.perdeu) + ' pts)' : ''; return p; };
     if (gestor && (decide || naSel.size)) {
       const chips = h('div', { class: 'na-chips' }), pinta = () => { limpar(chips); Array.from(naSel).sort().forEach(n => chips.append(h('span', { class: 'na-chip' + (naMot.indexOf(n) >= 0 && (det.naoAplica || []).indexOf(n) < 0 ? ' novo' : '') }, n,
         decide ? h('button', { type: 'button', 'aria-label': 'Tirar ' + n, text: '×', onclick: () => { naSel.delete(n); pinta(); recalc(); } }) : null))); if (!naSel.size) chips.append(h('span', { class: 'hint', text: 'Nenhum. Todos os itens se aplicam a este caminhão.' })); };
@@ -581,15 +597,15 @@ const Motorista = {
       corpo.append(h('div', { class: 'na-box' }, h('b', { text: 'Não se aplica a ' + c.placa }), h('small', { class: 'hint', text: naMot.length ? 'O motorista marcou que o caminhão não tem: ' + naMot.join(', ') + '. Ao aprovar, fica salvo e some dos próximos checklists (e o que estava aberto desses itens é encerrado).' : 'Itens que este caminhão não tem: somem do checklist dele.' }), chips, add));
     }
     // ---- fotos: a gestão avalia (boa, meia boca, ruim); cada foto boa vale pontos ----
-    corpo.append(decide ? this.galeriaAvaliar(c, aval, recalc, det) : this.galeria(c, c.avaliacao));
+    corpo.append(decide ? this.galeriaAvaliar(c, aval, recalc, det, ia) : this.galeria(c, c.avaliacao, det));
     if (c.aprovacao === 'APROVADO' || c.aprovacao === 'REJEITADO') corpo.append(h('p', { class: 'hint', text: (c.aprovacao === 'APROVADO' ? 'Aprovado' : 'Devolvido') + ' por ' + c.aprovadoPor + (c.aprovadoEm ? ' em ' + String(c.aprovadoEm).slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().join('/')).join(' ') : '') + (c.obsAprov ? ' · ' + c.obsAprov : '') }));
     if (decide) {
       const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', placeholder: 'Motivo (só para devolver)', maxlength: 200 });
       const ok = h('button', { class: 'btn', type: 'button', text: 'Aprovar e liberar pontos' }), no = h('button', { class: 'btn sec', type: 'button', text: 'Devolver' });
-      const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
+      const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, falsoEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
       const enviar = async (decisao) => { ok.disabled = no.disabled = true;
         try {
-          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, resolvidas: ocs.filter(o => escolha[o.id] === 'resolvido').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval });
+          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, resolvidas: ocs.filter(o => escolha[o.id] === 'resolvido').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
           // a tela muda na hora; os dados completos chegam em segundo plano
           c.aprovacao = decisao === 'aprovar' ? 'APROVADO' : 'REJEITADO'; c.aprovadoPor = (App.sessao && App.sessao.nome) || ''; c.obsAprov = mot.value; if (r && r.calculo) c.pontos = r.calculo.total;
           m.fechar(); toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.abrirAba(App.aba); App.recarregar(true);
@@ -598,21 +614,57 @@ const Motorista = {
       corpo.append(resumo, mot, msg, h('div', { class: 'modal-actions' }, no, ok));
     }
   },
-  /** Fotos para avaliar: toque na foto amplia; Boa / Meia / Ruim muda os pontos. */
-  galeriaAvaliar(c, aval, recalc, det) {
+  /** Fotos para avaliar, em duas coisas: a FOTO (boa, meia, ruim: está nítida e certa?) e o ITEM que ela mostra (o motorista marcou Ok:
+      está Ok mesmo?). Item Ok que não está vira pendência da oficina e o motorista perde pontos (Ok falso).
+      No semanal, a limpeza do caminhão é avaliada pelas fotos da carroceria: Limpo, Regular ou Sujo. */
+  galeriaAvaliar(c, aval, recalc, det, ia) {
     let f = null; try { f = JSON.parse(c.fotos || 'null'); } catch (e) { f = null; }
     if (!f) return h('div', { class: 'hint', text: 'Este checklist não tem fotos.' });
-    const th = (id, tam) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + tam, min = (det.fotosCfg && det.fotosCfg.carroceriaMin) || 4, itens = [];
-    (f.c || []).forEach((id, i) => itens.push({ id, leg: 'Carroceria ' + (i + 1) + (i >= min ? ' (extra)' : '') })); Object.keys(f.p || {}).forEach(n => itens.push({ id: f.p[n], leg: n })); if (f.k) itens.push({ id: f.k, leg: 'Cabine' }); Object.keys(f.i || {}).forEach(n => itens.push({ id: f.i[n], leg: n }));
-    const grade = h('div', { class: 'ckf-grid aval' });
-    itens.forEach((x, i) => {
-      const seg = h('div', { class: 'aval-seg', role: 'radiogroup', 'aria-label': 'Avaliar ' + x.leg }), card = h('div', { class: 'ckf-aval' });
-      const pinta = () => { const v = aval[x.id] || 'boa'; card.dataset.g = v; $$('button', seg).forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); }); };
-      [['boa', 'Boa'], ['meia', 'Meia'], ['ruim', 'Ruim']].forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { if (v === 'boa') delete aval[x.id]; else aval[x.id] = v; pinta(); recalc(); } })));
-      card.append(h('button', { class: 'ckf-gal', type: 'button', title: 'Ampliar: ' + x.leg, onclick: () => Visor.abrir(itens.map(y => ({ src: th(y.id, 1600), leg: y.leg })), i) }, h('img', { src: th(x.id, 320), alt: x.leg, loading: 'lazy', onerror: e => { const i = e.target; if (!i.dataset.tentou) { i.dataset.tentou = 1; i.src = 'https://lh3.googleusercontent.com/d/' + x.id + '=w320'; } } }), h('small', { text: x.leg })), seg);
-      pinta(); grade.append(card);
-    });
-    return h('div', { class: 'ckf-galeria' }, h('div', { class: 'sec-t', text: 'Fotos · avalie: boa vale ponto cheio, meia boca vale menos, ruim vale 0' }), grade);
+    ia = ia || { itens: {}, obs: {}, limpeza: 'limpo' };
+    const th = (id, tam) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + tam, cfg = det.fotosCfg || {}, min = cfg.carroceriaMin || 4, itens = [];
+    const st = {}; (det.itens || []).forEach(i => { st[i.item] = i.status; });
+    (f.c || []).forEach((id, i) => itens.push({ id, leg: 'Carroceria ' + (i + 1) + (i >= min ? ' (extra)' : ''), grupo: 'c' }));
+    Object.keys(f.p || {}).forEach(n => itens.push({ id: f.p[n], leg: n, item: n, grupo: 'p' })); if (f.k) itens.push({ id: f.k, leg: 'Cabine', item: cfg.cabineItem, grupo: 'p' });
+    Object.keys(f.i || {}).forEach(n => itens.push({ id: f.i[n], leg: n, item: n, grupo: 'i' }));
+    const visor = i => Visor.abrir(itens.map(y => ({ src: th(y.id, 1600), leg: y.leg })), i);
+    const seg = (rot, ops, atual, aoMudar, cls) => { const sg = h('div', { class: 'aval-seg ' + (cls || ''), role: 'radiogroup', 'aria-label': rot });
+      const pinta = v => $$('button', sg).forEach(b => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
+      ops.forEach(([v, t]) => sg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { pinta(v); aoMudar(v); } }))); pinta(atual); return sg; };
+    // o item que a foto mostra: o motorista marcou Ok → a gestão pode dizer que não está
+    const itemCtl = (nome, aoMudar) => {
+      const s0 = st[nome]; if (!s0 || s0 === 'na') return null;
+      if (s0 !== 'ok') return h('div', { class: 'ck-it-st ' + s0, text: 'Item: motorista marcou ' + (s0 === 'bad' ? 'Ruim' : 'Atenção') });
+      const box = h('div', { class: 'ck-it' }), det2 = h('div', { class: 'ck-it-det', hidden: true });
+      const bt = h('button', { type: 'button', class: 'ck-falso', 'aria-pressed': 'false', text: '✕ Não está Ok' });
+      const obs = h('input', { type: 'text', maxlength: 200, placeholder: 'O que você viu? (opcional)', 'aria-label': 'O que você viu em ' + nome, oninput: e => { ia.obs[nome] = e.target.value; } });
+      const pinta = () => { const on = !!ia.itens[nome]; bt.setAttribute('aria-pressed', on ? 'true' : 'false'); bt.textContent = on ? '↩︎ Está Ok' : '✕ Não está Ok'; det2.hidden = !on; box.classList.toggle('on', on); if (aoMudar) aoMudar(on); };
+      bt.onclick = () => { if (ia.itens[nome]) { delete ia.itens[nome]; delete ia.obs[nome]; obs.value = ''; } else ia.itens[nome] = 'warn'; pinta(); recalc(); };
+      det2.append(seg('Como está ' + nome, [['warn', 'Atenção'], ['bad', 'Ruim']], 'warn', v => { ia.itens[nome] = v; recalc(); }, 'dois'), obs);
+      box.append(h('div', { class: 'ck-it-l' }, h('span', { text: '✓ Ok pelo motorista' }), bt), det2); pinta(); return box;
+    };
+    const cartao = (x, i) => {
+      const card = h('div', { class: 'ckf-aval' }), qual = seg('Foto ' + x.leg, [['boa', 'Boa'], ['meia', 'Meia'], ['ruim', 'Ruim']], aval[x.id] || 'boa', v => { if (v === 'boa') delete aval[x.id]; else aval[x.id] = v; card.dataset.g = v; recalc(); });
+      card.dataset.g = aval[x.id] || 'boa';
+      card.append(h('button', { class: 'ckf-gal', type: 'button', title: 'Ampliar: ' + x.leg, onclick: () => visor(i) }, h('img', { src: th(x.id, 320), alt: x.leg, loading: 'lazy', onerror: e => { const im = e.target; if (!im.dataset.tentou) { im.dataset.tentou = 1; im.src = 'https://lh3.googleusercontent.com/d/' + x.id + '=w320'; } } }), h('small', { text: x.leg })),
+        h('div', { class: 'ck-av-rot', text: 'Foto' }), qual); const ctl = x.item ? itemCtl(x.item, on => card.classList.toggle('falso', on)) : null; if (ctl) card.append(ctl);
+      return card;
+    };
+    const grade = grupo => { const g = h('div', { class: 'ckf-grid aval' }); itens.forEach((x, i) => { if (x.grupo === grupo) g.append(cartao(x, i)); }); return g.children.length ? g : null; };
+    // limpeza do caminhão (semanal): pelas fotos da carroceria
+    const lz = cfg.limpezaItem && st[cfg.limpezaItem] && st[cfg.limpezaItem] !== 'na' ? cfg.limpezaItem : '';
+    const lzBox = lz ? h('div', { class: 'ck-limp' }, h('div', {}, h('b', { text: '🧽 Limpeza do caminhão (por fora e baú)' }),
+      h('small', { text: 'O motorista marcou: ' + ({ ok: 'Ok', warn: 'Atenção', bad: 'Ruim' }[st[lz]] || '—') + '. Confira nas fotos da carroceria.' + (st[lz] === 'ok' ? ' Se estiver sujo, conta como Ok falso.' : '') })),
+      seg('Limpeza do caminhão', [['limpo', 'Limpo'], ['regular', 'Regular'], ['sujo', 'Sujo']], ia.limpeza, v => { ia.limpeza = v; recalc(); }, 'limp')) : null;
+    // itens Ok sem foto própria: dá para contestar também
+    const semFoto = (det.itens || []).filter(i => i.status === 'ok' && !itens.some(x => x.item === i.item) && i.item !== lz && (det.qtds || []).indexOf(i.item) < 0).map(i => i.item);
+    const extrasBox = h('div', { class: 'ck-it-extra' });
+    const addSel = semFoto.length ? h('select', { class: 'na-add', 'aria-label': 'Item marcado Ok que não está', onchange: e => { const n = e.target.value; e.target.value = ''; if (!n || extrasBox.querySelector('[data-it="' + CSS.escape(n) + '"]')) return;
+      ia.itens[n] = 'warn'; const lin = h('div', { class: 'ck-it-sf', dataset: { it: n } }, h('b', { text: n }), seg('Como está ' + n, [['warn', 'Atenção'], ['bad', 'Ruim']], 'warn', v => { ia.itens[n] = v; recalc(); }, 'dois'),
+        h('input', { type: 'text', maxlength: 200, placeholder: 'O que você viu? (opcional)', oninput: ev => { ia.obs[n] = ev.target.value; } }), h('button', { type: 'button', class: 'ck-it-x', 'aria-label': 'Tirar ' + n, text: '×', onclick: () => { delete ia.itens[n]; delete ia.obs[n]; lin.remove(); recalc(); } }));
+      extrasBox.append(lin); recalc(); } }, h('option', { value: '', text: '+ outro item marcado Ok que não está (sem foto)' }), semFoto.map(n => h('option', { value: n, text: n }))) : null;
+    const tit = t => h('div', { class: 'sec-t', text: t });
+    return h('div', { class: 'ckf-galeria' }, h('p', { class: 'hint ck-av-ajuda', text: 'Em cada foto: a FOTO está boa (nítida, mostrando o certo)? E o ITEM está mesmo Ok? Item Ok que não está vai para a oficina e o motorista perde pontos.' }),
+      tit('Carroceria'), lzBox, grade('c'), grade('p') ? tit('Pneus e cabine') : null, grade('p'), grade('i') ? tit('Itens') : null, grade('i'), addSel, extrasBox);
   },
   /** Ocorrências: lista geral ou por caminhão, filtro por situação; Resolvido e Reabrir. */
   filtroOc: { placa: '', st: 'pendentes', origem: '' },
