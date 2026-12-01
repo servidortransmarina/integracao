@@ -232,7 +232,7 @@ body.sem-scroll{overflow:hidden}
 #tab-dashboard.dash-mec .g-abas button[data-modo="previsao"]{display:none}
 /* ---------- olho da senha ---------- */
 .senha-box{position:relative;display:block}.senha-box input{padding-right:46px;width:100%}
-.senha-olho{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;background:none;cursor:pointer;color:var(--dim);border-radius:8px;display:grid;place-items:center;padding:0}.senha-olho[aria-pressed=true]{color:var(--primary)}.senha-olho:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+.senha-olho{position:absolute;right:6px;top:50%;translate:0 -50%;width:36px;height:36px;border:none;background:none;cursor:pointer;color:var(--dim);border-radius:8px;display:grid;place-items:center;padding:0}.senha-olho[aria-pressed=true]{color:var(--primary)}.senha-olho:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 .senha-olho:hover{background:rgba(0,0,0,.06)}
 .senha-olho .olho{grid-area:1/1;display:grid;place-items:center;transition:opacity .16s ease,filter .16s ease,scale .2s cubic-bezier(.2,.8,.2,1)}
 .senha-olho .olho-fechado,.senha-olho[aria-pressed=true] .olho-aberto{opacity:0;filter:blur(3px);scale:.8}
@@ -702,7 +702,7 @@ button.ckf-gal{border:0;padding:0;background:none;cursor:zoom-in;font:inherit;co
 .vs-palco{flex:1;min-height:0;position:relative}
 .vs-img{position:absolute;inset:0 12px 16px;width:calc(100% - 24px);height:calc(100% - 16px);object-fit:contain;opacity:0;transition:opacity .2s}.vs-img.ok{opacity:1}   /* cabe inteira na tela */
 .vs-carr{position:absolute;inset:0;display:grid;place-items:center;color:#aaa;font-size:14px}
-.vs-seta{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font-size:34px;cursor:pointer}
+.vs-seta{position:absolute;top:50%;translate:0 -50%;width:48px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font-size:34px;cursor:pointer}
 .vs-seta.esq{left:10px}.vs-seta.dir{right:10px}.vs-seta:hover,.vs-x:hover{background:rgba(255,255,255,.2)}
 @media (max-width:640px){.vs-seta{width:40px;height:52px;font-size:28px;background:rgba(255,255,255,.08)}}
 
@@ -1419,13 +1419,11 @@ p.hint,.card>p,.modal p{max-width:78ch}
 }
 
 /* ---------- Painel: cores da Transmarina ----------
-   Um caminhão desenhado a traço no fundo (bem claro, não atrapalha a leitura) e os cartões com a faixa listrada
-   vermelha e branca do logo no topo e o contorno puxado para o vermelho da marca. */
+   Um caminhão bicudo clássico (anos 70, carroceria de madeira) desenhado a traço no fundo (bem claro, não atrapalha a leitura) e os cartões com contorno vermelho da marca. */
 .painel{position:relative;isolation:isolate}
-.painel::before{content:"";position:fixed;right:clamp(8px,3vw,48px);bottom:24px;z-index:-1;pointer-events:none;width:min(620px,52vw);aspect-ratio:640/270;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 270' fill='none' stroke='%23d0202a' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'%3E %3Cpath d='M8 236H632'/%3E%3Cpath d='M40 254h46M130 254h46M220 254h46M310 254h46M400 254h46M490 254h46M580 254h40' stroke-width='3'/%3E %3Cpath d='M6 120h40M0 146h30M14 172h34' stroke-width='3'/%3E %3Crect x='62' y='64' width='330' height='140' rx='8'/%3E %3Cpath d='M300 64l-60 140M330 64l-60 140M360 64l-60 140M390 70l-56 134' stroke-width='3'/%3E %3Cpath d='M402 204V112a8 8 0 0 1 8-8h70l46 46h18a10 10 0 0 1 10 10v44z'/%3E%3Cpath d='M418 118h56l32 32h-88z'/%3E%3Cpath d='M402 176h152' stroke-width='3'/%3E %3Cpath d='M392 204h10'/%3E %3Ccircle cx='120' cy='208' r='24'/%3E%3Ccircle cx='120' cy='208' r='8'/%3E%3Ccircle cx='182' cy='208' r='24'/%3E%3Ccircle cx='182' cy='208' r='8'/%3E %3Ccircle cx='336' cy='208' r='24'/%3E%3Ccircle cx='336' cy='208' r='8'/%3E%3Ccircle cx='496' cy='208' r='24'/%3E%3Ccircle cx='496' cy='208' r='8'/%3E %3C/svg%3E") no-repeat center/contain;opacity:.085}
-.painel .grupo{border-color:rgba(208,32,42,.22);box-shadow:0 1px 2px rgba(11,11,12,.04),0 6px 18px -12px rgba(208,32,42,.25)}
-.painel .grupo::before{content:"";display:block;height:5px;background:repeating-linear-gradient(-60deg,var(--trm-vermelho) 0 9px,#fff 9px 14px)}
+.painel::before{content:"";position:fixed;right:clamp(8px,3vw,48px);bottom:24px;z-index:-1;pointer-events:none;width:min(640px,52vw);aspect-ratio:660/270;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 660 270' fill='none' stroke='%23d0202a' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'%3E %3Cpath d='M8 240H652'/%3E %3Cpath d='M40 258h46M130 258h46M220 258h46M310 258h46M400 258h46M490 258h46M580 258h50' stroke-width='3'/%3E %3Cpath d='M30 196H574' stroke-width='5'/%3E %3Crect x='30' y='96' width='296' height='96' rx='3'/%3E %3Cpath d='M30 120H326M30 144H326M30 168H326' stroke-width='2.5'/%3E %3Cpath d='M104 96V192M178 96V192M252 96V192' stroke-width='3'/%3E %3Cpath d='M30 96V84M326 96V84' stroke-width='3'/%3E %3Cpath d='M340 196V100q0-16 16-16h58q12 0 15 12l10 40'/%3E %3Cpath d='M352 98h56l9 34h-65z'/%3E %3Cpath d='M348 142h88M398 146v44' stroke-width='3'/%3E %3Cpath d='M428 98l12-6v16' stroke-width='3'/%3E %3Cpath d='M439 136H550q38 0 44 22v34'/%3E %3Cpath d='M452 148h108' stroke-width='2.5'/%3E %3Cpath d='M584 160v28M576 162v26' stroke-width='2.5'/%3E %3Cpath d='M444 196q4-46 58-48q46 2 60 26q6 10 6 22'/%3E %3Ccircle cx='560' cy='170' r='8'/%3E %3Cpath d='M570 196h30v10h-30'/%3E %3Cpath d='M206 196q4-36 44-38q40 2 44 38'/%3E %3Ccircle cx='250' cy='208' r='27'/%3E%3Ccircle cx='250' cy='208' r='10'/%3E %3Ccircle cx='503' cy='208' r='27'/%3E%3Ccircle cx='503' cy='208' r='10'/%3E %3Crect x='350' y='200' width='56' height='20' rx='9'/%3E %3C/svg%3E") no-repeat center/contain;opacity:.085}
+.painel .grupo{border:1.5px solid rgba(208,32,42,.5);box-shadow:0 1px 2px rgba(11,11,12,.04),0 8px 20px -14px rgba(208,32,42,.35)}
 .painel .grupo-cab{background:linear-gradient(180deg,#fff,#fdf8f8)}
 .painel .grupo-cab .cnt{background:rgba(208,32,42,.1);color:#b3121c}
 .painel .saudacao h2{position:relative;padding-left:14px}

@@ -1,4 +1,4 @@
-/* Dashboard: painel de análises com 3 visões — previsão de combustível (linha estilo F1), serviços em barras e serviços em pizza.
+/* Dashboard: painel de análises com 2 visões — previsão de combustível (linha estilo F1) e serviços em pizza.
    Tudo em SVG desenhado aqui (sem biblioteca). Envolve renderDashboard sem alterar o código do GF. */
 const GRAF = { modo: 'previsao', ocultas: {}, prev: null, prevEm: 0, carregando: false, erro: '' };
 const PALETA = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16', '#f97316', '#64748b'];
@@ -18,16 +18,6 @@ function contagemServicos() {
     const k = normPeca(nome); (cont[k] = cont[k] || { qtd: 0, v: {} }); cont[k].qtd++; cont[k].v[nome] = (cont[k].v[nome] || 0) + 1;   // "Pastilha de freio" e "pastilha freio " viram um serviço só
   });
   return Object.keys(cont).map(k => ({ nome: Object.keys(cont[k].v).sort((a, b) => cont[k].v[b] - cont[k].v[a])[0], qtd: cont[k].qtd })).sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome));
-}
-
-function svgBarras(lista) {
-  const top = lista.slice(0, 10), max = Math.max(1, ...top.map(x => x.qtd)), H = 34, W = 560, L = 190, R = 44;
-  const linhas = top.map((x, i) => {
-    const w = Math.max(3, (W - L - R) * x.qtd / max), y = i * H + 6, cor = PALETA[i % PALETA.length], nome = x.nome.length > 28 ? x.nome.slice(0, 27) + '…' : x.nome;
-    return `<g><title>${esc(x.nome)}: ${x.qtd}</title><text x="${L - 10}" y="${y + 15}" text-anchor="end" class="g-lbl">${esc(nome)}</text>
-      <rect x="${L}" y="${y}" width="${w}" height="20" rx="6" fill="${cor}" opacity=".9"/><text x="${L + w + 8}" y="${y + 15}" class="g-val">${x.qtd}</text></g>`;
-  }).join('');
-  return `<svg viewBox="0 0 ${W} ${top.length * H + 8}" class="g-svg" role="img" aria-label="Serviços mais repetidos">${linhas}</svg>`;
 }
 
 function svgPizza(lista) {
@@ -152,8 +142,8 @@ async function carregarPrevisao() {
 function renderAnalises() {
   const box = document.getElementById('dashAnalises'); if (!box) return;
   const mec = App.sessao && App.sessao.perfil === 'mecanico';          // mecânico: só serviços, sem custos nem previsão
-  if (mec && GRAF.modo === 'previsao') GRAF.modo = 'barras';
-  const abas = [['previsao', 'Previsão de combustível'], ['barras', 'Serviços (barras)'], ['pizza', 'Serviços (pizza)']].filter(a => !(mec && a[0] === 'previsao'));
+  if (GRAF.modo === 'barras' || (mec && GRAF.modo === 'previsao')) GRAF.modo = 'pizza';
+  const abas = [['previsao', 'Previsão de combustível'], ['pizza', 'Serviços']].filter(a => !(mec && a[0] === 'previsao'));
   let corpo = '', escuro = false;
   if (GRAF.modo === 'previsao') {
     escuro = true;
@@ -166,7 +156,7 @@ function renderAnalises() {
     }
   } else {
     const lista = contagemServicos();
-    corpo = !lista.length ? '<div class="empty" style="padding:30px 10px">Nenhum serviço registrado neste filtro.</div>' : (GRAF.modo === 'barras' ? svgBarras(lista) : svgPizza(lista));
+    corpo = !lista.length ? '<div class="empty" style="padding:30px 10px">Nenhum serviço registrado neste filtro.</div>' : svgPizza(lista);
   }
   box.innerHTML = `<div class="g-abas">${abas.map(([id, nome]) => `<button type="button" class="${GRAF.modo === id ? 'active' : ''}" onclick="GRAF.modo='${id}';renderAnalises()">${nome}</button>`).join('')}</div><div class="g-corpo ${escuro ? 'g-escuro' : ''}">${corpo}</div>`;
   const rolo = box.querySelector('.g-rolo'); if (rolo) { if (GRAF.rolo) { rolo.scrollTop = GRAF.rolo[0]; rolo.scrollLeft = GRAF.rolo[1]; } grafRolo(rolo); rolo.addEventListener('scroll', () => { GRAF.rolo = [rolo.scrollTop, rolo.scrollLeft]; }, { passive: true }); }
