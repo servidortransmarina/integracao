@@ -1271,3 +1271,36 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .os-board .os-col:not(.on){display:none}
   .os-board .os-col .os-col-tit{display:none}
 }
+
+/* Histórico do caminhão no PC: data, KM e valor nunca quebram; tipo e observação dividem o resto */
+@media (min-width:761px){
+  #tabelaHistorico{table-layout:auto}
+  #tabelaHistorico th{white-space:nowrap}
+  #tabelaHistorico td{vertical-align:top;padding-top:14px;padding-bottom:14px}
+  #tabelaHistorico td.h-data,#tabelaHistorico td.h-val,#tabelaHistorico td.h-km,#tabelaHistorico td.h-km div{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+  #tabelaHistorico td.h-val{font-weight:700;font-variant-numeric:tabular-nums}
+  #tabelaHistorico td.h-data{font-variant-numeric:tabular-nums}
+  #tabelaHistorico td.h-tipo{min-width:240px;width:38%}
+  #tabelaHistorico td.h-tipo .h-nome{font-weight:600}
+  #tabelaHistorico td.h-tipo .quem-quando{word-break:normal;overflow-wrap:anywhere}
+  #tabelaHistorico td.h-obs{min-width:160px;width:26%;word-break:normal;overflow-wrap:anywhere}
+  #tabelaHistorico td.h-acao{white-space:nowrap;width:1%}
+  #tabelaHistorico td.h-acao .btn{display:block;width:100%;margin:0 0 6px}
+}
+
+/* Lançar manutenção: ocorrência sendo resolvida e peças fora da nota */
+.nt-oc{display:flex;gap:10px;align-items:flex-start;background:#eef6ff;border:1px solid #bcd7f5;color:#1e3a5f;border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:13.5px;line-height:1.45}
+.nt-oc b{display:block;font-size:14.5px;color:#0f2a47}
+.nt-oc small{display:block;margin-top:3px;color:#46617d}
+.nt-oc-ic{font-size:20px;line-height:1}
+.nt-soma .nt-fora{flex-basis:100%;color:var(--dim);font-weight:500}
+.nt .modal-actions{gap:8px;flex-wrap:wrap}
+@media (max-width:760px){ .nt .modal-actions .btn{flex:1 1 100%} }
+.nt-cols{display:grid;grid-template-columns:22px minmax(0,1fr) 130px 210px 34px;gap:8px;padding:0 11px;margin:0 0 4px;font-size:11px;font-weight:700;color:var(--dim);text-transform:none}
+.nt-val-rot{display:none;font-style:normal}
+@media (max-width:760px){
+  .nt-cols{display:none}
+  .nt-val-rot{display:inline}
+  .nt .nt-val input{padding-left:118px}
+}
+

@@ -422,7 +422,7 @@ const Almox = {
           r.suspeito = false; this.mostrarAviso(aviso, null);
         } else {
           const c = q > 0 && r.v() > 0 ? q * r.v() : 0, sobra = r.comp() > q ? r.comp() - q : 0;
-          info.textContent = (c ? (pl ? 'Previsto: ' : 'Peças: ') + this.moeda(c) + (origem === 'nota' ? (op.naNota ? ' (faz parte do total da nota)' : ' (já está no valor do serviço, não soma de novo)') : ' (soma no valor da manutenção)') : '') + (sobra ? (c ? ' · ' : '') + 'sobra ' + this.num(sobra) + ' para o estoque' : '');
+          info.textContent = (c ? (pl ? 'Previsto: ' : 'Peças: ') + this.moeda(c) + (origem === 'nota' ? (op.naNota ? ' (faz parte do total da nota)' : ' (soma no valor da manutenção)') : ' (soma no valor da manutenção)') : '') + (sobra ? (c ? ' · ' : '') + 'sobra ' + this.num(sobra) + ' para o estoque' : '');
           if (!p && peca.value.trim().length > 1) info.textContent += (info.textContent ? ' · ' : '') + 'peça nova: vai para o almoxarifado';
           const ck = p && r.v() > 0 ? this.checarPreco(p, r.v(), q) : null; r.suspeito = !!ck; this.mostrarAviso(aviso, ck, vu, () => { pinta(); mudou(); });
         }
