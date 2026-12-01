@@ -524,7 +524,7 @@ const Motorista = {
   /** Escala: a mais recente lançada em destaque (com a equipe do dia) e, abaixo, o histórico do motorista. */
   escala() {
     const me = this.d().minhaEscala, hoje = Motorista.hoje(), cx = h('div');
-    if (!me || !me.atual) { cx.append(h('div', { class: 'card' }, h('h2', { text: 'Escala' }), h('div', { class: 'empty', text: 'Nenhuma escala lançada ainda.' }))); return cx; }
+    if (!me || !me.atual) { cx.append(h('div', { class: 'card' }, h('h2', { text: 'Escala' }), h('div', { class: 'empty', text: 'Nenhuma escala lançada para você ainda. Quando a gestão lançar, ela aparece aqui com o caminhão e o horário.' }))); return cx; }
     const a = me.atual, rot = dt => (dt === hoje ? 'Hoje, ' : dt > hoje ? (dt === this.somaDia(hoje, 1) ? 'Amanhã, ' : '') : '') + this.dia(dt);
     const atual = h('div', { class: 'card esc-atual' }, h('div', { class: 'esc-cab' }, h('div', {}, h('small', { text: 'Escala atual' }), h('h2', { text: rot(a.data) })), h('span', { class: 'badge ' + (a.definitiva ? 'green' : 'amber'), text: a.definitiva ? 'confirmada' : 'prévia' })));
     if (a.minhas.length) a.minhas.forEach(x => atual.append(this.blocoEscala(x)));
@@ -550,7 +550,7 @@ const Motorista = {
     const pend = c => c.aprovacao === 'PENDENTE', gestor = ['master', 'admin'].indexOf(this.d().perfil) >= 0 && !App.sessao.chefe;
     const l = (this.d().checklists || []).slice().sort((a, b) => (pend(b) - pend(a)) || (String(b.data).slice(0, 10) + b.hora).localeCompare(String(a.data).slice(0, 10) + a.hora)).slice(0, 100);
     const np = l.filter(pend).length, cx = h('div', { class: 'card' }, h('h2', { text: 'Checklists enviados' }), np && gestor ? h('div', { class: 'aviso-aprov', text: np + (np > 1 ? ' checklists aguardam' : ' checklist aguarda') + ' sua aprovação' }) : null);
-    if (!l.length) cx.append(h('div', { class: 'empty', text: 'Nenhum checklist enviado ainda.' }));
+    if (!l.length) cx.append(h('div', { class: 'empty', text: 'Nenhum checklist enviado ainda. O do dia fica no Início: cada um enviado aparece aqui, com as fotos e a avaliação da gestão.' }));
     l.forEach(c => { const s = this.statusCheck(c);
       cx.append(h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: c.placa + ' · ' + this.nomeMot(c.motoristaId) }), h('small', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' })), h('span', { class: 'badge ' + s[1], text: s[0] }))); });
     return cx;
@@ -600,7 +600,7 @@ const Motorista = {
     corpo.append(decide ? this.galeriaAvaliar(c, aval, recalc, det, ia) : this.galeria(c, c.avaliacao, det));
     if (c.aprovacao === 'APROVADO' || c.aprovacao === 'REJEITADO') corpo.append(h('p', { class: 'hint', text: (c.aprovacao === 'APROVADO' ? 'Aprovado' : 'Devolvido') + ' por ' + c.aprovadoPor + (c.aprovadoEm ? ' em ' + String(c.aprovadoEm).slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().join('/')).join(' ') : '') + (c.obsAprov ? ' · ' + c.obsAprov : '') }));
     if (decide) {
-      const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', placeholder: 'Motivo (só para devolver)', maxlength: 200 });
+      const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', id: 'ckMotivo', placeholder: 'Ex.: foto do pneu traseiro cortada', maxlength: 200 });
       const ok = h('button', { class: 'btn', type: 'button', text: 'Aprovar e liberar pontos' }), no = h('button', { class: 'btn sec', type: 'button', text: 'Devolver' });
       const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, falsoEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
       const enviar = async (decisao) => { ok.disabled = no.disabled = true;
@@ -611,7 +611,7 @@ const Motorista = {
           m.fechar(); toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.abrirAba(App.aba); App.recarregar(true);
         } catch (e) { mensagem(msg, e.message); ok.disabled = no.disabled = false; } };
       ok.onclick = () => enviar('aprovar'); no.onclick = () => enviar('devolver');
-      corpo.append(resumo, mot, msg, h('div', { class: 'modal-actions' }, no, ok));
+      corpo.append(resumo, h('label', { class: 'hint', for: 'ckMotivo', text: 'Motivo — só se for devolver (o motorista vai ver)' }), mot, msg, h('div', { class: 'modal-actions' }, no, ok));
     }
   },
   /** Fotos para avaliar, em duas coisas: a FOTO (boa, meia, ruim: está nítida e certa?) e o ITEM que ela mostra (o motorista marcou Ok:

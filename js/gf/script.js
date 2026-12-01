@@ -446,7 +446,6 @@ function renderDetalhe() {
   // Monta as linhas do histórico exibindo o KM normalmente (ou 0 km)
   const linhasHistoricoHtml = msUi.map(m => {
     const colKm = '<div class="h-km-rot" style="font-size: 10px; color: var(--dim); text-transform: uppercase;">Apurado com</div><div style="font-weight: 600;">' + fmtKm(m.km) + '</div>';
-    const btnExcluir = isAdmin ? `<button class="btn danger small" onclick="excluirManutencao('${m.id}')">Excluir</button>` : '';
     const cl = m.tipo === 'abastecimento' ? '' : tagClasse(classeDe(m));
     const nota = (m.nota ? ` <button type="button" class="btn-nota" title="Ver a foto da nota" onclick="verNota('${escAttr(m.nota)}', '${escAttr(nomeManutencao(m))}')">🧾 Nota</button>` : '')
       + (m.garantia ? ` <button type="button" class="btn-nota" title="Ver a foto da garantia" onclick="verNota('${escAttr(m.garantia)}', '${escAttr(nomeManutencao(m))}', 'Garantia')">🛡️ Garantia</button>` : '');
@@ -454,7 +453,7 @@ function renderDetalhe() {
     const pcs = m._abs || typeof Almox === 'undefined' ? [] : Almox.movs().filter(x => String(x.manutencaoId) === String(m.id) && x.tipo === 'SAIDA').map(x => { const p = Almox.porId(x.pecaId); return (p ? p.nome : 'peça') + (Number(x.quantidade) !== 1 ? ' ×' + Almox.num(x.quantidade) : ''); });
     const origemNota = [m.notaNum ? '🧾 Nota ' + m.notaNum : (m.lote ? '🧾 Lançado junto com outros serviços' : ''), m.oficina, pcs.length ? '🔩 ' + pcs.join(', ') + (m.valorPecas > 0 ? ' (' + fmtMoeda(m.valorPecas) + ' no valor)' : '') : ''].filter(Boolean).join(' · ');
     // no celular cada linha vira um cartão (CSS): nome e valor em cima, data e KM embaixo, depois obs, quem lançou e os botões
-    return `<tr><td class="h-tipo"><span class="h-nome">${nomeManutencao(m)}</span><div class="hist-tags">${cl}${nota}</div><div class="h-quem">${qq ? `<div class="quem-quando">👤 ${escHtml(qq)}</div>` : ''}${origemNota ? `<div class="quem-quando">${escHtml(origemNota)}</div>` : ''}</div></td><td class="h-data">${fmtData(m.data)}</td><td class="h-km">${colKm}</td><td class="h-val">${fmtMoeda(m.valor)}</td><td class="h-obs">${m.observacao || '-'}</td><td class="h-acao"><button class="btn secondary small" onclick="editarManutencao('${m.id}')">Editar</button> ${btnExcluir}</td></tr>`;
+    return `<tr><td class="h-tipo"><span class="h-nome">${nomeManutencao(m)}</span><div class="hist-tags">${cl}${nota}</div><div class="h-quem">${qq ? `<div class="quem-quando">👤 ${escHtml(qq)}</div>` : ''}${origemNota ? `<div class="quem-quando">${escHtml(origemNota)}</div>` : ''}</div></td><td class="h-data">${fmtData(m.data)}</td><td class="h-km">${colKm}</td><td class="h-val">${fmtMoeda(m.valor)}</td><td class="h-obs">${m.observacao || '-'}</td><td class="h-acao"><button class="btn secondary small" onclick="editarManutencao('${m.id}')">Editar</button> </td></tr>`;
   }).join('');
 
   document.getElementById('manutDetalheWrap').innerHTML = `
@@ -472,8 +471,7 @@ function renderDetalhe() {
         </div>
         <div class="veiculo-acoes" style="display:flex; gap:8px; flex-wrap:wrap;">
           ${v.paradoDesde ? (v.paradoOrigem === 'checklist' && GF.perfil() !== 'mecanico' ? `<button class="btn success" onclick="revogarBloqueioGF('${placa}')">✅ Revogar bloqueio</button>` : `<button class="btn success" onclick="alternarParado('${placa}')">✅ Liberar caminhão</button>`) : `<button class="btn secondary btn-parar" onclick="alternarParado('${placa}')">🚫 Marcar como parado</button>`}
-          ${isAdmin ? `<button class="btn secondary" onclick="abrirModalKm('${placa}')">Atualizar KM</button>
-                       <button class="btn danger" onclick="excluirVeiculo('${placa}')">Excluir Caminhão</button>` : ''}
+          ${isAdmin ? `<button class="btn secondary" onclick="abrirModalKm('${placa}')">Atualizar KM</button>` : ''}
           <button class="btn" onclick="abrirLancarManut({ placa: '${placa}' })" title="Um ou vários serviços, com mão de obra, peças e a nota da oficina">🔧 Lançar manutenção</button>
         </div>
       </div>
@@ -492,13 +490,14 @@ function renderDetalhe() {
         <table id="tabelaHistorico">
           <thead><tr><th>Tipo</th><th>Data</th><th>KM Registrado</th><th>Valor</th><th>Obs</th><th>Ações</th></tr></thead>
           <tbody>
-            ${linhasHistoricoHtml}
+            ${linhasHistoricoHtml || `<tr class="h-vazio"><td colspan="6"><div class="empty" style="padding:18px 10px">${typeof App !== 'undefined' && App.precisaHistorico('') ? 'Nenhuma manutenção nos últimos meses (as mais antigas estão no botão abaixo).' : 'Nenhuma manutenção lançada neste caminhão ainda.'} Use <b>🔧 Lançar manutenção</b> para registrar um serviço (com ou sem nota).</div></td></tr>`}
           </tbody>
         </table>
       </div>
       ${(typeof App !== 'undefined' && App.precisaHistorico && App.precisaHistorico('')) ? `<div class="hist-mais"><button class="btn small secondary" type="button" onclick="App.pedirHistorico('', true)">Carregar histórico anterior a ${fmtData(App.hist.inicio)}</button></div>` : ''}
     </div>
     ${(isAdmin && agends.length) ? `<div class="card"><h2>Agendadas</h2><div class="tabela-responsiva"><table><thead><tr><th>Tipo</th><th>Previsão</th><th>Valor</th><th>Obs</th><th>Ações</th></tr></thead><tbody>${agends.map(g => `<tr title="👤 Registrado por: ${g.nome || 'Não identificado'}"><td>${nomeManutencao(g)}${resumoPecasAg(g)}</td><td>${g.dataPrevista ? fmtData(g.dataPrevista) : '-'}</td><td>${g.valor ? fmtMoeda(g.valor) : '-'}</td><td>${g.observacao || '-'}</td><td><button class="btn success small" onclick="resolverAgendamento('${g.id}')">Resolvido</button> <button class="btn secondary small" onclick="editarAgendamento('${g.id}')">Editar</button> ${isAdmin ? `<button class="btn danger small" onclick="cancelarAgendamento('${g.id}')">Cancelar</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${isAdmin ? `<div class="zona-perigo veic"><button type="button" class="btn-perigo" onclick="excluirVeiculo('${placa}')">🗑 Excluir o caminhão ${placa} e todo o histórico dele</button></div>` : ''}
   `;
 }
 
@@ -674,7 +673,7 @@ function abrirModalManut(placa, manut, modo) {
   veiculoSel = placa; manutEditId = manut ? manut.id : null;
   atualizarDatalistServicos(); { const t = document.getElementById('mTipoInput'); if (!t.closest('.ax-ac')) sugestoes(t, fonteServicos); }
   document.getElementById('manutTitle').textContent = (manut ? 'Editar' : 'Marcar') + ' manutenção — ' + placa;
-  document.getElementById('mModo').value = modo || 'realizada'; document.getElementById('mModo').disabled = !!manut;
+  document.getElementById('mModo').value = modo || 'realizada'; document.getElementById('mModo').disabled = !!manut; document.getElementById('mModo').title = manut ? 'Um lançamento já feito não vira agendamento (e vice-versa): exclua e lance de novo se precisar.' : '';
   let valTipo = ''; 
   if (manut) {
     if (manut.tipo === 'abastecimento') {
@@ -699,6 +698,9 @@ function abrirModalManut(placa, manut, modo) {
   montarEditorPecasManut(pecasIni); manutAgResolvendo = null;
   if (manut && pecasIni.length) { const vs = maoDeObraDe(manut); document.getElementById('mValor').value = vs > 0 ? vs.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''; }
   document.getElementById('mVirarNota').hidden = !!manut;
+  // excluir fica longe do Salvar (embaixo, separado), e só para quem pode
+  { const z = document.getElementById('manutPerigo'), pode = !!(manut && manut.id && !manut._abs) && GF.perfil() !== 'mecanico'; z.hidden = !pode;
+    if (pode) document.getElementById('btnExcluirManut').onclick = async () => { if (await excluirManutencao(manut.id)) closeModal('modalManut'); }; }
   onModoChange(); const infoEdicao = document.getElementById('infoEdicao'); infoEdicao.textContent = manut ? ("👤 Última alteração: " + (manut.nome || "Não identificado")) : ("👤 Lançando como: " + (GF.nome())); openModal('modalManut');
 }
 let manutEditorPecas = null, manutAbast = false, manutAgResolvendo = null;
@@ -1028,7 +1030,7 @@ async function resolverAgendamento(id) {
   if (ag.pecas && ag.pecas.length) {
     abrirModalManut(ag.placa, null, 'realizada');
     const g = id => document.getElementById(id);
-    g('manutTitle').textContent = 'Concluir agendamento — ' + ag.placa; g('mModo').disabled = true; g('mVirarNota').hidden = true;
+    g('manutTitle').textContent = 'Concluir agendamento — ' + ag.placa; g('mModo').disabled = true; g('mModo').title = 'Concluindo um agendamento: o lançamento é sempre de serviço feito.'; g('mVirarNota').hidden = true;
     g('mTipoInput').value = ag.tipo === 'outro' ? ag.descricao : (TIPOS[ag.tipo] || ag.tipo); g('mValor').value = ag.valor ? Number(ag.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''; g('mObs').value = ag.observacao || '';
     { const sel = g('mClasse'); sel.value = classeDe(ag); sel.dataset.mexeu = '1'; }
     montarEditorPecasManut(ag.pecas.map(p => Object.assign({}, p, { origem: p.origem === 'nota' ? 'nota' : p.origem === 'compra' ? 'compra' : 'estoque' })));
@@ -1067,7 +1069,7 @@ function editarManutencao(id) { abrirModalManut(veiculoSel, db.manutencoes.find(
 function editarAgendamento(id) {
   const ag = db.agendamentos.find(a => a.id === id); if (!ag) return;
   veiculoSel = ag.placa; manutEditId = ag.id; resolverAlertaId = null; resolverAgendamentoId = null;
-  document.getElementById('manutTitle').textContent = 'Editar agendamento — ' + ag.placa; document.getElementById('mModo').value = 'agendar'; document.getElementById('mModo').disabled = true;
+  document.getElementById('manutTitle').textContent = 'Editar agendamento — ' + ag.placa; document.getElementById('mModo').value = 'agendar'; document.getElementById('mModo').disabled = true; document.getElementById('mModo').title = 'Editando um agendamento: ele vira serviço feito quando for concluído.';
   document.getElementById('mTipoInput').value = ag.tipo === 'outro' ? ag.descricao : TIPOS[ag.tipo]; document.getElementById('mKm').value = ''; document.getElementById('mData').value = hojeISO(); document.getElementById('mDataPrevista').value = ag.dataPrevista || ''; document.getElementById('mValor').value = ag.valor || ''; document.getElementById('mObs').value = ag.observacao || '';
   manutAbast = false; montarEditorPecasManut(ag.pecas || []); manutAgResolvendo = null; document.getElementById('mVirarNota').hidden = true;
   onModoChange(); const infoEdicao = document.getElementById('infoEdicao'); infoEdicao.textContent = "👤 Agendado por: " + (ag.nome || "Não identificado"); openModal('modalManut');
@@ -1075,14 +1077,15 @@ function editarAgendamento(id) {
 async function excluirManutencao(id) {
   if (GF.perfil() === 'mecanico') return toast("Acesso negado: Apenas gestores podem excluir.", true);
   
-  const quer = await confirmarCustom('Excluir manutenção', 'Tem certeza que deseja excluir do histórico?');
-  if (!quer) return;
+  const quer = await confirmarCustom('Excluir do histórico', 'Este lançamento sai do histórico do caminhão (e as peças voltam para o estoque). Não dá para desfazer.');
+  if (!quer) return false;
   const m = db.manutencoes.find(x => x.id === id); db.manutencoes = db.manutencoes.filter(x => x.id !== id); salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Excluindo...');
   execBackground(async () => { 
     const orfaos = m ? db.alertas.filter(a => a.status === 'resolvido' && a.placa === m.placa && a.dataResolucao === m.data) : [];
     await apiLote([acaoLote('deleteManutencao', { id })].concat(orfaos.map(a => acaoLote('deleteAlerta', { id: a.id }))));
     sincronizarAlertas(true); 
   }, 'Erro ao excluir');
+  return true;
 }
 function cancelarAgendamento(id) { 
   if (GF.perfil() === 'mecanico') return toast("Acesso negado: Apenas gestores podem excluir.", true);
@@ -1638,7 +1641,7 @@ function montarCardOcorrencias(placa, soSeTiver) {
 function montarCardAlerta(a) {
   const v = db.veiculos.find(x => x.placa === a.placa), km = v ? fmtKm(v.kmAtual) : '-', grp = grupoAlerta(a);
   const isAdmin = (GF.perfil()) !== "mecanico";
-  let btn = grp === 'resolvido' ? `<button class="btn small secondary" onclick="reativarResolvido('${a.id}')">Reabrir</button>${isAdmin ? `<button class="btn small danger" onclick="excluirManutencao('${a.id}')">Excluir</button>` : ''}` :
+  let btn = grp === 'resolvido' ? `<button class="btn small secondary" onclick="reativarResolvido('${a.id}')">Reabrir</button>${isAdmin ? `<button class="btn-perigo pequeno" title="Excluir do histórico" onclick="excluirManutencao('${a.id}')">🗑 Excluir</button>` : ''}` :
             grp === 'andamento' ? `<button class="btn small" onclick="marcarResolvido('${a.id}')">Resolvido</button><button class="btn small secondary" onclick="reabrirAlerta('${a.id}')">Voltar</button><button class="btn small secondary" onclick="itemPendente('alerta', '${a.id}')">⏸️ Pendente</button>` :
             `<button class="btn small secondary" onclick="marcarAnalise('${a.id}')">Em andamento</button><button class="btn small" onclick="marcarResolvido('${a.id}')">Resolvido</button>${grp === 'atrasado' ? `<button class="btn small secondary" onclick="itemPendente('alerta', '${a.id}')">⏸️ Pendente</button>` : ''}`;
   return `<div class="alert-card ${grp}" title="${escAttr(dicaAlerta(a, grp))}"><div class="alert-info"><div class="alert-title">${placaClicavel(a.placa)} ${nomeTipo(a.tipo)}</div><div class="alert-sub">Km: ${km}</div>${grp === 'resolvido' ? '' : `<div class="alert-crit">${chipCrit('alerta', a, 'alerta')}${tagClasse('PREV')}${tagOsItem('alerta', a.id)}</div>`}</div><div class="alert-actions">${btn}</div></div>`;

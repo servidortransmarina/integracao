@@ -298,7 +298,7 @@ function pneusRenderTabela() {
   const lista = db.pneus.filter(p => !f || [p.codigo, p.marca, p.modelo, p.medida, p.placa, p.posicao, ROTULO_STATUS_PNEU[p.status]].join(' ').toLowerCase().includes(f))
     .sort((a, b) => COLL_NUM.compare(String(a.codigo), String(b.codigo)));
   const el = document.getElementById('pneusTabela');
-  if (!lista.length) { el.innerHTML = '<div class="empty">Nenhum pneu cadastrado.</div>'; return; }
+  if (!lista.length) { el.innerHTML = f ? '<div class="empty">Nenhum pneu com essa busca. Tente pelo código, pela placa ou pela marca.</div>' : '<div class="empty">Nenhum pneu cadastrado. Use "+ Cadastrar pneu" para começar o controle.</div>'; return; }
   el.innerHTML = `<table class="pn-tab"><thead><tr><th>Pneu</th><th title="Vida do pneu · KM nesta vida / KM total">Vida · KM</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map(p => {
     const k = pneuKm(p), c = escHtml(p.codigo);
     const sit = p.status === 'montado' ? `<span title="${escHtml(nomePosicao(p.placa, p.posicao))}">${escHtml(p.placa)} · ${escHtml(p.posicao)}</span>` : (ROTULO_STATUS_PNEU[p.status] || escHtml(p.status));
@@ -323,7 +323,7 @@ function pneusRenderMov() {
   const lista = db.movPneus.map((m, i) => ({ m, i })).filter(x => !f || [x.m.codigo, x.m.placa, x.m.posicao, ROTULO_MOV[x.m.tipo], x.m.nome].join(' ').toLowerCase().includes(f))
     .sort((a, b) => String(b.m.data).localeCompare(String(a.m.data)) || b.i - a.i).slice(0, 150);
   const el = document.getElementById('pneusMov');
-  if (!lista.length) { el.innerHTML = '<div class="empty">Nenhuma movimentação registrada.</div>'; return; }
+  if (!lista.length) { el.innerHTML = '<div class="empty">Nenhuma movimentação ainda. Montar, trocar de posição ou recapar um pneu fica registrado aqui.</div>'; return; }
   const ano = String(new Date().getFullYear()), dataCurta = d => { const x = String(d || '').slice(0, 10).split('-'); return x.length === 3 ? x[2] + '/' + x[1] + (x[0] === ano ? '' : '/' + x[0].slice(2)) : escHtml(d); };
   el.innerHTML = `<table class="pn-tab"><thead><tr><th>Data</th><th>Pneu</th><th>Movimento</th><th>Caminhão</th><th class="num" title="KM do caminhão · KM rodado pelo pneu">KM cam. · pneu</th><th>Por</th></tr></thead><tbody>${lista.map(({ m }) => {
     const det = m.destino ? ` <span class="pn-dim">(${escHtml(ROTULO_DESTINO[m.destino] || m.destino)})</span>` : '';
@@ -487,7 +487,7 @@ function abrirModalPneu(codigo, pre) {
   pneuEditCodigo = p ? p.codigo : null;
   document.getElementById('pnTitulo').textContent = p ? 'Editar pneu ' + p.codigo : 'Cadastrar pneu';
   const set = (id, v) => { document.getElementById(id).value = v; };
-  set('pnCodigo', p ? p.codigo : ''); document.getElementById('pnCodigo').disabled = !!p;
+  set('pnCodigo', p ? p.codigo : ''); document.getElementById('pnCodigo').disabled = !!p; document.getElementById('pnCodigo').title = p ? 'O código é a identidade do pneu (fica no histórico): não muda depois de cadastrado.' : '';
   set('pnQtd', 1); document.getElementById('pnQtdWrap').style.display = p ? 'none' : ''; document.getElementById('pnCodDica').style.display = p ? 'none' : '';
   set('pnMarca', p ? p.marca : ''); set('pnModelo', p ? p.modelo : ''); set('pnMedida', p ? p.medida : '');
   set('pnRecap', p ? p.recapagens : 0); set('pnKmRodado', ''); set('pnObs', p ? p.obs : '');

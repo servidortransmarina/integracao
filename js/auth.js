@@ -26,8 +26,10 @@ Auth.telas.entrar = () => {
     try {
       const usuario = u.value.trim(); if (usuario.indexOf('@') >= 0) { mensagem(m, 'Aqui vai o seu usuário (como Nome.123456), não o e-mail. Se não lembra, use "Esqueci a senha".'); b.disabled = false; b.textContent = 'Entrar'; return; }
       const chave = (pre && pre.uv === usuario && pre.sv === s.value && await pre.p) || await Cripto.chave(usuario, s.value); pre = null; let r;
-      try { r = await API.chamar('login', { usuario, chave, comDados: true }, { semExpirar: true }); }
-      catch (e1) { if (e1.codigo !== 'ATUALIZAR') throw e1; r = await API.chamar('login', { usuario, chave, senha: s.value, comDados: true }, { semExpirar: true }); }   // conta antiga: converte uma vez
+      // já tem os dados desta pessoa guardados no aparelho: o login volta só com a sessão (bem mais rápido) e a tela abre com o que estava guardado
+      const comDados = !Local.tem(usuario);
+      try { r = await API.chamar('login', { usuario, chave, comDados }, { semExpirar: true }); }
+      catch (e1) { if (e1.codigo !== 'ATUALIZAR') throw e1; r = await API.chamar('login', { usuario, chave, senha: s.value, comDados }, { semExpirar: true }); }   // conta antiga: converte uma vez
       // Pede ao navegador para guardar/atualizar a senha (Chrome/Android e Edge); no iPhone o preenchimento vem do Chaveiro do Safari.
       try { if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) navigator.credentials.store(new PasswordCredential({ id: usuario, password: s.value, name: usuario })).catch(() => {}); } catch (e2) { /* sem suporte: segue */ }   // não espera: abre o Painel já
       s.value = ''; await App.iniciar(r);

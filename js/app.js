@@ -85,17 +85,51 @@ const App = {
   sessao: null, dados: null, aba: 'inicio',
 
   async iniciar(login) {
-    if (login.token) API.guardar(login.token);
-    const me = (login.token && login.usuario && login.acessos) ? login : await API.chamar('me');     // o login já traz tudo: poupa uma ida ao servidor (~4 s)
-    this.sessao = { usuario: me.usuario, nome: me.nome, email: me.email, avatar: me.avatar || '🔧', perfil: (me.acessos && me.acessos.frota) || '', acessos: me.acessos, pontoPerfil: me.pontoPerfil || '', sistemas: me.sistemas || sistemasPadrao((me.acessos && me.acessos.frota) || '') };
-    if (!this.sessao.perfil) { API.guardar(''); throw new Error('Sua conta ainda não tem acesso a nenhum sistema.'); }
-    this.sessao.chefe = !!me.chefe; document.body.classList.toggle('so-leitura', this.sessao.chefe);
-    this.sessao.modo = me.modo || ''; this.sessao.podeMotorista = !!me.podeMotorista; this.faixaModo();
+    if (login.token) { API.guardar(login.token, login); const m = Local.marca(); if (m && m.u !== String(login.usuario || '').toLowerCase()) Local.apagar(); }     // outra pessoa neste aparelho: o que era da anterior sai
+    let me = login.me || ((login.token && login.usuario && login.acessos) ? login : null);     // o login já traz tudo: poupa uma ida ao servidor (~4 s)
+    if (!me) {
+      // sessão salva sem nada guardado no aparelho: os dados e o "quem sou eu" numa ida só
+      const d = await API.chamar('getBootstrap', { comMe: true });
+      me = d.me || await API.chamar('me'); delete d.me; if (d.sucesso) login.dados = d;
+    }
+    this.aplicarMe(me);
     $('#auth').hidden = true; $('#app').hidden = false; corBarra('#f3f4f6');
     this.montarUsuario(); this.montarNavegacao();
     if (login.trocarSenha) { exigirTrocaSenha(() => this.recarregar()); return; }
-    if (login.dados && login.dados.sucesso) { this.dados = login.dados; delete login.dados; await this.aplicarDados(); this.adiantar(); return; }
+    if (login.dados && login.dados.sucesso) {
+      this.dados = login.dados; delete login.dados; this._local = !!login.local;
+      if (this._local) this.dados.hoje = hojeAqui(this.dados.hoje);
+      await this.aplicarDados(); this.adiantar();
+      if (this._local) this.revalidar();      // a tela já está aberta com o que estava guardado: confere com o servidor em seguida
+      return;
+    }
+    // entrou de novo neste aparelho: abre com o que já estava guardado e atualiza logo em seguida
+    const loc = await Local.ler(me.usuario);
+    if (loc) { this.dados = loc.dados; this.dados.hoje = hojeAqui(this.dados.hoje); this._local = true; await this.aplicarDados(); this.adiantar(); this.revalidar(); return; }
     await this.recarregar(); this.adiantar();
+  },
+  /** Quem é a pessoa (do login, do "me" ou do que estava guardado). Chamado de novo quando o servidor confirma: perfil ou sistemas mudaram → o menu acompanha. */
+  aplicarMe(me) {
+    const perfil = (me.acessos && me.acessos.frota) || '';
+    if (!perfil) { API.guardar(''); throw new Error('Sua conta ainda não tem acesso a nenhum sistema.'); }
+    this._me = { usuario: me.usuario, nome: me.nome, email: me.email, avatar: me.avatar, acessos: me.acessos, pontoPerfil: me.pontoPerfil, sistemas: me.sistemas, chefe: !!me.chefe, modo: me.modo || '', podeMotorista: !!me.podeMotorista };
+    if (me.expira) API.lembrar(me);
+    this.sessao = Object.assign(this.sessao || {}, { usuario: me.usuario, nome: me.nome, email: me.email, avatar: me.avatar || '🔧', perfil, acessos: me.acessos, pontoPerfil: me.pontoPerfil || '', sistemas: me.sistemas || sistemasPadrao(perfil) });
+    this.sessao.chefe = !!me.chefe; document.body.classList.toggle('so-leitura', this.sessao.chefe);
+    this.sessao.modo = me.modo || ''; this.sessao.podeMotorista = !!me.podeMotorista; this.faixaModo();
+  },
+  /** Depois de abrir com os dados guardados no aparelho: busca os de agora (e confirma a sessão). A barrinha do topo mostra que está atualizando. */
+  revalidar() {
+    API.barra(1);
+    return this.recarregar(true, { comMe: true }).finally(() => API.barra(-1));
+  },
+  /** Guarda neste aparelho o que está na tela (para a próxima abertura ser na hora). Espera o aparelho folgar; várias mudanças seguidas = uma gravação. */
+  guardarLocal() {
+    clearTimeout(this._tLocal);
+    this._tLocal = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => {
+      if (!this.sessao || !this.dados || !this._me) return;
+      Local.gravar(this.sessao.usuario, Object.assign({}, this._me, { avatar: this.sessao.avatar, nome: this.sessao.nome }), this.dados);
+    }, { timeout: 5000 }), 1500);
   },
   /** Com a pessoa parada, já baixa para o aparelho as telas de dentro que ela pode abrir (Ponto, Escalas, Financeiro):
       quando tocar, abrem na hora em vez de esperar o download (no 4G são ~300 KB). Só arquivos do site, nada do servidor. */
@@ -111,26 +145,33 @@ const App = {
     setTimeout(() => (window.requestIdleCallback || setTimeout)(vai, { timeout: 4000 }), 2500);
   },
 
-  async recarregar(silencioso) {
+  async recarregar(silencioso, extra) {
     if (!silencioso) setLoading(true);
     // Atualização silenciosa vai para o segundo plano; se a pessoa lançar algo enquanto ela corre, a resposta (que pode
     // ter saído antes do lançamento) é descartada e uma nova é pedida — assim o que acabou de ser lançado não "some".
     if (silencioso) {
       if (this._recFundo) return this._recFundo;
-      const vez = async () => { for (let i = 0; i < 3; i++) { const m0 = API.marco, d = await API.chamar('getBootstrap', {}, { fundo: true }); if (API.marco === m0) return d; } return API.chamar('getBootstrap'); };
+      const pede = extra || {}, vez = async () => { for (let i = 0; i < 3; i++) { const m0 = API.marco, d = await API.chamar('getBootstrap', pede, { fundo: true }); if (API.marco === m0) return d; } return API.chamar('getBootstrap', pede); };
       const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
       this._recFundo = vez().then(async d => {
-        this.dados = d;
+        if (!this.sessao) return;
+        if (d.me) { const antes = JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]); this.aplicarMe(d.me); delete d.me;
+          if (JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]) !== antes) { this.montarUsuario(); this.montarNavegacao(); } }
+        this.dados = d; this._local = false; this.guardarLocal();
         // Pessoa preenchendo algo: atualiza números e menus, mas não redesenha a tela por baixo dela.
         if (ocupado()) {
           this.sessao.perfil = d.perfil || this.sessao.perfil; this.juntarHistorico(); Hub.aposDados(); this.montarNavegacao(); Online.atualizar(d);
           const quandoLivre = n => { if (this.dados !== d || !this.sessao) return; if (ocupado() && n < 600) { setTimeout(() => quandoLivre(n + 1), 200); return; } const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y); };
           setTimeout(() => quandoLivre(0), 200); return;
         }
-        await this.aplicarDados(); }).catch(() => {}).finally(() => { this._recFundo = null; });
+        await this.aplicarDados(); }).catch(e => {
+          // abriu com os dados guardados e não conseguiu falar com o servidor: avisa que o que está na tela pode estar desatualizado
+          if (this._local && this.sessao && !/^Sess/.test(e.message || '')) toast('Sem conexão com o servidor: mostrando o que estava salvo neste aparelho. Puxe a tela para baixo para tentar de novo.', true);
+          if (/acesso a nenhum sistema/.test(e.message || '')) { toast(e.message, true); this.limparSessao(); }
+        }).finally(() => { this._recFundo = null; });
       return this._recFundo;
     }
-    try { this.dados = await API.chamar('getBootstrap'); } catch (e) { setLoading(false); if (!silencioso) toast(e.message, true);
+    try { this.dados = await API.chamar('getBootstrap'); this._local = false; } catch (e) { setLoading(false); if (!silencioso) toast(e.message, true);
       if (!this.dados) { $('#gfRoot').hidden = true; const c = limpar($('#hubConteudo')); c.hidden = false; c.append(h('div', { class: 'card' }, h('h2', { text: 'Não consegui carregar os dados' }), h('p', { class: 'hint', text: e.message }), h('button', { class: 'btn', text: 'Tentar de novo', onclick: () => this.recarregar() }))); }
       return; }
     setLoading(false); await this.aplicarDados();
@@ -138,7 +179,7 @@ const App = {
   /** Puxar para atualizar (celular): a pessoa está olhando, então vai na frente da fila, sem a tela de "carregando". */
   async atualizarAgora() {
     const d = await API.chamar('getBootstrap', {}, { mudo: true });
-    if (!this.sessao) return; this.dados = d; await this.aplicarDados();
+    if (!this.sessao) return; this.dados = d; this._local = false; await this.aplicarDados();
   },
   /** ATUALIZAÇÃO AUTOMÁTICA: o servidor manda a versão dos dados desta tela. O aviso de "online" (a cada 30 s) traz a versão
       atual; se mudou por causa de outra pessoa ou de um robô, atualiza sozinho por trás (sem atrapalhar quem está digitando). */
@@ -161,6 +202,7 @@ const App = {
       t.linhas.forEach(row => { const i = arr.findIndex(x => String(x[t.chave]) === String(row[t.chave])); if (i >= 0) arr[i] = row; else arr.push(row); });
     });
     if (p.statusFrota) D.statusFrota = p.statusFrota;
+    if (!this._local) this.guardarLocal();
     clearTimeout(this._tPatch);
     this._tPatch = setTimeout(() => {      // várias chamadas seguidas: redesenha uma vez só
       const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
@@ -178,7 +220,7 @@ const App = {
     Hub.aposDados(); this.montarUsuario(); this.montarNavegacao();
     if (this.sessao.perfil === 'master') { if (typeof this.dados.usuariosPendentes === 'number') Usuarios.contarPendentes(this.dados.usuariosPendentes); else await Usuarios.contarPendentes(); }
     const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y);     // recarregar em segundo plano não joga a tela para o topo
-    Online.atualizar(this.dados);
+    Online.atualizar(this.dados); if (!this._local) this.guardarLocal();
     // depois de abrir: completa os últimos 12 meses em segundo plano, sem travar a tela
     if (this.hist && !this.hist.fundo) { this.hist.fundo = true; setTimeout(() => this.pedirHistorico(this.isoMenos(365)), 2500); }
   },
@@ -236,9 +278,9 @@ const App = {
   badge(a) { try { return a.contador ? a.contador() : 0; } catch (e) { return 0; } },
   montarNavegacao() {
     const lado = limpar($('#sideNav')), atual = this.abaAtual(), sisAtual = atual ? atual.sis : 'painel';
-    const item = (id, ic, nome, ativo, futuro, n, clique) => h('button', { class: 'side-item' + (futuro ? ' futuro' : '') + (ativo ? ' active' : ''), dataset: { aba: id }, title: nome, onclick: futuro ? null : clique },
+    const item = (id, ic, nome, ativo, futuro, n, clique) => h('button', { class: 'side-item' + (futuro ? ' futuro' : '') + (ativo ? ' active' : ''), 'aria-current': ativo ? 'page' : null, dataset: { aba: id }, title: nome, onclick: futuro ? null : clique },
       h('span', { class: 'ic', text: ic }), nome, n ? h('span', { class: 'n', text: String(n) }) : null, futuro ? h('span', { class: 'tag', text: 'em breve' }) : null);
-    lado.append(item('inicio', '🏠', 'Painel Transmarina', sisAtual === 'painel', false, 0, () => this.abrirAba('inicio')));
+    lado.append(item('inicio', '🏠', 'Painel Transmarina', sisAtual === 'painel', false, 0, () => this.tocarAba('inicio')));
     const abasP = this.abasDoPerfil(), sis = this.sistemasDoPerfil(), ativos = sis.filter(x => !x.futuro && abasP.some(a => a.sis === x.id)), breve = sis.filter(x => x.futuro);
     if (ativos.length) lado.append(h('div', { class: 'side-sec', text: 'Sistemas' }), ...ativos.map(x => item(x.id, x.ic, x.nome, sisAtual === x.id, false, this.badge(x), () => this.abrirSistema(x.id))));
     if (breve.length) lado.append(h('div', { class: 'side-sec', text: 'Em breve' }), ...breve.map(x => item(x.id, x.ic, x.nome, false, true, 0)));
@@ -246,7 +288,7 @@ const App = {
     // abas do sistema aberto (topo, PC)
     const rolagem = $('#subTabs').scrollLeft, topo = limpar($('#subTabs')), abasSis = this.abasDoPerfil().filter(a => a.sis === sisAtual && sisAtual !== 'painel');
     topo.hidden = !abasSis.length; $('.hub-bar').hidden = topo.hidden;
-    abasSis.forEach(a => { const n = this.badge(a); topo.append(h('button', { type: 'button', class: 'subtab' + (a.id === this.aba ? ' active' : ''), dataset: { aba: a.id }, onclick: () => this.abrirAba(a.id) }, a.ic ? h('span', { class: 'st-ic' }, icone(a.ic)) : null, a.nome, n ? h('span', { class: 'n', text: String(n) }) : null)); });
+    abasSis.forEach(a => { const n = this.badge(a); topo.append(h('button', { type: 'button', class: 'subtab' + (a.id === this.aba ? ' active' : ''), 'aria-current': a.id === this.aba ? 'page' : null, dataset: { aba: a.id }, onclick: () => this.tocarAba(a.id) }, a.ic ? h('span', { class: 'st-ic' }, icone(a.ic)) : null, a.nome, n ? h('span', { class: 'n', text: String(n) }) : null)); });
 
     // a faixa de abas é refeita a cada troca: mantém onde a pessoa tinha deslizado e garante a aba ativa à vista (senão "pula" para o começo)
     topo.scrollLeft = rolagem;
@@ -255,11 +297,11 @@ const App = {
     // barra inferior (celular): Painel + um botão por sistema ativo + Mais. As abas do sistema aparecem numa faixa no topo.
     const barra = limpar($('#bottombar'));
     // Os botões do meio são os atalhos que a pessoa escolheu (sistemas ou telas); sem escolha, um por sistema.
-    const bt = (id, ic, nome, ativo, n, clique) => h('button', { dataset: { aba: id }, class: ativo ? 'active' : '', onclick: clique }, h('span', { class: 'ic' }, icone(ic)), nome, n ? h('span', { class: 'n', text: String(n) }) : null);
-    barra.append(bt('inicio', '🏠', 'Painel', sisAtual === 'painel', 0, () => this.abrirAba('inicio')));
+    const bt = (id, ic, nome, ativo, n, clique) => h('button', { dataset: { aba: id }, class: ativo ? 'active' : '', 'aria-current': ativo ? 'page' : null, onclick: clique }, h('span', { class: 'ic' }, icone(ic)), nome, n ? h('span', { class: 'n', text: String(n) }) : null);
+    barra.append(bt('inicio', '🏠', 'Painel', sisAtual === 'painel', 0, () => this.tocarAba('inicio')));
     const ats = this.atalhos(), telaFixa = ats.some(o => o.tipo === 'a' && o.a.id === this.aba);
     ats.forEach(o => barra.append(o.tipo === 's' ? bt(o.x.id, o.ic, o.nome, sisAtual === o.x.id && !telaFixa, this.badge(o.x), () => this.abrirSistema(o.x.id))
-      : bt(o.a.id, o.ic, o.nome, this.aba === o.a.id, this.badge(o.a), () => this.abrirAba(o.a.id))));
+      : bt(o.a.id, o.ic, o.nome, this.aba === o.a.id, this.badge(o.a), () => this.tocarAba(o.a.id))));
     barra.append(bt('mais', '⋯', 'Mais', false, 0, () => this.abrirMais()));
   },
   /* ---- atalhos da barra de baixo (celular): cada pessoa escolhe quais sistemas/telas ficam em destaque ---- */
@@ -301,13 +343,15 @@ const App = {
   },
   abrirSistema(id) {
     const abas = this.abasDoPerfil().filter(a => a.sis === id); if (!abas.length) return;
-    const ult = this.ultimaAba && this.ultimaAba[id]; this.abrirAba(abas.find(a => a.id === ult) ? ult : abas[0].id);
+    const ult = this.ultimaAba && this.ultimaAba[id]; this.tocarAba(abas.find(a => a.id === ult) ? ult : abas[0].id);
   },
 
-  abrirAba(id) {
+  /** lembrar: veio do menu (volta para onde a pessoa estava nessa aba). Sem isso: a mesma aba redesenhada fica onde estava; outra aba abre no topo. */
+  abrirAba(id, lembrar) {
     if (id === 'alertas') id = 'ordens';      // a aba Alertas entrou no quadro de Ordens de serviço (links e avisos antigos continuam funcionando)
     const a = ABAS.find(x => x.id === id); if (!a) return;
     if (a.acao) { a.acao(); return; }
+    const ant = this.aba, y0 = window.scrollY; (this._rolagem = this._rolagem || {})[ant] = y0;
     this.aba = id; (this.ultimaAba = this.ultimaAba || {})[a.sis] = id;
     this.montarNavegacao();
     const sis = SISTEMAS.find(x => x.id === a.sis);
@@ -335,7 +379,13 @@ const App = {
       else if (a.soon) hubC.append(h('div', { class: 'card soon' }, h('b', { text: a.nome }), a.soon));
       else hubC.append(Inicio.render());
     }
-    window.scrollTo(0, 0);
+    // a tela não pula para o topo quando só foi redesenhada (depois de salvar, aprovar, marcar…)
+    window.scrollTo(0, id === ant ? y0 : lembrar ? (this._rolagem[id] || 0) : 0);
+  },
+  /** Toque numa aba do menu: na aba em que já está, sobe para o topo; noutra, volta para onde estava nela. */
+  tocarAba(id) {
+    if (id === this.aba) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); } return; }
+    this.abrirAba(id, true);
   },
   /** "Mais" do celular: só o menu geral (sistemas, conta, sair). As abas de cada sistema ficam na faixa do topo. */
   abrirMais() {
@@ -354,21 +404,27 @@ const App = {
     caixa.append(item('🚪', 'Sair do sistema', () => this.sair()));
   },
 
-  async sair() { try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); },
+  async sair() { Local.apagar(); try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); },
   limparSessao() {
     this._ver = ''; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
+    clearTimeout(this._tLocal); this._me = null; this._local = false;
     API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
     $$('.overlay.show').forEach(o => { if (!o.id) o.remove(); else o.classList.remove('show'); });
     const p = $('#perfilPop'); if (p) p.remove();
     $('#app').hidden = true; $('#auth').hidden = false; corBarra('#140405'); Auth.mostrar('entrar');
   },
   async retomar() {
+    // Sessão vencida (12 h): já mostra o login, sem esperar o servidor dizer isso (era ~4 s de animação a mais toda manhã)
+    if (API.token() && API.vencida()) API.guardar('');
     // Sem sessão: a abertura roda enquanto o servidor acorda, e sai mostrando o login.
     if (!API.token()) { Auth.mostrar('entrar'); await Splash.minimo(); Splash.sair(); return; }
-    // Com sessão salva: os dados já vêm durante a animação.
     $('#auth').hidden = true; Splash.carregando();
-    try { await Promise.all([this.iniciar({}), Splash.minimo()]); }
-    catch (e) { $('#app').hidden = true; $('#auth').hidden = false; Auth.mostrar('entrar'); }
+    try {
+      // Com sessão salva e os dados guardados no aparelho: a tela abre com eles assim que a animação termina e se atualiza em seguida.
+      const m = API.meta(), loc = m && m.u ? await Local.ler(m.u) : null;
+      await Promise.all([this.iniciar(loc ? { me: loc.me, dados: loc.dados, local: true } : {}), Splash.minimo()]);
+    }
+    catch (e) { if (/acesso a nenhum sistema/.test(e.message || '')) toast(e.message, true); $('#app').hidden = true; $('#auth').hidden = false; Auth.mostrar('entrar'); }
     Splash.sair();
   },
 
@@ -443,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '62',
+  VERSAO: '63',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
@@ -484,13 +540,15 @@ const Online = {
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && App.sessao) Online.pingar(); });
 
+/** Data de hoje (fuso de Brasília) — para os dados guardados de outro dia não mostrarem "hoje" errado enquanto atualizam. */
+function hojeAqui(padrao) { try { const d = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); return /^\d{4}-\d{2}-\d{2}$/.test(d) && (!padrao || d > padrao) ? d : padrao; } catch (e) { return padrao; } }
 function corBarra(c) { const sp = document.getElementById('splash'); if (sp && !sp.classList.contains('sai')) return; const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute('content', c); }
 /* Abertura do portal: tempo mínimo para a animação terminar; depois sai com zoom (estilo PS2). */
 const Splash = {
   t0: (window.performance && performance.now()) || 0,
   el() { return document.getElementById('splash'); },
   minimo() {
-    const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, alvo = reduz ? 500 : 2700;
+    const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, alvo = reduz ? 500 : 2400;
     const falta = Math.max(0, alvo - (performance.now() - this.t0)); return new Promise(r => setTimeout(r, falta));
   },
   carregando() { const e = this.el(); if (e) e.classList.add('carregando'); },

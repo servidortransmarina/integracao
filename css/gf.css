@@ -78,6 +78,8 @@ input:focus, select:focus {
 }
 
 input.err, select.err { border-color: var(--danger); }
+/* caixas de marcar e bolinhas nunca esticam (a regra de input acima é para campos de texto) */
+input[type=checkbox], input[type=radio] { width: auto; padding: 0; flex: 0 0 auto; }
 small.errmsg { color: var(--danger); font-size: 12px; margin-top: 4px; }
 
 button.btn {
@@ -90,6 +92,19 @@ button.btn.secondary { background: #e5e7eb; color: #374151; }
 button.btn.secondary:hover { background: #d1d5db; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
 button.btn.danger { background: var(--danger); }
 button.btn.danger:hover { box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25); }
+/* Ações que apagam ficam separadas das do dia a dia (no fim, depois de uma linha), com cara de aviso e sem preenchimento:
+   ninguém toca nelas por engano achando que é o botão principal. */
+.zona-perigo { margin-top: 22px; padding-top: 14px; border-top: 1px dashed #f3b4b4; display: flex; justify-content: flex-end; }
+.zona-perigo.veic { margin: 28px 0 8px; }
+button.btn-perigo { background: transparent; color: #b91c1c; border: 1px solid #f1a5a5; border-radius: 10px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; min-height: 40px; transition: background .15s, border-color .15s; }
+button.btn-perigo:hover { background: #fef2f2; border-color: #dc2626; }
+button.btn-perigo:focus-visible { outline: 2px solid #dc2626; outline-offset: 2px; }
+button.btn-perigo.pequeno { padding: 5px 10px; font-size: 12.5px; min-height: 32px; border-radius: 8px; }
+@media (max-width: 640px) {
+  .zona-perigo { justify-content: stretch; }
+  .zona-perigo button.btn-perigo { width: 100%; }
+}
 button.btn.success { background: var(--success); }
 button.btn.success:hover { box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); }
 button.btn.small { padding: 6px 12px; font-size: 12px; }

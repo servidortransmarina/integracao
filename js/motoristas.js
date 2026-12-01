@@ -18,7 +18,7 @@ const Motoristas = {
     const desenhar = () => {
       limpar(grade); const q = this.busca.trim().toLowerCase();
       const itens = this.lista().filter(m => !q || [m.nome, m.matricula, m.placaFixa].join(' ').toLowerCase().indexOf(q) >= 0);
-      if (!itens.length) grade.append(h('div', { class: 'empty', text: q ? 'Nenhum motorista encontrado.' : 'Nenhum motorista cadastrado ainda.' }));
+      if (!itens.length) grade.append(h('div', { class: 'empty', text: q ? 'Nenhum motorista encontrado.' : 'Nenhum motorista cadastrado ainda. Use "Cadastrar motorista" acima.' }));
       itens.forEach(m => {
         const p = this.pontosDe(m.id), inativo = String(m.status).toLowerCase() === 'inativo';
         grade.append(h('button', { type: 'button', class: 'mot-card' + (inativo ? ' inativo' : ''), onclick: () => this.perfil(m.id) },

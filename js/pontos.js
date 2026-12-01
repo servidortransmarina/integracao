@@ -147,7 +147,7 @@ const Podio = {
       if (motPorId[x.id]) { lin.classList.add('click'); lin.title = 'Lançar bônus ou desconto'; lin.onclick = () => Pontos.ajustar(motPorId[x.id]); }
       tab.append(lin); linhas.push([lin, x, pts]);
     });
-    if (!lista.length) tab.append(h('div', { class: 'empty', text: 'Nenhum motorista cadastrado.' }));
+    if (!lista.length) tab.append(h('div', { class: 'empty', text: 'Nenhum motorista cadastrado. Cadastre em Fleet → Motoristas para ele entrar no ranking.' }));
     corpo.append(tab, h('p', { class: 'hint pd-nota', text: 'A seta pequena ao lado do nome mostra quem subiu ou desceu desde a última vez que você viu o ranking. A coluna da direita compara com o mês anterior. Toque num motorista para lançar bônus ou desconto (sempre com motivo).' }));
     if (animar && !calmo) {
       linhas.forEach(([lin, x, pts]) => {

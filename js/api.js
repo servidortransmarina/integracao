@@ -3,7 +3,22 @@
 const API = {
   chave: 'trm.sessao.v1',
   token() { try { return localStorage.getItem(this.chave) || ''; } catch (e) { return this._mem || ''; } },
-  guardar(t) { this._mem = t; try { t ? localStorage.setItem(this.chave, t) : localStorage.removeItem(this.chave); } catch (e) {} },
+  guardar(t, info) {
+    this._mem = t; try { t ? localStorage.setItem(this.chave, t) : localStorage.removeItem(this.chave); } catch (e) {}
+    if (!t) { this._meta = null; this._gravarMeta(); } else if (info) this.lembrar(info);
+  },
+  /** Quem é e quando a sessão vence (o servidor diz no login e no "me"): ao abrir o app com a sessão vencida, já mostra o login sem perguntar ao servidor.
+      O relógio do aparelho pode estar errado: guarda o quanto falta, medido pelo relógio do servidor. */
+  lembrar(info) {
+    if (!info || !info.usuario) return;
+    const m = { u: String(info.usuario).toLowerCase(), exp: 0 }, ex = Number(info.expira) || 0, ag = Number(info.agora) || 0;
+    if (ex) m.exp = Date.now() + (ag ? ex - ag : ex - Date.now());
+    else if (this.meta() && this.meta().u === m.u) m.exp = this.meta().exp;
+    this._meta = m; this._gravarMeta();
+  },
+  meta() { if (this._meta === undefined) { try { this._meta = JSON.parse(localStorage.getItem(this.chave + '.meta') || 'null'); } catch (e) { this._meta = null; } } return this._meta; },
+  _gravarMeta() { try { this._meta ? localStorage.setItem(this.chave + '.meta', JSON.stringify(this._meta)) : localStorage.removeItem(this.chave + '.meta'); } catch (e) {} },
+  vencida() { const m = this.meta(); return !!(m && m.exp && m.exp < Date.now()); },
   aoExpirar: null,
   _ativas: 0, _frente: 0, _fimFrente: 0, marco: 0, _filaFundo: Promise.resolve(),
   barra(delta) {
@@ -11,6 +26,18 @@ const API = {
     let b = document.getElementById('apiBarra');
     if (!b) { b = document.createElement('div'); b.id = 'apiBarra'; document.body.appendChild(b); }
     b.classList.toggle('on', this._ativas > 0);
+  },
+  /** Erro do servidor que só diz o que deu errado: completa com o que fazer. */
+  explicar(msg) {
+    const m = String(msg || '');
+    if (/não encontrad[oa]\.$/i.test(m) && m.length < 60) return m + ' Talvez alguém tenha acabado de mudar ou excluir: atualize a tela (puxe para baixo ou toque em 🔄 Atualizar) e tente de novo.';
+    if (m === 'Sem acesso.') return 'Sua conta não tem acesso a esta função. Se precisar, peça ao administrador para liberar.';
+    if (m === 'Você não tem permissão para esta operação.') return 'Seu perfil não pode fazer isto. Se precisar, peça a um administrador.';
+    if (m === 'Placa inválida.') return 'Placa inválida: use o formato ABC1234 ou ABC1D23.';
+    if (m === 'CPF inválido.') return 'CPF inválido: confira os 11 números (os dois últimos são o dígito verificador).';
+    if (m === 'Lista grande demais.' || m === 'Dados grandes demais para enviar de uma vez.') return m.replace(/\.$/, '') + ': divida em partes menores e envie uma de cada vez.';
+    if (m === 'Envie a foto em JPEG.') return 'Esta foto está num formato que o sistema não lê. Tire a foto pela câmera do sistema ou escolha uma foto JPG.';
+    return m;
   },
   aquecer() { try { fetch(window.TRM_CONFIG.API_URL, { method: 'GET', mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) {} },
   /** Espera não haver nada da pessoa em andamento (lançamento, salvar, abrir tela) há pelo menos 0,7 s. */
@@ -53,17 +80,64 @@ const API = {
       const resp = await fetch(window.TRM_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow' });
       r = await resp.json();
-    } catch (e) { throw new Error('Sem conexão com o servidor. Tente novamente.'); }
+    } catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet do aparelho e tente de novo.'); }
     finally { if (!mudo) this.barra(-1); if (!fundo) { this._frente--; this._fimFrente = Date.now(); } }
     if (r && r._ver !== undefined && typeof App !== 'undefined' && App.verResp) try { App.verResp(action, r); } catch (e) { /* só a atualização automática */ }
     if (!r || r.ok === false) {
       let msg = (r && r.error) || 'Erro inesperado.';
       if (msg === 'Ação inválida.') msg = 'Esta função ainda não está no servidor: falta publicar a nova versão do Apps Script (Implantar → Gerenciar implantações → editar → Nova versão).';
+      msg = API.explicar(msg);
       if (/^Sess[ãa]o/.test(msg) && !(opc && opc.semExpirar) && this.aoExpirar) this.aoExpirar();
       const er = new Error(msg); if (r && r.codigo) er.codigo = r.codigo; throw er;
     }
     // o servidor devolveu o que mudou: a tela se atualiza na hora (o recarregamento completo continua em segundo plano)
     if (r.patch && typeof App !== 'undefined' && App.dados && App.aplicarPatch) { try { App.aplicarPatch(r.patch); } catch (e) { console.error(e); } }
     return r;
+  }
+};
+
+/* Dados guardados NESTE aparelho (IndexedDB): ao abrir o app ou entrar de novo, a tela aparece na hora com o que se viu da última vez
+   e se atualiza sozinha em seguida. Só da pessoa que entrou; "Sair" apaga. Se o navegador não deixar guardar, tudo funciona como antes. */
+const Local = {
+  chave: 'trm.local.v1', _db: null,
+  marca() { try { return JSON.parse(localStorage.getItem(this.chave) || 'null'); } catch (e) { return null; } },
+  /** Tem dados guardados desta pessoa, desta versão do site e recentes (7 dias)? (síncrono: decide se o login já traz os dados) */
+  tem(usuario) {
+    const m = this.marca(), v = typeof Online !== 'undefined' ? Online.VERSAO : '';
+    return !!(m && usuario && m.u === String(usuario).toLowerCase() && m.v === v && Date.now() - m.em < 7 * 864e5);
+  },
+  abrir() {
+    if (this._db) return this._db;
+    this._db = new Promise((ok, falha) => {
+      try { const r = indexedDB.open('trm', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => falha(r.error); r.onblocked = () => falha(new Error('bloqueado')); }
+      catch (e) { falha(e); }
+    });
+    this._db.catch(() => { this._db = null; });
+    return this._db;
+  },
+  _tx(modo, fn) {
+    return this.abrir().then(db => new Promise((ok, falha) => {
+      const tx = db.transaction('kv', modo), st = tx.objectStore('kv'), r = fn(st);
+      tx.oncomplete = () => ok(r && r.result); tx.onerror = () => falha(tx.error); tx.onabort = () => falha(tx.error);
+    }));
+  },
+  /** {me, dados} desta pessoa, ou null. Nunca demora mais que 1,5 s (navegador com problema no IndexedDB: segue sem). */
+  async ler(usuario) {
+    if (!this.tem(usuario)) return null;
+    try {
+      const rec = await Promise.race([this._tx('readonly', st => st.get('boot')), new Promise(r => setTimeout(() => r(null), 1500))]);
+      return rec && rec.u === String(usuario).toLowerCase() && rec.dados && rec.me ? rec : null;
+    } catch (e) { return null; }
+  },
+  gravar(usuario, me, dados) {
+    const v = typeof Online !== 'undefined' ? Online.VERSAO : '', rec = { u: String(usuario).toLowerCase(), v, em: Date.now(), me, dados };
+    const marca = () => { try { localStorage.setItem(this.chave, JSON.stringify({ u: rec.u, v, em: rec.em })); } catch (e) {} };
+    return this._tx('readwrite', st => st.put(rec, 'boot')).then(marca)
+      .catch(() => this._tx('readwrite', st => st.put(JSON.parse(JSON.stringify(rec)), 'boot')).then(marca))     // algo que não copia direto: vai como texto
+      .catch(() => {});
+  },
+  apagar() {
+    try { localStorage.removeItem(this.chave); } catch (e) {}
+    return this._tx('readwrite', st => st.delete('boot')).catch(() => {});
   }
 };

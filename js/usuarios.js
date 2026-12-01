@@ -4,7 +4,10 @@ const Usuarios = {
   lista: [],
   atualizarContagem() { const n = this.lista.filter(u => u.status === 'PENDENTE_APROVACAO').length, b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } },
   async contarPendentes(n) {
-    if (typeof n === 'number') { const b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; } return; }      // já veio no carregamento
+    if (typeof n === 'number') { const b = $('#badgeUsuarios'); this.pendentes = n; if (b) { b.hidden = !n; b.textContent = n; }      // já veio no carregamento
+      // e já deixa a lista de usuários pronta em segundo plano: abrir "Usuários" fica instantâneo
+      if (!this.lista && !this._pref) { this._pref = true; setTimeout(() => API.chamar('listarUsuarios', {}, { mudo: true }).then(r => { if (!this.lista) this.lista = r.usuarios; }).catch(() => { this._pref = false; }), 2500); }
+      return; }
     try { const r = await API.chamar('listarUsuarios'); this.lista = r.usuarios; this.atualizarContagem(); } catch (e) {}
   },
   async abrir() {
@@ -28,7 +31,7 @@ const Usuarios = {
       }
       // todos os usuários em cartões (no PC, em colunas; no celular, um embaixo do outro)
       const busca = h('input', { type: 'search', class: 'us-busca', placeholder: 'Buscar por nome ou usuário', autocomplete: 'off', value: this.busca || '' });
-      const grade = h('div', { class: 'us-grade' }), vazio = h('div', { class: 'empty', text: 'Ninguém com essa busca.', hidden: true });
+      const grade = h('div', { class: 'us-grade' }), vazio = h('div', { class: 'empty', text: 'Ninguém com essa busca. Confira a grafia ou busque pelo usuário (Nome.123456).', hidden: true });
       const nz = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       const filtrar = () => { this.busca = busca.value; let n = 0; $$('.us-card', grade).forEach(c => { const ok = !busca.value.trim() || c.dataset.k.indexOf(nz(busca.value.trim())) >= 0; c.hidden = !ok; if (ok) n++; }); vazio.hidden = n > 0; };
       busca.oninput = filtrar;
@@ -36,7 +39,7 @@ const Usuarios = {
       const ordem = { ATIVO: 0, INATIVO: 1, RECUSADO: 2 };
       outros.slice().sort((a, b) => (ordem[a.status] ?? 3) - (ordem[b.status] ?? 3) || String(a.nome).localeCompare(String(b.nome), 'pt-BR')).forEach(u => {
         const ehMaster = u.perfil === 'master', eu = u.usuario === App.sessao.usuario, so = App.sessao.chefe;
-        const sel = h('select', { 'aria-label': 'Perfil de ' + u.nome, disabled: ehMaster || so || eu ? true : null }, ehMaster ? [h('option', {}, 'Master')] : ['motorista', 'mecanico', 'admin', 'chefe'].map(p => h('option', { value: p, selected: p === u.perfil ? true : null }, NOME_PERFIL[p])));
+        const sel = h('select', { 'aria-label': 'Perfil de ' + u.nome, disabled: ehMaster || so || eu ? true : null, title: ehMaster ? 'O perfil master só é alterado direto na planilha.' : eu ? 'Você não pode alterar o próprio perfil.' : so ? 'Seu acesso é só de visualização.' : null }, ehMaster ? [h('option', {}, 'Master')] : ['motorista', 'mecanico', 'admin', 'chefe'].map(p => h('option', { value: p, selected: p === u.perfil ? true : null }, NOME_PERFIL[p])));
         if (!ehMaster) sel.onchange = () => { const antes = u.perfil, novo = sel.value; this.agir(() => API.chamar('alterarPerfil', { usuario: u.usuario, perfil: novo }), () => { u.perfil = novo; if (novo === 'motorista') u.dirige = true; }, () => { u.perfil = antes; }); };
         const cor = u.status === 'ATIVO' ? 'green' : u.status === 'INATIVO' || u.status === 'RECUSADO' ? 'red' : 'gray';
         const acao = ehMaster || eu || so || ['ATIVO', 'INATIVO'].indexOf(u.status) < 0 ? null :
@@ -55,8 +58,16 @@ const Usuarios = {
       filtrar();
       if (typeof App !== 'undefined' && App.sessao) { App.montarUsuario(); App.montarNavegacao(); }
     };
-    desenhar(true);
     this.desenharModal = desenhar;
+    if (!this.lista) return desenhar(true);
+    // já tem a lista (pré-carregada ou da última vez): mostra na hora e confere com o servidor por trás; só redesenha se algo mudou
+    desenhar(false);
+    API.chamar('listarUsuarios', {}, { mudo: true }).then(r => {
+      if (!caixa.isConnected || JSON.stringify(r.usuarios) === JSON.stringify(this.lista)) return;
+      const rolagem = caixa.closest('.modal-body') || caixa.parentElement, topo = rolagem ? rolagem.scrollTop : 0, foco = document.activeElement && document.activeElement.classList.contains('us-busca');
+      this.lista = r.usuarios; desenhar(false);
+      if (rolagem) rolagem.scrollTop = topo; if (foco) { const b = $('.us-busca', caixa); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }
+    }).catch(() => {});
   },
   /** Master escolhe quais sistemas a pessoa enxerga. */
   sistemas(u) {

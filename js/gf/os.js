@@ -59,7 +59,7 @@ function renderOS() {
     const hist = typeof htmlResolvidos === 'function' ? htmlResolvidos(q.resolvidos, q.ocsRes) : '';
     corpo = (fechadas.length ? `<div class="os-sub">🧾 Ordens de serviço <b>${fechadas.length}</b></div><div class="os-fechadas">${fechadas.map(cartaoOS).join('')}</div>` : '')
       + (hist ? `<div class="os-sub">🟢 Resolvidos (histórico) <b>${q.resolvidos.length + q.ocsRes.length}</b></div><div class="os-resolvidos">${hist}</div>` : '')
-      || '<p class="empty">Nada concluído ainda.</p>';
+      || '<p class="empty">Nada concluído ainda. As OS finalizadas aparecem aqui por 60 dias.</p>';
   }
   const foco = document.activeElement && document.activeElement.id === 'osBusca' ? document.activeElement.selectionStart : null;
   box.innerHTML = `<div class="card os-topo"><div class="os-topo-l"><h2>Ordens de serviço</h2><p class="hint">Prazo em horas corridas desde a abertura. P1 ${tempoTxt(osSla().P1.interna)} · P2 ${tempoTxt(osSla().P2.interna)} · P3 ${tempoTxt(osSla().P3.interna)} · P4 até 30 dias (oficina interna). Pendente pausa o prazo.</p></div>
