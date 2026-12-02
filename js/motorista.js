@@ -747,14 +747,4 @@ const Motorista = {
     raiz.append(cx); return raiz;
   },
 
-  /* ---------- PAINEL ---------- */
-  cartaoHoje() {
-    const d = this.d(), e = d.escalaHoje, feito = (d.checklists || []).some(c => String(c.data).slice(0, 10) === Motorista.hoje());
-    const cx = h('div', { class: 'card hoje' }, h('h2', { text: 'Seu caminhão hoje' }));
-    if (!e) { cx.append(h('div', { class: 'empty', text: 'Você ainda não está escalado para hoje. Fale com a gestão.' })); return cx; }
-    cx.append(...[h('div', { class: 'hoje-linha' }, placaHtmlEl(e.placa), h('div', {}, h('b', { text: e.modelo || 'Caminhão' }), h('small', { text: e.origem === 'escala' ? 'Escalado para hoje' + (e.turno ? ' · ' + e.turno : '') : 'Caminhão fixo (sem escala lançada)' }))),
-      feito ? h('div', { class: 'ck-aviso', text: '✅ Checklist de hoje enviado.' }) : h('button', { class: 'btn', type: 'button', text: this.temRascunho() ? 'Continuar o checklist (salvo pela metade)' : 'Fazer o checklist de hoje', onclick: () => App.abrirAba('checklists') }),
-      (() => { const st = this.situacaoCk(); return d.checklistModelo && d.checklistModelo.diario && !st.semanaFeita ? h('button', { class: 'ck-semana-falta', type: 'button', onclick: () => { this.tipoCk = 'SEMANAL'; App.abrirAba('checklists'); } }, '🗂️ Falta o checklist semanal desta semana', h('small', { text: 'Toque para fazer (já vale como o de hoje)' })) : null; })()].filter(Boolean));
-    return cx;
-  }
 };

@@ -142,11 +142,32 @@ const Inicio = {
     return col;
   },
 
+  /** Painel do motorista, de cima para baixo: caminhão e pontos (lado a lado) → botão do checklist → o que falta → avisos. */
   renderMotorista(raiz, saud) {
-    const S = App.sessao, d = App.dados;
-    raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) }), h('p', { text: 'Seu caminhão e seus avisos.' })), h('button', { class: 'pt-card', type: 'button', onclick: () => Pontos.abrirMotorista() }, h('span', { text: '⭐' }), h('b', { text: Pontos.saldo() + ' pontos' }), h('small', { text: Pontos.saldo() >= Pontos.custo() ? 'Você já pode resgatar uma folga!' : 'Toque para ver o histórico e resgatar folgas' })));
-    (d.notificacoes || []).forEach(n => raiz.append(this.linha({ nivel: n.tipo === 'escala' ? 'warn' : 'info', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso · toque para abrir', quando: n.criadoEm, acao: () => this.abrirAviso(n) })));
-    raiz.append(Motorista.cartaoHoje());
+    const S = App.sessao, d = App.dados, M = Motorista, e = d.escalaHoje, saldo = Pontos.saldo(), pode = saldo >= Pontos.custo();
+    const feito = (d.checklists || []).some(c => String(c.data).slice(0, 10) === M.hoje() && c.aprovacao !== 'REJEITADO');
+    const box = h('div', { class: 'mh' });
+    raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) })), box);
+    // 1) meio a meio: o caminhão de hoje e os pontos
+    const cam = h('button', { class: 'mh-card mh-cam', type: 'button', 'aria-label': e ? 'Seu caminhão hoje: ' + e.placa + '. Ver minha escala' : 'Sem caminhão hoje. Ver minha escala', onclick: () => App.abrirAba('escala') },
+      h('span', { class: 'mh-rot', text: 'Seu caminhão hoje' }),
+      e ? placaHtmlEl(e.placa) : h('b', { class: 'mh-sem', text: 'Sem escala' }),
+      h('small', { text: e ? (e.origem === 'escala' ? 'Escalado para hoje' + (e.turno ? ' · ' + e.turno : '') : 'Caminhão fixo (sem escala lançada)') : 'Você ainda não está escalado para hoje. Fale com a gestão.' }));
+    const pts = h('button', { class: 'mh-card mh-pts' + (pode ? ' pode' : ''), type: 'button', 'aria-label': saldo + ' pontos. Ver histórico e resgatar folgas', onclick: () => Pontos.abrirMotorista() },
+      h('span', { class: 'mh-rot', text: 'Seus pontos' }),
+      h('b', { class: 'mh-num' }, h('span', { 'aria-hidden': 'true', text: '⭐ ' }), saldo.toLocaleString('pt-BR'), h('small', { text: ' pontos' })),
+      h('small', { text: pode ? 'Você já pode resgatar uma folga!' : 'Toque para ver o histórico e resgatar folgas' }));
+    box.append(h('div', { class: 'mh-topo' }, cam, pts));
+    // 2) o botão do checklist, na largura toda
+    box.append(feito ? h('div', { class: 'mh-feito', role: 'status', text: '✅ Checklist de hoje enviado.' })
+      : h('button', { class: 'btn mh-ck', type: 'button', text: M.temRascunho() ? 'Continuar o checklist (salvo pela metade)' : 'Fazer o checklist de hoje', onclick: () => App.abrirAba('checklists') }));
+    // 3) o que ainda falta
+    { const st = M.situacaoCk(); if (d.checklistModelo && d.checklistModelo.diario && !st.semanaFeita) box.append(h('button', { class: 'ck-semana-falta', type: 'button', onclick: () => { M.tipoCk = 'SEMANAL'; App.abrirAba('checklists'); } }, '🗂️ Falta o checklist semanal desta semana', h('small', { text: 'Toque para fazer (já vale como o de hoje)' }))); }
+    // 4) avisos: resposta de erro no sistema, avaliação do checklist, escala nova, pódio…
+    const av = d.notificacoes || [];
+    box.append(h('div', { class: 'sec-t mh-av-t', text: 'Avisos' + (av.length ? ' (' + av.length + ')' : '') }));
+    if (!av.length) box.append(h('div', { class: 'vazio-ok', text: 'Nenhum aviso novo. Aqui aparecem a avaliação do seu checklist, escala nova e respostas da gestão.' }));
+    av.forEach(n => box.append(this.linha({ nivel: n.tipo === 'escala' ? 'warn' : 'info', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso · toque para abrir', quando: n.criadoEm, acao: () => this.abrirAviso(n) })));
     return raiz;
   }
 };
