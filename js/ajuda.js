@@ -1,4 +1,4 @@
-/* Ajuda (tutoriais por tela, conforme o acesso da pessoa), contato no WhatsApp e "Relatar problema". */
+/* Ajuda (tutoriais por tela, conforme o acesso da pessoa), contato no WhatsApp e "Erro no sistema" (defeito no SITE — não no caminhão). */
 const Ajuda = {
   ZAP: '5531982328053', ZAP_VISIVEL: '(31) 98232-8053',
 
@@ -10,7 +10,7 @@ const Ajuda = {
     add('painel', '🏠', 'Painel inicial', moto
       ? ['Aqui aparece o caminhão em que você está escalado para hoje (ou o seu caminhão fixo).', 'O cartão de pontos mostra quantos pontos você tem. Toque nele para ver o histórico e pedir folga.', 'Os avisos da gestão aparecem logo abaixo.', 'Se ainda não fez o checklist de hoje, use o botão "Fazer o checklist agora".']
       : ['O Painel mostra só o que precisa da sua atenção, separado por sistema. Use os filtros no alto para ver um sistema de cada vez.', '"Geral" reúne avisos que não pertencem a um sistema específico (cadastros, cupons e avisos).', 'Para parar de ver um aviso por um tempo, toque em "Silenciar". Os silenciados ficam em "Silenciados" e podem voltar quando você quiser.', 'Clique numa linha para ir direto ao assunto.'],
-      'Use o botão "Relatar problema" no alto do Painel se algo não funcionar.');
+      'Se o SITE der erro (tela que não abre, botão que não responde), use "Erro no sistema" no alto do Painel. Problema no caminhão não vai ali.');
     if (tem('checklists') && moto) add('checklist', '✅', 'Checklist do dia', [
       'Dois tipos: o DIÁRIO é rápido (12 itens e 2 fotos, antes de sair, todo dia que você roda). O SEMANAL é o completo, uma vez por semana, em qualquer dia: no dia em que fizer o semanal, não precisa fazer o diário.',
       'Confira se o caminhão é o certo (a placa aparece grande). Se não for, toque em "Trocar caminhão". Informe o KM que está no painel.', 'Para cada item toque em um botão: ✓ Ok (funcionando bem), ! Atenção (funciona, mas tem algo estranho ou desgastado) ou ✕ Ruim (com defeito ou perigoso).',
@@ -33,7 +33,7 @@ const Ajuda = {
     if (tem('checklists') && !moto) add('checklistGestao', '✅', 'Checklists enviados', ['Lista os checklists dos motoristas, com o resultado de cada um (tudo certo, atenção ou itens ruins).'].concat(gestao ? ['Os que aguardam aprovação ficam no topo. Abra, confira as fotos (toque para ampliar) e marque cada ocorrência como Pendente (vai para a oficina no GF) ou Resolvido. Depois aprove (libera os pontos) ou devolva com o motivo.'] : ['Só aparecem os checklists já aprovados pela gestão; os itens com problema viram ocorrências para a oficina.']));
     if (tem('ocorrencias')) add('ocorrencias', '⚠️', 'Ocorrências', ['Mostra os problemas relatados nos checklists, com prioridade e situação. Viram pendência depois que a gestão aprova o checklist.', 'Quando consertar, toque em "Resolvido".']);
     if (tem('manutmot')) add('manutmot', '🔧', 'Lançar manutenção', ['Fez algum serviço no caminhão na rua (engraxamento, lâmpada, borracharia…)? Fleet → Manutenção.', 'Diga o que foi feito, a data, o KM e o valor. Se tiver nota ou recibo, tire a foto (é opcional).', 'Ela só entra no histórico do caminhão depois que a gestão conferir e aprovar. Se for recusada, aparece o motivo.']);
-    if (tem('defeito')) add('defeito', '🛠️', 'Relatar defeito', ['Algo errado no caminhão? Fleet → Defeito: escolha o caminhão, o tipo e descreva. Não precisa fazer checklist.', 'Diga se dá para rodar com cuidado ou se é grave (e se o caminhão está parado).', 'Vai direto para a oficina como pendência; a gestão também é avisada. Embaixo aparecem seus relatos e a situação de cada um.']);
+    if (tem('defeito')) add('defeito', '🛠️', 'Defeito no caminhão', ['Algo errado no caminhão? Fleet → Defeito no caminhão: escolha o caminhão, o tipo e descreva. Não precisa fazer checklist.', 'Diga se dá para rodar com cuidado ou se é grave (e se o caminhão está parado).', 'Vai direto para a oficina como pendência; a gestão também é avisada. Embaixo aparecem seus relatos e a situação de cada um.']);
     if (tem('podio')) add('podio', '🏆', 'Pódio', ['Ranking dos motoristas no mês, com setas comparando com a posição do mês anterior (▲ subiu, ▼ desceu, "novo" quem não pontuou antes).', 'Embaixo de cada nome aparece de onde vieram os pontos (checklists, abastecimentos…).', 'Use ‹ › para ver outros meses. Toque num motorista para lançar bônus ou desconto, sempre com motivo.']);
     if (tem('motoristas')) add('motoristas', '👥', 'Motoristas', ['Cadastre e edite motoristas (o CPF é guardado só em código, nunca aparece).', 'Dentro do motorista você vê os pontos do mês e pode lançar um ajuste (± Ajustar pontos) com motivo.', 'Pedidos de folga aparecem no Painel: abra, escolha o dia e aprove ou recuse.']);
     if (tem('ponto-horas', 'ponto-folgas', 'ponto-cartas', 'ponto-pendentes')) add('ponto', '🕒', 'Gestão de Ponto', ['Horas extras: saldo e acompanhamento por funcionário.', 'Controle de folgas: folgas planejadas e realizadas (folgas aprovadas aos motoristas entram aqui sozinhas).'].concat(tem('ponto-cartas') ? ['Gestão: Pontos e Horas: cartas de ponto, saldo de horas e fechamentos.'] : []).concat(['Cartas pendentes: o que ainda precisa de conferência.']));
@@ -42,7 +42,7 @@ const Ajuda = {
       'Ao abrir o Financeiro, escolha Rota ou Loja.', 'Área de Lançamento: lance os depósitos pré-pagos, anexe as planilhas quinzenais de fechamento (.xlsx), filtre o período e salve o balanço.', 'Ticket & Escala: cadastre a tarifa de cada região (até 24 paradas e acima de 25), anexe a escala do dia e veja custo e ticket médio.',
       'Balanços & Escalas: acompanhe o crédito semanal contra o gasto das escalas e salve o balanço da semana.', 'Histórico Semanal: balanços já fechados. Ao excluir um, os lançamentos voltam para a tela.', 'Tudo é salvo sozinho. Se outra pessoa alterar ao mesmo tempo, o sistema avisa.'],
       'Atenção: excluir e fechar balanços muda os valores. Confira o período antes de salvar.');
-    if (S.perfil === 'master') add('master', '🛠️', 'Administração (master)', ['Menu do perfil › Usuários: aprove cadastros, defina o perfil e os sistemas de cada pessoa.', 'Pendências de placa: cupons de combustível sem placa identificada.', 'Problemas relatados: tudo que as pessoas relatarem pelo botão "Relatar problema" aparece no Painel e no menu do perfil.']);
+    if (S.perfil === 'master') add('master', '🛠️', 'Administração (master)', ['Menu do perfil › Usuários: aprove cadastros, defina o perfil e os sistemas de cada pessoa.', 'Pendências de placa: cupons de combustível sem placa identificada.', 'Erros do sistema relatados: tudo que as pessoas avisarem pelo botão "Erro no sistema" aparece no Painel e no menu do perfil.']);
     return t;
   },
 
@@ -58,7 +58,7 @@ const Ajuda = {
     topicos.forEach(t => lista.append(bloco(t)));
     const contato = h('div', { class: 'aj-contato', hidden: true });
     const duvida = h('button', { class: 'btn secondary', type: 'button', text: '🤔 Ainda tenho dúvidas', onclick: () => { contato.hidden = false; this.preencherContato(contato, inicial); contato.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
-    corpo.append(h('div', { class: 'modal-actions' }, duvida, h('button', { class: 'btn secondary', type: 'button', text: '🐞 Relatar problema', onclick: () => { m.fechar(); this.relatar(); } })), contato);
+    corpo.append(h('div', { class: 'modal-actions' }, duvida, h('button', { class: 'btn secondary', type: 'button', text: '💻 Erro no sistema', onclick: () => { m.fechar(); this.relatar(); } })), contato);
     const m = abrirModal('Ajuda', corpo, { largo: true });
     if (inicial) { const el = $('.aj-bloco[data-t="' + inicial + '"]', corpo); if (el) setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 50); }
     return m;
@@ -70,21 +70,26 @@ const Ajuda = {
       h('a', { class: 'btn', href: 'https://wa.me/' + this.ZAP + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener noreferrer', text: '💬 Chamar no WhatsApp' }));
   },
 
-  /** Relatar problema: qualquer pessoa envia; só o master vê. */
+  /** Erro no sistema (o SITE deu problema): qualquer pessoa envia; só o master vê. Problema no CAMINHÃO tem outro caminho — a janela aponta para ele. */
   relatar() {
     const a = App.abaAtual(), tela = h('input', { type: 'text', maxlength: 80, value: a ? a.nome : 'Painel' }), txt = h('textarea', { rows: 5, maxlength: 1000, placeholder: 'O que aconteceu? O que você estava tentando fazer?' }), msg = h('div', { class: 'msg' });
-    const env = h('button', { class: 'btn', type: 'button', text: 'Enviar relato' });
-    const m = abrirModal('Relatar problema', h('div', {}, h('p', { class: 'hint', text: 'Encontrou um erro? Conte aqui. O João Paulo recebe e corrige.' }), campo('Em qual tela?', tela), campo('O que aconteceu?', txt), msg, h('div', { class: 'modal-actions' }, env)));
+    const env = h('button', { class: 'btn', type: 'button', text: 'Enviar aviso de erro' });
+    // quem chegou aqui querendo falar do caminhão vai direto para o lugar certo
+    const ehMot = App.abasDoPerfil().some(a => a.id === 'defeito'), caminhao = h('div', { class: 'rel-caminhao', role: 'note' },
+      h('b', { text: '🚛 Problema no caminhão não é aqui.' }),
+      ehMot ? h('button', { class: 'btn small', type: 'button', text: '🛠️ Lançar defeito no caminhão', onclick: () => { m.fechar(); App.abrirAba('defeito'); } })
+        : h('span', { text: ' Lance como ocorrência ou manutenção no GF.' }));
+    const m = abrirModal('Erro no sistema', h('div', {}, h('p', { class: 'hint', text: 'Para quando o SITE ou o APLICATIVO dá problema: tela que não abre, botão que não responde, informação errada na tela. O João Paulo recebe e corrige.' }), caminhao, campo('Em qual tela?', tela), campo('O que aconteceu no sistema?', txt), msg, h('div', { class: 'modal-actions' }, env)));
     env.onclick = async () => {
       mensagem(msg, ''); if (txt.value.trim().length < 5) return mensagem(msg, 'Conte o que aconteceu.');
       env.disabled = true; env.textContent = 'Enviando…';
-      try { await API.chamar('relatarProblema', { tela: tela.value, descricao: txt.value, aparelho: (navigator.userAgent || '').slice(0, 160) }); m.fechar(); toast('Recebido! Obrigado por avisar.'); }
-      catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar relato'; }
+      try { await API.chamar('relatarProblema', { tela: tela.value, descricao: txt.value, aparelho: (navigator.userAgent || '').slice(0, 160) }); m.fechar(); toast('Recebido! Obrigado por avisar do erro.'); }
+      catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar aviso de erro'; }
     };
   },
   problemas() {
     const l = ((App.dados && App.dados.problemas) || []).slice().reverse(), cx = h('div', {});
-    if (!l.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema em aberto. 🎉' }));
+    if (!l.length) cx.append(h('div', { class: 'empty', text: 'Nenhum erro do sistema em aberto. 🎉' }));
     l.forEach(p => {
       const andamento = String(p.status).toUpperCase() === 'EM ANDAMENTO';
       const lin = h('div', { class: 'hist-lin pr-lin' }, h('div', {}, h('b', { text: nomeBonito(p.nome) + ' · ' + (p.tela || '-') }), h('small', { text: String(p.criadoEm).slice(0, 16) + ' · ' + (p.perfil || '') }), h('p', { class: 'aj-prob', text: p.descricao }),
@@ -94,7 +99,7 @@ const Ajuda = {
           h('button', { class: 'btn small', type: 'button', text: 'Resolvido', onclick: () => this.responderProblema(p, 'resolvido', m) })));
       cx.append(lin);
     });
-    const m = abrirModal('Problemas relatados', cx, { largo: true });
+    const m = abrirModal('Erros do sistema relatados', cx, { largo: true });
   },
   /** Marcar exige uma mensagem: ela aparece no Painel de quem relatou. */
   responderProblema(p, status, lista) {

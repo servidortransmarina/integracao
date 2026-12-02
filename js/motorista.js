@@ -361,7 +361,7 @@ const Motorista = {
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar para a oficina'; }
     };
     const meus = (d.ocorrencias || []).filter(o => o.origem === 'relato').sort((a, b) => String(b.dataAbertura).localeCompare(String(a.dataAbertura))).slice(0, 10);
-    return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Relatar defeito' }), h('p', { class: 'hint', text: 'Para algo errado no caminhão sem precisar fazer o checklist. Vai direto para a oficina.' }),
+    return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Defeito no caminhão' }), h('p', { class: 'hint', text: 'Para algo errado no caminhão sem precisar fazer o checklist. Vai direto para a oficina.' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'O que é' }), item), h('div', { class: 'field' }, h('label', { text: 'KM' }), km)),
       h('div', { class: 'field' }, h('label', { text: 'Descreva' }), desc), h('div', { class: 'field' }, h('label', { text: 'Gravidade' }), seg), linhaParado, msg, h('div', { class: 'modal-actions' }, env)),
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus relatos' }), ...meus.map(o => this.linhaOc(o))) : null);

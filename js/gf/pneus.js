@@ -184,6 +184,12 @@ function pneuDesgaste(p) {
   const frac = Math.min(1, pneuKm(p).vida / PNEUS_CFG.kmPorVida);
   return Math.min(1, ((p.recapagens || 0) + frac) / (PNEUS_CFG.maxRecapagens + 1));
 }
+/** Quando trocar: cada vida (novo ou recapado) vai até PNEUS_CFG.kmPorVida; depois recapa (até maxRecapagens) ou descarta. */
+function trocaPrevista(p) {
+  const falta = PNEUS_CFG.kmPorVida - pneuKm(p).vida, r = p.recapagens || 0, max = PNEUS_CFG.maxRecapagens;
+  const depois = r < max ? `depois: ${r + 1}ª recapagem, de ${max} possíveis` : 'última vida: depois, descarte';
+  return { falta, html: `aos ${fmtKm(PNEUS_CFG.kmPorVida)} nesta vida · ` + (falta > 0 ? `faltam <b>${fmtKm(falta)}</b>` : `<b class="pn-passou">passou ${fmtKm(-falta)}</b>`) + ` <span class="pn-dim">(${depois})</span>` };
+}
 function rotuloVida(p) { const r = p.recapagens || 0; return r === 0 ? 'Novo (1ª vida)' : `${r}ª recapagem (${r + 1}ª vida)`; }
 function swatchPneu(p) { return `<span class="pn-swatch" style="background:${rgbCss(corDesgaste(pneuDesgaste(p)))}"></span>`; }
 function textoPneu(p) { return [p.marca, p.modelo, p.medida].filter(Boolean).join(' · ') || '-'; }
@@ -276,6 +282,7 @@ function pneusRenderPainel(v, m) {
         <dt>Pneu</dt><dd>${escHtml(textoPneu(p))}</dd>
         <dt>Vida</dt><dd>${rotuloVida(p)}</dd>
         <dt>KM nesta vida</dt><dd>${fmtKm(k.vida)} <span class="pn-dim">(${Math.round(pneuDesgaste(p) * 100)}% do ciclo)</span></dd>
+        <dt>Troca prevista</dt><dd>${trocaPrevista(p).html}</dd>
         <dt>KM total</dt><dd>${fmtKm(k.total)}</dd>
         <dt>Montado com</dt><dd>${fmtKm(p.kmMontagem)} no caminhão (${fmtKm(k.rodando)} rodados desde então)</dd>
       </dl>
