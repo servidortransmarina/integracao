@@ -184,10 +184,16 @@ const App = {
   /** ATUALIZAÇÃO AUTOMÁTICA: o servidor manda a versão dos dados desta tela. O aviso de "online" (a cada 30 s) traz a versão
       atual; se mudou por causa de outra pessoa ou de um robô, atualiza sozinho por trás (sem atrapalhar quem está digitando). */
   verResp(action, r) {
-    if (action === 'getBootstrap') { this._ver = r._ver; return; }
+    if (action === 'getBootstrap') { this._ver = r._ver; this._ultRec = Date.now(); return; }
     if (action === 'presenca') {
       if (!this._ver) { this._ver = r._ver; return; }
-      if (r._ver && r._ver !== this._ver && this.sessao && this.dados) this.recarregar(true);
+      if (r._ver && r._ver !== this._ver && this.sessao && this.dados) {
+        // motorista: o que muda por causa dos outros (pódio, avisos) pode esperar até 2 min — com muitos motoristas ao mesmo tempo,
+        // cada gravação de alguém fazia TODOS baixarem os dados de novo (o teste de carga mostrou que isso é metade dos pedidos ao servidor)
+        const falta = this.sessao.perfil === 'motorista' ? 120000 - (Date.now() - (this._ultRec || 0)) : 0;
+        if (falta <= 0) this.recarregar(true);
+        else if (!this._tRec) this._tRec = setTimeout(() => { this._tRec = null; if (this.sessao) this.recarregar(true); }, falta);
+      }
       return;
     }
     if (r._verAntes === this._ver) this._ver = r._ver;      // só o que esta pessoa gravou (já veio no patch); se outro gravou antes, o próximo aviso atualiza
@@ -498,7 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '67',
+  VERSAO: '68',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
