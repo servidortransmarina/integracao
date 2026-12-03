@@ -31,9 +31,12 @@ const Inicio = {
     const ch = 'trm.vistos.' + App.sessao.usuario; let m = null; try { m = JSON.parse(localStorage.getItem(ch) || 'null'); } catch (e) {}
     const primeira = !m || !m.s; m = primeira ? { v: 1, s: {} } : m;
     if (this._novaVisita && !primeira) m.v++; this._novaVisita = false;
-    const novos = [], s2 = {};
-    todos.forEach(it => { const g = this.sig(it), v = primeira ? 0 : (Object.prototype.hasOwnProperty.call(m.s, g) ? m.s[g] : m.v); s2[g] = v; if (v === m.v) novos.push(it); });
-    m.s = s2; try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) {}
+    // o que já foi visto continua guardado por 3 dias mesmo sumindo da tela: itens que chegam depois (o do Ponto carrega
+    // em seguida) não podem ser esquecidos na 1ª pintura e voltar como "novidade" a cada F5
+    const agora = Date.now(), novos = [];
+    Object.keys(m.s).forEach(g => { if (typeof m.s[g] === 'number') m.s[g] = [m.s[g], agora]; if (agora - m.s[g][1] > 3 * 864e5) delete m.s[g]; });
+    todos.forEach(it => { const g = this.sig(it), ja = m.s[g], v = primeira ? 0 : (ja ? ja[0] : m.v); m.s[g] = [v, agora]; if (v === m.v) novos.push(it); });
+    try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) {}
     return novos;      // 1ª vez neste aparelho: nada é "novo" (senão tudo apareceria como novidade)
   },
   sig(it) { return (it.k || '') + '|' + it.t; },
