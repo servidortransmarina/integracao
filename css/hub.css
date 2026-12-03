@@ -1483,3 +1483,8 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .ab-nota-ver img{width:28px;height:28px;object-fit:cover;border-radius:5px}
 .ab-nota-ver:hover{border-color:#9ca3af}
 @media (max-width:640px){.ab-nota-mini{flex:1 1 100%}.ab-lin-dir{flex-direction:column;align-items:flex-end;gap:4px}}
+
+/* faixa de sem conexão */
+.sem-conexao{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:1200;display:flex;align-items:center;gap:12px;max-width:min(620px,calc(100vw - 32px));padding:10px 12px 10px 16px;border-radius:12px;background:#7f1d1d;color:#fff;font-size:14px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.sem-conexao .btn{flex-shrink:0;background:#fff;color:#7f1d1d;border:0}
+@media (max-width:640px){.sem-conexao{top:auto;bottom:calc(76px + env(safe-area-inset-bottom));width:calc(100vw - 32px);font-size:13px}}

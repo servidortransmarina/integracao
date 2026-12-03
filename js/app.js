@@ -167,7 +167,7 @@ const App = {
         }
         await this.aplicarDados(); }).catch(e => {
           // abriu com os dados guardados e não conseguiu falar com o servidor: avisa que o que está na tela pode estar desatualizado
-          if (this._local && this.sessao && !/^Sess/.test(e.message || '')) toast('Sem conexão com o servidor: mostrando o que estava salvo neste aparelho. Puxe a tela para baixo para tentar de novo.', true);
+          if (this._local && this.sessao && !/^Sess/.test(e.message || '')) this.avisoSemConexao(true);
           if (/acesso a nenhum sistema/.test(e.message || '')) { toast(e.message, true); this.limparSessao(); }
         }).finally(() => { this._recFundo = null; });
       return this._recFundo;
@@ -177,6 +177,17 @@ const App = {
       return; }
     setLoading(false); await this.aplicarDados();
   },
+  /** Faixa "sem conexão" com botão de tentar de novo (funciona no PC e no celular). Tenta sozinha quando a internet volta e a cada 20 s. */
+  avisoSemConexao(mostrar) {
+    let f = $('#semConexao'); clearInterval(this._semConTimer);
+    if (!mostrar) { if (f) f.remove(); return; }
+    const tentar = async () => { const b = $('#semConexao button'); if (!b || b.disabled) return; b.disabled = true; b.textContent = 'Tentando…';
+      try { await this.atualizarAgora(); this.avisoSemConexao(false); }
+      catch (e) { const b2 = $('#semConexao button'); if (b2) { b2.disabled = false; b2.textContent = 'Tentar de novo'; } } };
+    if (!f) { f = h('div', { id: 'semConexao', class: 'sem-conexao', role: 'status' }, h('span', { text: 'Sem conexão com o servidor. Mostrando o que estava salvo neste aparelho.' }), h('button', { type: 'button', class: 'btn small', text: 'Tentar de novo', onclick: tentar })); document.body.append(f); }
+    this._semConTimer = setInterval(tentar, 20000);
+    if (!this._semConOuve) { this._semConOuve = true; window.addEventListener('online', () => { if ($('#semConexao')) tentar(); }); }
+  },
   /** Puxar para atualizar (celular): a pessoa está olhando, então vai na frente da fila, sem a tela de "carregando". */
   async atualizarAgora() {
     const d = await API.chamar('getBootstrap', {}, { mudo: true });
@@ -185,7 +196,7 @@ const App = {
   /** ATUALIZAÇÃO AUTOMÁTICA: o servidor manda a versão dos dados desta tela. O aviso de "online" (a cada 30 s) traz a versão
       atual; se mudou por causa de outra pessoa ou de um robô, atualiza sozinho por trás (sem atrapalhar quem está digitando). */
   verResp(action, r) {
-    if (action === 'getBootstrap') { this._ver = r._ver; this._ultRec = Date.now(); return; }
+    if (action === 'getBootstrap') { this._ver = r._ver; this._ultRec = Date.now(); if (this._semConTimer) this.avisoSemConexao(false); return; }
     if (action === 'presenca') {
       if (!this._ver) { this._ver = r._ver; return; }
       if (r._ver && r._ver !== this._ver && this.sessao && this.dados) {
@@ -507,7 +518,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '74',
+  VERSAO: '77',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

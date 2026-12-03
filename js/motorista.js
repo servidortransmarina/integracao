@@ -370,7 +370,7 @@ const Motorista = {
     return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar abastecimento' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
-      unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere e você ganha pontos.' })),
+      unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere sozinho.' })),
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
   },
   /** Algo errado no caminhão fora do checklist: vai direto para a oficina como pendência (sem pontos). */
@@ -620,7 +620,7 @@ const Motorista = {
     if (!ocs.length && !imp.length) corpo.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' }));
     // ---- itens que o caminhão não tem: o motorista marca "não tem", a gestão confirma (some dos próximos checklists) ----
     const naMot = (det.itens || []).filter(i => i.status === 'na').map(i => i.item), naSel = new Set((det.naoAplica || []).concat(naMot)), naPode = det.naPode || [];
-    const R = det.regras || { semanal: 54, diario: 10 }, aval = {}, ptsEl = h('b'), falsoEl = h('small', { class: 'pts-falso' }), ia = { itens: {}, obs: {}, limpeza: 'limpo' };
+    const R = det.regras || { semanal: 60, diario: 10 }, aval = {}, ptsEl = h('b'), falsoEl = h('small', { class: 'pts-falso' }), ia = { itens: {}, obs: {}, limpeza: 'limpo' };
     const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det, ia); ptsEl.textContent = this.fmtPts(p.total) + '\u00a0pontos\u00a0(' + p.pct + '%\u00a0do\u00a0perfeito)';
       falsoEl.textContent = p.nFalsos ? ' · ' + p.nFalsos + (p.nFalsos > 1 ? ' itens Ok que não estavam' : ' item Ok que não estava') + ' (−' + this.fmtPts(p.perdeu) + ' pts)' : ''; return p; };
     if (gestor && (decide || naSel.size)) {
