@@ -1421,10 +1421,10 @@ p.hint,.card>p,.modal p{max-width:78ch}
 }
 
 /* ---------- Painel: cores da Transmarina ----------
-   Um caminhão bicudo clássico (anos 70, carroceria de madeira) desenhado a traço no fundo (bem claro, não atrapalha a leitura) e os cartões com contorno vermelho da marca. */
+   O caminhão da Transmarina (desenho enviado pelo João, img/caminhao-fundo.png) a traço no fundo (bem claro, não atrapalha a leitura) e os cartões com contorno vermelho da marca. */
 .painel{position:relative;isolation:isolate}
-.painel::before{content:"";position:fixed;right:clamp(8px,3vw,48px);bottom:24px;z-index:-1;pointer-events:none;width:min(640px,52vw);aspect-ratio:660/270;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 660 270' fill='none' stroke='%23d0202a' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'%3E %3Cpath d='M8 240H652'/%3E %3Cpath d='M40 258h46M130 258h46M220 258h46M310 258h46M400 258h46M490 258h46M580 258h50' stroke-width='3'/%3E %3Cpath d='M30 196H574' stroke-width='5'/%3E %3Crect x='30' y='96' width='296' height='96' rx='3'/%3E %3Cpath d='M30 120H326M30 144H326M30 168H326' stroke-width='2.5'/%3E %3Cpath d='M104 96V192M178 96V192M252 96V192' stroke-width='3'/%3E %3Cpath d='M30 96V84M326 96V84' stroke-width='3'/%3E %3Cpath d='M340 196V100q0-16 16-16h58q12 0 15 12l10 40'/%3E %3Cpath d='M352 98h56l9 34h-65z'/%3E %3Cpath d='M348 142h88M398 146v44' stroke-width='3'/%3E %3Cpath d='M428 98l12-6v16' stroke-width='3'/%3E %3Cpath d='M439 136H550q38 0 44 22v34'/%3E %3Cpath d='M452 148h108' stroke-width='2.5'/%3E %3Cpath d='M584 160v28M576 162v26' stroke-width='2.5'/%3E %3Cpath d='M444 196q4-46 58-48q46 2 60 26q6 10 6 22'/%3E %3Ccircle cx='560' cy='170' r='8'/%3E %3Cpath d='M570 196h30v10h-30'/%3E %3Cpath d='M206 196q4-36 44-38q40 2 44 38'/%3E %3Ccircle cx='250' cy='208' r='27'/%3E%3Ccircle cx='250' cy='208' r='10'/%3E %3Ccircle cx='503' cy='208' r='27'/%3E%3Ccircle cx='503' cy='208' r='10'/%3E %3Crect x='350' y='200' width='56' height='20' rx='9'/%3E %3C/svg%3E") no-repeat center/contain;opacity:.085}
+.painel::before{content:"";position:fixed;right:clamp(8px,3vw,48px);bottom:24px;z-index:-1;pointer-events:none;width:min(680px,52vw);aspect-ratio:2/1;
+  background:url("../img/caminhao-fundo.png") no-repeat center/contain;opacity:.08}
 .painel .grupo{border:1.5px solid rgba(208,32,42,.5);box-shadow:0 1px 2px rgba(11,11,12,.04),0 8px 20px -14px rgba(208,32,42,.35)}
 .painel .grupo-cab{background:linear-gradient(180deg,#fff,#fdf8f8)}
 .painel .grupo-cab .cnt{background:rgba(208,32,42,.1);color:#b3121c}
@@ -1456,3 +1456,15 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .mh .ck-semana-falta{margin:0 0 4px}
 .mh-av-t{margin-top:18px}
 @media (max-width:360px){.mh-topo{gap:8px}.mh-card{padding:12px 10px}.mh-num{font-size:26px}}
+/* abastecimento: "Abasteceu Arla 32 também?" — duas opções grandes, a escolhida fica cheia */
+.ab-arla{margin-top:12px}
+.ab-arla-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:0;background:none;padding:0}
+.ab-arla-seg .oc-op{min-height:46px;border-radius:12px;border:1.5px solid #d1d5db;background:#fff;font-weight:700;font-size:15px;color:#374151}
+.ab-arla-seg .oc-op.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.ab-arla-campos{margin-top:10px}
+/* Painel: Novidades (o que apareceu desde a última visita) */
+.novidades{margin:0 0 16px}
+.novidades .sec-t{display:flex;align-items:center;gap:8px}
+.novidades .sec-t .cnt{background:var(--trm-vermelho);color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+.painel .nov-grupo{border:2px solid var(--trm-vermelho);box-shadow:0 10px 24px -16px rgba(208,32,42,.55)}
+.novidades .hint{display:block;margin-top:6px}

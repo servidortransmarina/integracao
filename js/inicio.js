@@ -23,6 +23,20 @@ const Inicio = {
     pop.style.top = (r.bottom + hh + 12 > window.innerHeight ? Math.max(8, r.top - hh - 6) : r.bottom + 6) + 'px';
   },
 
+  /* ---- Novidades: o que apareceu desde a última vez que a pessoa abriu o Painel ----
+     Na visita em que aparece, fica no alto ("Novidades"); na próxima, vai para o cartão do sistema dele.
+     (guardado neste aparelho; "3 checklists aguardando" → "4 checklists" também conta como novidade) */
+  _novaVisita: true,
+  novidades(todos) {
+    const ch = 'trm.vistos.' + App.sessao.usuario; let m = null; try { m = JSON.parse(localStorage.getItem(ch) || 'null'); } catch (e) {}
+    const primeira = !m || !m.s; m = primeira ? { v: 1, s: {} } : m;
+    if (this._novaVisita && !primeira) m.v++; this._novaVisita = false;
+    const novos = [], s2 = {};
+    todos.forEach(it => { const g = this.sig(it), v = primeira ? 0 : (Object.prototype.hasOwnProperty.call(m.s, g) ? m.s[g] : m.v); s2[g] = v; if (v === m.v) novos.push(it); });
+    m.s = s2; try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) {}
+    return novos;      // 1ª vez neste aparelho: nada é "novo" (senão tudo apareceria como novidade)
+  },
+  sig(it) { return (it.k || '') + '|' + it.t; },
   itens() {
     const S = App.sessao, d = App.dados || {}, lista = [];
     const add = (o) => lista.push(o);
@@ -37,7 +51,7 @@ const Inicio = {
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('almoxarifado') >= 0 && typeof Almox !== 'undefined' && Array.isArray(d.pecas)) {
       const bx = Almox.baixas(); if (bx.length) { const sem = bx.filter(p => Almox.situacao(p) === 'sem').length;
         add({ nivel: sem ? 'bad' : 'warn', sis: 'almox', ic: '📦', t: bx.length + (bx.length > 1 ? ' peças com estoque baixo' : ' peça com estoque baixo'), p: bx.slice(0, 4).map(p => p.nome + ': ' + Almox.num(Almox.qtd(p)) + ' ' + Almox.un(p)).join(' · ') + (bx.length > 4 ? '…' : ''), origem: 'Almoxarifado', quando: Date.now(), ordem: 2, k: 'almox:baixo', acao: () => { Almox.filtro = 'baixo'; App.abrirAba('almox-estoque'); } }); } }
-    (d.notificacoes || []).forEach(n => add({ nivel: 'info', sis: 'portal', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso', quando: n.criadoEm, ordem: 5, k: 'nt:' + (n.id || n.titulo), acao: () => this.abrirAviso(n) }));
+    this.avisos().forEach(n => add({ nivel: 'info', sis: 'portal', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso', quando: n.criadoEm, ordem: 5, k: 'nt:' + (n.id || n.titulo), acao: () => this.abrirAviso(n) }));
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('manutencao') >= 0) {      // só quem tem o sistema Manutenção vê os alertas dele
       const hoje = hojeLocal();
       db.veiculos.forEach(v => { const so = statusVeiculoOp(v.placa); if (so.st === 'DISPONIVEL') return;
@@ -74,12 +88,15 @@ const Inicio = {
 
   icAviso(n) { return { escala: '📅', podio: '🏆', checklist: '✅', resgate: '🗓️', frota: '🚛', defeito: '🛠️' }[n.tipo] || '🔔'; },
   /** Abre o aviso inteiro; depois de visto ele some do Painel (no servidor também). */
+  /** Avisos ainda não lidos. O que a pessoa acabou de abrir não volta, mesmo se os dados chegarem do servidor antes de ele anotar a leitura. */
+  _lidos: {},
+  avisos() { return ((App.dados && App.dados.notificacoes) || []).filter(n => !n.id || !this._lidos[n.id]); },
   abrirAviso(n) {
     const corpo = h('div', { class: 'aviso-ab' }, h('p', { text: n.texto || '' }));
     if (n.tipo === 'escala' && App.sessao.perfil === 'motorista') corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Ver minha escala', onclick: () => { m.fechar(); App.abrirAba('escala'); } })));
     if (n.refTipo === 'veiculo' && n.refId && typeof irParaVeiculo === 'function' && (App.sessao.sistemas || []).indexOf('manutencao') >= 0) corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Abrir o caminhão', onclick: () => { m.fechar(); irParaVeiculo(n.refId); } })));
     const m = abrirModal(this.icAviso(n) + ' ' + n.titulo, corpo, { aoFechar: () => { if (App.aba === 'inicio') App.abrirAba('inicio'); } });
-    App.dados.notificacoes = (App.dados.notificacoes || []).filter(x => x !== n);
+    App.dados.notificacoes = (App.dados.notificacoes || []).filter(x => x !== n); if (n.id) this._lidos[n.id] = 1;
     if (n.id) API.chamar('lerAviso', { id: n.id }, { fundo: true }).catch(() => {});
   },
   linha(it) {
@@ -121,11 +138,17 @@ const Inicio = {
     const saud = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
     if (S.perfil === 'motorista') return this.renderMotorista(raiz, saud);
     const brutos = this.itens(), ocultosLista = brutos.filter(i => this.estaOculto(i)).map(i => Object.assign(i, { oculto: true }));
-    const todos = brutos.filter(i => !this.estaOculto(i)), vis = this.filtro === 'ocultos' ? ocultosLista : todos.filter(i => this.filtro === 'tudo' || i.sis === this.filtro);
-    const precisa = vis.filter(i => !i.acompanhar), acomp = vis.filter(i => i.acompanhar), n = todos.filter(i => !i.acompanhar).length;
+    const todos = brutos.filter(i => !this.estaOculto(i)), novos = this.novidades(todos), ehNovo = {}; novos.forEach(i => { ehNovo[this.sig(i)] = 1; });
+    const vis = this.filtro === 'ocultos' ? ocultosLista : todos.filter(i => this.filtro === 'tudo' || i.sis === this.filtro);
+    const novVis = this.filtro === 'ocultos' ? [] : vis.filter(i => ehNovo[this.sig(i)]), resto = vis.filter(i => !ehNovo[this.sig(i)]);
+    const precisa = resto.filter(i => !i.acompanhar), acomp = resto.filter(i => i.acompanhar), n = todos.filter(i => !i.acompanhar).length;
     raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) }), h('p', { text: n ? n + (n > 1 ? ' itens precisam de você' : ' item precisa de você') : 'Tudo em dia por aqui.' })));
     const chips = h('div', { class: 'chips' });
     [['tudo', 'Tudo']].concat((S.sistemas || []).indexOf('manutencao') >= 0 ? [['frota', 'Manutenção']] : []).concat((S.sistemas || []).indexOf('fleet') >= 0 && ['master', 'admin'].indexOf(S.perfil) >= 0 ? [['fleet', 'Fleet']] : []).concat(S.pontoPerfil ? [['ponto', 'Ponto']] : []).concat(S.perfil === 'master' ? [['portal', 'Geral']] : []).concat([['ocultos', 'Silenciados' + (ocultosLista.length ? ' (' + ocultosLista.length + ')' : '')]]).forEach(([id, nome]) => chips.append(h('button', { class: 'chip' + (this.filtro === id ? ' active' : ''), type: 'button', text: nome, onclick: () => { this.filtro = id; App.abrirAba('inicio'); } })));
+    if (novVis.length) raiz.append(h('div', { class: 'novidades', role: 'region', 'aria-label': 'Novidades' },
+      h('div', { class: 'sec-t' }, '✨ Novidades desde a última vez ', h('span', { class: 'cnt', text: String(novVis.length) })),
+      h('div', { class: 'grupo nov-grupo' }, ...novVis.map(i => this.linha(i))),
+      h('small', { class: 'hint', text: 'Na próxima vez que você abrir o Painel, elas vão para o cartão do sistema delas.' })));
     raiz.append(chips, h('div', { class: 'painel-cols' }, this.coluna('Precisa de você', 'p:', precisa, 'Nada pendente. ✅'), this.coluna('Para acompanhar', 'a:', acomp, 'Nada em andamento.'), this.podio()));
     return raiz;
   },
@@ -164,7 +187,7 @@ const Inicio = {
     // 3) o que ainda falta
     { const st = M.situacaoCk(); if (d.checklistModelo && d.checklistModelo.diario && !st.semanaFeita) box.append(h('button', { class: 'ck-semana-falta', type: 'button', onclick: () => { M.tipoCk = 'SEMANAL'; App.abrirAba('checklists'); } }, '🗂️ Falta o checklist semanal desta semana', h('small', { text: 'Toque para fazer (já vale como o de hoje)' }))); }
     // 4) avisos: resposta de erro no sistema, avaliação do checklist, escala nova, pódio…
-    const av = d.notificacoes || [];
+    const av = this.avisos();
     box.append(h('div', { class: 'sec-t mh-av-t', text: 'Avisos' + (av.length ? ' (' + av.length + ')' : '') }));
     if (!av.length) box.append(h('div', { class: 'vazio-ok', text: 'Nenhum aviso novo. Aqui aparecem a avaliação do seu checklist, escala nova e respostas da gestão.' }));
     av.forEach(n => box.append(this.linha({ nivel: n.tipo === 'escala' ? 'warn' : 'info', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso · toque para abrir', quando: n.criadoEm, acao: () => this.abrirAviso(n) })));

@@ -22,6 +22,7 @@ const ABAS = [
   { id: 'historico', sis: 'fleet', nome: 'Histórico', curto: 'Histórico', ic: '🗂️', perfis: ['motorista'], hub: () => Motorista.historico() },
   { id: 'escala', sis: 'fleet', nome: 'Escalas', curto: 'Escalas', ic: '📅', perfis: ['motorista'], hub: () => Motorista.escala() },
   { id: 'ocorrencias', sis: 'fleet', nome: 'Ocorrências', curto: 'Ocorrências', ic: '⚠️', perfis: GESTAO_P, hub: () => Motorista.gestaoOcorrencias() },
+  { id: 'fleet-defeitos', sis: 'fleet', nome: 'Defeitos relatados', curto: 'Defeitos', ic: '🛠️', perfis: GESTAO_P, hub: () => Motorista.gestaoOcorrencias('relato'), contador: () => ((App.dados && App.dados.ocorrencias) || []).filter(o => o.origem === 'relato' && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')).length },
   { id: 'fleet-abast', sis: 'fleet', nome: 'Abastecimentos', curto: 'Abastecimentos', ic: '⛽', perfis: GESTAO_P, hub: () => Motorista.gestaoLanc('abast') },
   { id: 'fleet-manut', sis: 'fleet', nome: 'Manutenções', curto: 'Manutenções', ic: '🔧', perfis: GESTAO_P, hub: () => Motorista.gestaoLanc('manut'), contador: () => ((App.dados && App.dados.manutMotorista) || []).filter(x => x.status === 'PENDENTE').length },
   { id: 'motoristas', sis: 'fleet', nome: 'Motoristas', curto: 'Motoristas', ic: '👥', perfis: GESTAO_P, hub: () => Motoristas.render() },
@@ -152,7 +153,7 @@ const App = {
     if (silencioso) {
       if (this._recFundo) return this._recFundo;
       const pede = extra || {}, vez = async () => { for (let i = 0; i < 3; i++) { const m0 = API.marco, d = await API.chamar('getBootstrap', pede, { fundo: true }); if (API.marco === m0) return d; } return API.chamar('getBootstrap', pede); };
-      const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
+      const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || this._sujo || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
       this._recFundo = vez().then(async d => {
         if (!this.sessao) return;
         if (d.me) { const antes = JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]); this.aplicarMe(d.me); delete d.me;
@@ -161,7 +162,7 @@ const App = {
         // Pessoa preenchendo algo: atualiza números e menus, mas não redesenha a tela por baixo dela.
         if (ocupado()) {
           this.sessao.perfil = d.perfil || this.sessao.perfil; this.juntarHistorico(); Hub.aposDados(); this.montarNavegacao(); Online.atualizar(d);
-          const quandoLivre = n => { if (this.dados !== d || !this.sessao) return; if (ocupado() && n < 600) { setTimeout(() => quandoLivre(n + 1), 200); return; } const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y); };
+          const quandoLivre = n => { if (this.dados !== d || !this.sessao) return; if (ocupado() && (n < 600 || this._sujo)) { setTimeout(() => quandoLivre(n + 1), 200); return; } const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y); };
           setTimeout(() => quandoLivre(0), 200); return;
         }
         await this.aplicarDados(); }).catch(e => {
@@ -211,9 +212,9 @@ const App = {
     if (!this._local) this.guardarLocal();
     clearTimeout(this._tPatch);
     this._tPatch = setTimeout(() => {      // várias chamadas seguidas: redesenha uma vez só
-      const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
+      const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || this._sujo || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
       // espera as outras gravações da fila: o GF já mostrou o que a pessoa lançou e ainda não está em App.dados
-      const vez = n => { if (!this.sessao) return; if ((ocupado() || API._frente > 0) && n < 300) { this._tPatch = setTimeout(() => vez(n + 1), 150); return; }
+      const vez = n => { if (!this.sessao) return; if ((ocupado() || API._frente > 0) && (n < 300 || this._sujo)) { this._tPatch = setTimeout(() => vez(n + 1), 150); return; }
         Hub.aposDados(true); this.montarNavegacao();
         const ab = ABAS.find(x => x.id === this.aba); if (ab && (ab.esc || ab.fin || ab.ponto)) return;     // telas em quadro (Ponto, Escalas, Financeiro) não dependem destas tabelas
         const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); window.scrollTo(0, y); };
@@ -354,10 +355,12 @@ const App = {
 
   /** lembrar: veio do menu (volta para onde a pessoa estava nessa aba). Sem isso: a mesma aba redesenhada fica onde estava; outra aba abre no topo. */
   abrirAba(id, lembrar) {
+    this._sujo = false;      // trocou ou redesenhou a tela de propósito: o formulário que estava sendo preenchido saiu
     if (id === 'alertas') id = 'ordens';      // a aba Alertas entrou no quadro de Ordens de serviço (links e avisos antigos continuam funcionando)
     const a = ABAS.find(x => x.id === id); if (!a) return;
     if (a.acao) { a.acao(); return; }
     const ant = this.aba, y0 = window.scrollY; (this._rolagem = this._rolagem || {})[ant] = y0;
+    if (id === 'inicio' && ant !== 'inicio' && typeof Inicio !== 'undefined') Inicio._novaVisita = true;      // voltou ao Painel: o que era novidade vai para a lista do sistema
     this.aba = id; (this.ultimaAba = this.ultimaAba || {})[a.sis] = id;
     this.montarNavegacao();
     const sis = SISTEMAS.find(x => x.id === a.sis);
@@ -504,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '70',
+  VERSAO: '72',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
@@ -559,6 +562,14 @@ const Online = {
   }
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && App.sessao) Online.pingar(); });
+/* Formulário começado na tela (ex.: abastecimento com litros já digitados): a atualização automática não redesenha a tela
+   até a pessoa enviar ou sair dela — antes, um toque num botão (o foco sai do campo) e a chegada de dados novos apagavam o que foi digitado.
+   Busca e filtro não contam. */
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.closest || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  if (!t.closest('#hubConteudo') || t.closest('.overlay') || t.type === 'search' || /busca|filtro/i.test(t.className + ' ' + (t.id || '')) || /^Buscar/i.test(t.placeholder || '')) return;
+  App._sujo = true;
+}, true);
 
 /** Data de hoje (fuso de Brasília) — para os dados guardados de outro dia não mostrarem "hoje" errado enquanto atualizam. */
 function hojeAqui(padrao) { try { const d = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); return /^\d{4}-\d{2}-\d{2}$/.test(d) && (!padrao || d > padrao) ? d : padrao; } catch (e) { return padrao; } }

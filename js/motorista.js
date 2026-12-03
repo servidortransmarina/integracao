@@ -330,18 +330,31 @@ const Motorista = {
     const lit = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: 0, placeholder: 'Litros' }), val = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: 0, placeholder: 'Valor total (R$)' });
     const unit = h('small', { class: 'hint' }), msg = h('div', { class: 'msg' }), env = h('button', { class: 'btn', type: 'button', text: 'Lançar abastecimento' });
     const calc = () => { const l = this.numero(lit.value), v = this.numero(val.value); unit.textContent = l > 0 && v > 0 ? 'Preço por litro: ' + fmtMoeda(v / l) : ''; }; lit.oninput = val.oninput = calc;
+    // Arla 32: pergunta obrigatória quando o produto é diesel (Sim → litros e valor do Arla)
+    const arla = { v: '' }, aLit = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: 0, placeholder: 'Litros de Arla', id: 'abArlaLit' }), aVal = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: 0, placeholder: 'Valor do Arla (R$)', id: 'abArlaVal' });
+    const aCampos = h('div', { class: 'row ab-arla-campos', hidden: true }, h('div', { class: 'field' }, h('label', { for: 'abArlaLit', text: 'Litros de Arla' }), aLit), h('div', { class: 'field' }, h('label', { for: 'abArlaVal', text: 'Valor do Arla' }), aVal));
+    const aSeg = h('div', { class: 'oc-seg ab-arla-seg', role: 'group', 'aria-label': 'Abasteceu Arla 32?' });
+    [['sim', 'Sim'], ['nao', 'Não']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op', 'aria-pressed': 'false', text: t }); b.onclick = () => { arla.v = v; aSeg.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); aCampos.hidden = v !== 'sim'; if (v === 'sim') aLit.focus(); }; aSeg.append(b); });
+    const aBloco = h('div', { class: 'field ab-arla' }, h('label', { text: 'Abasteceu Arla 32 também?' }), aSeg, aCampos);
+    aLit.oninput = aVal.oninput = () => mensagem(msg, '');
+    const ehDiesel = () => /^Diesel/i.test(prod.value); prod.onchange = () => { aBloco.hidden = !ehDiesel(); }; aBloco.hidden = !ehDiesel();
     env.onclick = async () => {
       mensagem(msg, ''); const l = this.numero(lit.value), v = this.numero(val.value), k = this.numero(km.value);
       if (!placa.value) return mensagem(msg, 'Escolha o caminhão.'); if (!(l > 0)) return mensagem(msg, 'Informe os litros.'); if (!(v > 0)) return mensagem(msg, 'Informe o valor.'); if (!(k > 0)) return mensagem(msg, 'Informe o KM.');
+      let dArla = null;
+      if (ehDiesel()) {
+        if (!arla.v) { aSeg.scrollIntoView({ block: 'center', behavior: 'smooth' }); return mensagem(msg, 'Responda se abasteceu Arla 32 (Sim ou Não).'); }
+        if (arla.v === 'sim') { const al = this.numero(aLit.value), av = this.numero(aVal.value); if (!(al > 0)) return mensagem(msg, 'Informe os litros de Arla.'); if (!(av > 0)) return mensagem(msg, 'Informe o valor do Arla.'); dArla = { litros: al, valor: av }; }
+      }
       env.disabled = true; env.textContent = 'Enviando…';
-      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v }); toast('Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
+      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla }); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Lançar abastecimento'; }
     };
     const ult = (d.abastecimentos || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 5);
     return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar abastecimento' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
-      unit, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere e você ganha pontos.' })),
+      unit, aBloco, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere e você ganha pontos.' })),
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
   },
   /** Algo errado no caminhão fora do checklist: vai direto para a oficina como pendência (sem pontos). */
@@ -722,11 +735,14 @@ const Motorista = {
     if (l.length > 200) cx.append(h('p', { class: 'hint', text: 'Mostrando os 200 mais recentes. Use os filtros para achar os outros.' }));
     return cx;
   },
-  gestaoOcorrencias() {
-    const todas = (this.d().ocorrencias || []).slice().sort((a, b) => String(b.dataAbertura).localeCompare(String(a.dataAbertura)));
-    const f = this.filtroOc, ST = { pendentes: o => o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO', aguardando: o => o.status === 'AGUARDANDO', resolvidas: o => o.status === 'RESOLVIDA' || o.status === 'DESCARTADA', todas: () => true };
+  /** Ocorrências do checklist e defeitos relatados. Com origemFixa = 'relato': a aba "Defeitos relatados" (só o que o motorista relatou pela tela dele). */
+  gestaoOcorrencias(origemFixa) {
+    const soRelato = origemFixa === 'relato', aba = soRelato ? 'fleet-defeitos' : 'ocorrencias';
+    const todas = (this.d().ocorrencias || []).filter(o => !soRelato || o.origem === 'relato').slice().sort((a, b) => String(b.dataAbertura).localeCompare(String(a.dataAbertura)));
+    if (soRelato && !this.filtroDef) this.filtroDef = { placa: '', st: 'pendentes', origem: '' };
+    const f = soRelato ? this.filtroDef : this.filtroOc, ST = { pendentes: o => o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO', aguardando: o => o.status === 'AGUARDANDO', resolvidas: o => o.status === 'RESOLVIDA' || o.status === 'DESCARTADA', todas: () => true };
     const pode = ['master', 'admin', 'mecanico'].indexOf(this.d().perfil) >= 0, raiz = h('div');
-    const refaz = () => App.abrirAba('ocorrencias');
+    const refaz = () => App.abrirAba(aba);
     // caminhões: geral + um chip por placa (com quantas pendentes)
     const placas = Array.from(new Set(todas.map(o => o.placa))).sort(), pend = p => todas.filter(o => o.placa === p && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')).length;
     const chip = (rot, ativo, n, clique) => h('button', { class: 'chip' + (ativo ? ' active' : ''), type: 'button', onclick: clique }, rot, n ? h('span', { class: 'n', text: String(n) }) : null);
@@ -736,8 +752,9 @@ const Motorista = {
       .map(([k, t]) => h('button', { type: 'button', class: 'oc-op' + (f.st === k ? ' on' : ''), text: t, onclick: () => { f.st = k; refaz(); } })));
     const selOrig = h('select', { class: 'lanc-mot', 'aria-label': 'De onde veio', onchange: e => { f.origem = e.target.value; refaz(); } }, [['', 'Checklist e defeitos relatados'], ['checklist', 'Só do checklist'], ['relato', 'Só defeitos relatados']].map(([v, t]) => h('option', { value: v, text: t, selected: (f.origem || '') === v ? true : null })));
     const l = todas.filter(o => (!f.placa || o.placa === f.placa) && ST[f.st](o) && (!f.origem || (f.origem === 'relato' ? o.origem === 'relato' : o.origem !== 'relato'))).slice(0, 150);
-    const cx = h('div', { class: 'card' }, h('h2', { text: 'Ocorrências' + (f.placa ? ' · ' + f.placa : '') }), chipsPl, h('div', { class: 'lanc-barra' }, chipsSt, selOrig));
-    if (!l.length) cx.append(h('div', { class: 'empty', text: f.st === 'pendentes' ? 'Nenhuma ocorrência pendente' + (f.placa ? ' neste caminhão' : '') + '. ✅' : 'Nada por aqui.' }));
+    const cx = h('div', { class: 'card' }, h('h2', { text: (soRelato ? 'Defeitos relatados pelos motoristas' : 'Ocorrências') + (f.placa ? ' · ' + f.placa : '') }),
+      soRelato ? h('p', { class: 'hint', text: 'O que o motorista mandou pela tela "Defeito no caminhão" (fora do checklist). Também aparece no Painel e em Ocorrências.' }) : null, chipsPl, h('div', { class: 'lanc-barra' }, chipsSt, soRelato ? null : selOrig));
+    if (!l.length) cx.append(h('div', { class: 'empty', text: f.st === 'pendentes' ? (soRelato ? 'Nenhum defeito relatado pendente' : 'Nenhuma ocorrência pendente') + (f.placa ? ' neste caminhão' : '') + '. ✅' : 'Nada por aqui.' }));
     const acao = async (nome, o, ok) => { try { await API.chamar(nome, { id: o.id }); toast(ok); App.recarregar(true); } catch (e) { toast(e.message, true); } };
     l.forEach(o => {
       const st = String(o.status).toUpperCase(), btn = !pode ? null : st === 'ABERTA' || st === 'EM_ANDAMENTO' ? h('button', { class: 'btn small', type: 'button', text: 'Resolvido', onclick: () => abrirResolverOcorrencia(o, () => App.recarregar(true)) })
