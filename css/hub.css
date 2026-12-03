@@ -1053,7 +1053,8 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-ed-l1{display:flex;gap:8px;align-items:flex-end}
 .ax-ed-l1>input,.ax-ed-l1>.ax-ac{flex:1;min-width:0}
 .ax-ed input{padding:9px 10px;border:1px solid var(--border);border-radius:9px;font-size:14px;background:#fff;width:100%;box-sizing:border-box}
-.ax-ed label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--dim)}
+.ax-ed label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:#374151}
+.ax-ed-nome{flex:1;min-width:0}.ax-ed-nome>.ax-ac,.ax-ed-nome>input{width:100%}
 .ax-ed-q{width:74px;flex:0 0 74px}
 .ax-seg{display:flex;gap:4px;padding:3px;background:#eceef3;border-radius:10px}
 .ax-seg button{flex:1;border:0;background:transparent;padding:7px 6px;border-radius:8px;font-size:13px;font-weight:600;color:#4b5563;cursor:pointer}
@@ -1468,3 +1469,17 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .novidades .sec-t .cnt{background:var(--trm-vermelho);color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
 .painel .nov-grupo{border:2px solid var(--trm-vermelho);box-shadow:0 10px 24px -16px rgba(208,32,42,.55)}
 .novidades .hint{display:block;margin-top:6px}
+
+/* foto da nota no abastecimento */
+.ab-nota{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:4px 0 2px}
+.ab-nota-bt{width:100%;min-height:46px}
+.ab-nota-mini{display:flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;border:1.5px solid #d1d5db;border-radius:10px;background:#fff;font:inherit;font-size:14px;color:#374151;cursor:default}
+.ab-nota-mini img{width:48px;height:48px;object-fit:cover;border-radius:6px}
+.ab-nota-mini.ok{border-color:#16a34a;color:#15803d}
+.ab-nota-mini.erro{border-color:#dc2626;color:#b91c1c;cursor:pointer}
+.ab-nota-mini.enviando span{opacity:.75}
+.ab-lin-dir{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.ab-nota-ver{display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#374151;cursor:pointer}
+.ab-nota-ver img{width:28px;height:28px;object-fit:cover;border-radius:5px}
+.ab-nota-ver:hover{border-color:#9ca3af}
+@media (max-width:640px){.ab-nota-mini{flex:1 1 100%}.ab-lin-dir{flex-direction:column;align-items:flex-end;gap:4px}}

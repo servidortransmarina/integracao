@@ -466,7 +466,7 @@ const Almox = {
       };
       ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; pinta(); mudou(); } })));
       [peca, qtd, comp, forn, vu].forEach(i => i.addEventListener('input', () => { pinta(); mudou(); }));
-      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, this.ac(peca, () => this.fontePecas()), h('label', { class: 'ax-ed-q' }, rotQ, qtd), x), seg, fCompra, ex.el, info, aviso);
+      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Nome da peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd), x), seg, fCompra, ex.el, info, aviso);
       x.onclick = () => { rows.splice(rows.indexOf(r), 1); r.el.remove(); pinta(); mudou(); botao(); };
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;

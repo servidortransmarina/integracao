@@ -337,6 +337,18 @@ const Motorista = {
     [['sim', 'Sim'], ['nao', 'Não']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op', 'aria-pressed': 'false', text: t }); b.onclick = () => { arla.v = v; aSeg.querySelectorAll('button').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); }); aCampos.hidden = v !== 'sim'; if (v === 'sim') aLit.focus(); }; aSeg.append(b); });
     const aBloco = h('div', { class: 'field ab-arla' }, h('label', { text: 'Abasteceu Arla 32 também?' }), aSeg, aCampos);
     aLit.oninput = aVal.oninput = () => mensagem(msg, '');
+    // foto da nota/cupom (opcional): sobe na hora, enquanto ele termina de preencher
+    const nota = { f: null }, nBox = h('div', { class: 'ab-nota' });
+    const nInp = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+    const pintaNota = () => { limpar(nBox); const f = nota.f;
+      if (!f) { nBox.append(h('button', { type: 'button', class: 'btn secondary ab-nota-bt', onclick: () => nInp.click() }, '📷 Foto da nota (opcional)')); return; }
+      const st = 'Foto da nota ' + (f.estado === 'ok' ? '✓ enviada' : f.estado === 'erro' ? '⚠️ não foi — toque para tentar de novo' : 'enviando…');
+      nBox.append(h('button', { type: 'button', class: 'ab-nota-mini ' + (f.estado || ''), 'aria-label': st, onclick: () => { if (f.estado === 'erro') this.enviarFoto(f, () => placa.value); } }, h('img', { src: f.dados, alt: '' }), h('span', { text: st })),
+        h('button', { type: 'button', class: 'btn-link', text: 'Trocar foto', onclick: () => nInp.click() }), h('button', { type: 'button', class: 'btn-link', text: 'Tirar', onclick: () => { nota.f = null; pintaNota(); } }));
+    };
+    nInp.onchange = async () => { const arq = nInp.files && nInp.files[0]; nInp.value = ''; if (!arq) return;
+      try { const f = { tipo: 'abast', slot: 'nota', dados: await this.reduzirFoto(arq), estado: 'enviando' }; f.aviso = pintaNota; nota.f = f; pintaNota(); this.enviarFoto(f, () => placa.value || 'SEMPLACA'); } catch (e) { toast(e.message); } };
+    pintaNota(); nBox.append(nInp);
     const ehDiesel = () => /^Diesel/i.test(prod.value); prod.onchange = () => { aBloco.hidden = !ehDiesel(); }; aBloco.hidden = !ehDiesel();
     env.onclick = async () => {
       mensagem(msg, ''); const l = this.numero(lit.value), v = this.numero(val.value), k = this.numero(km.value);
@@ -347,14 +359,18 @@ const Motorista = {
         if (arla.v === 'sim') { const al = this.numero(aLit.value), av = this.numero(aVal.value); if (!(al > 0)) return mensagem(msg, 'Informe os litros de Arla.'); if (!(av > 0)) return mensagem(msg, 'Informe o valor do Arla.'); dArla = { litros: al, valor: av }; }
       }
       env.disabled = true; env.textContent = 'Enviando…';
-      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla }); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
+      let fotoNota = '';
+      if (nota.f) { if (nota.f.estado === 'enviando') { env.textContent = 'Terminando de enviar a foto…'; await nota.f.pronta; }
+        if (nota.f.estado !== 'ok') { env.disabled = false; env.textContent = 'Lançar abastecimento'; return mensagem(msg, 'A foto da nota não foi. Toque nela para tentar de novo ou tire a foto.'); }
+        fotoNota = nota.f.id; }
+      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla, fotoNota }); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Lançar abastecimento'; }
     };
     const ult = (d.abastecimentos || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 5);
     return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar abastecimento' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
-      unit, aBloco, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere e você ganha pontos.' })),
+      unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere e você ganha pontos.' })),
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
   },
   /** Algo errado no caminhão fora do checklist: vai direto para a oficina como pendência (sem pontos). */
@@ -435,9 +451,15 @@ const Motorista = {
       h('small', { text: [this.dia(x.data), Number(x.valor) > 0 ? fmtMoeda(Number(x.valor)) : '', x.nota ? '🧾 com nota' : '', x.status === 'RECUSADA' && x.motivo ? 'Motivo: ' + x.motivo : ''].filter(Boolean).join(' · ') })),
       h('span', { class: 'badge ' + st[1], text: st[0] }));
   },
+  /** Botãozinho "📷 Nota" que amplia a foto do cupom que o motorista mandou ao lançar o abastecimento. */
+  btNotaAbast(a) {
+    if (!a.fotoNota) return null;
+    return h('button', { type: 'button', class: 'ab-nota-ver', title: 'Ver a foto da nota', 'aria-label': 'Ver a foto da nota', onclick: e => { e.stopPropagation(); Visor.abrir([{ src: urlFotoDrive(a.fotoNota, 1600), leg: 'Nota · ' + a.placa + ' · ' + this.dia(a.data) }], 0); } },
+      h('img', { src: urlFotoDrive(a.fotoNota, 120), alt: '', loading: 'lazy' }), h('span', { text: 'Nota' }));
+  },
   linhaAbast(a) {
     const ST = { provisorio: ['⏳ aguardando fatura', 'amber'], conferido: ['✅ conferido', 'green'], expirado: ['sem fatura', 'gray'] }, s = ST[a.status] || [a.status, 'gray'];
-    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + a.produto }), h('small', { text: this.dia(a.data) + ' · ' + Number(a.litros).toLocaleString('pt-BR') + ' L · ' + fmtMoeda(Number(a.valor)) })), h('span', { class: 'badge ' + s[1], text: s[0] }));
+    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + a.produto }), h('small', { text: this.dia(a.data) + ' · ' + Number(a.litros).toLocaleString('pt-BR') + ' L · ' + fmtMoeda(Number(a.valor)) })), h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a), h('span', { class: 'badge ' + s[1], text: s[0] })));
   },
 
   /* ---------- HISTÓRICO ---------- */
@@ -698,7 +720,7 @@ const Motorista = {
     const l = Number(a.litros) || 0, v = Number(a.valor) || 0;
     return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + (a.produto || 'Diesel') + ' · ' + this.nomeMot(a.motoristaId) }),
       h('small', { text: [this.dia(a.data) + (a.hora ? ' ' + String(a.hora).slice(0, 5) : ''), l ? l.toLocaleString('pt-BR') + ' L' : '', fmtMoeda(v), l && v ? fmtMoeda(v / l) + '/L' : '', Number(a.km) > 0 ? Number(a.km).toLocaleString('pt-BR') + ' km' : ''].filter(Boolean).join(' · ') })),
-      h('span', { class: 'badge ' + s[1], text: s[0] }));
+      h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a), h('span', { class: 'badge ' + s[1], text: s[0] })));
   },
   linhaManutGestao(x, comNome = true) {
     const ST = { PENDENTE: ['⏳ aguardando aprovação', 'amber'], APROVADA: ['✅ aprovada', 'green'], RECUSADA: ['recusada', 'red'] }, st = ST[x.status] || [x.status, 'gray'];
