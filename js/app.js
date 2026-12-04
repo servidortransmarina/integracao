@@ -255,7 +255,7 @@ const App = {
   montarUsuario() {
     const S = this.sessao, pend = S.perfil === 'master' ? (Usuarios.pendentes || 0) + ((this.dados && this.dados.pendenciasPlaca) || 0) : 0;
     const av = () => { const e = h('span', { class: 'avatar' }, avatarNo(S.avatar)); if (pend) e.append(h('span', { class: 'dot', text: String(pend) })); return e; };
-    const su = limpar($('#sideUser')); su.append(av(), h('div', {}, h('div', { class: 'nm', text: nomeBonito(S.nome) }), h('small', { text: rotuloPerfil(S) })));
+    const su = limpar($('#sideUser')); su.append(av(), h('div', {}, h('div', { class: 'nm', text: nomeBonito(S.nome), title: nomeBonito(S.nome) }), h('small', { text: rotuloPerfil(S) })));
     su.onclick = e => { e.stopPropagation(); this.menuPerfil(su, true); };
     const tu = limpar($('#topUser')); tu.append(avatarNo(S.avatar)); if (pend) tu.append(h('span', { class: 'dot', text: String(pend) }));
     tu.onclick = e => { e.stopPropagation(); this.menuPerfil(tu, false); };
@@ -521,7 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '79',
+  VERSAO: '80',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
