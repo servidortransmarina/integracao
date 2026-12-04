@@ -2008,7 +2008,12 @@ const JORNADA_ESPECIAL = new Set([
   'JONAS HENRIQUE BENFICA DE SOUZA',
   'LUIS ARTUR FRAGA VIEIRA'
 ].map(norm));
+// A partir de 16/12/2026: 5x2 de 08:24 para TODOS (a folga tirada daí em diante vale 08:24).
+const JORNADA_NOVA = { desde: '2026-12-16', horas: 8.4, texto: '08:24' };
+function hojeISOPonto() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function horaPadraoFolga(dataIso) { return (dataIso || hojeISOPonto()) >= JORNADA_NOVA.desde ? JORNADA_NOVA.texto : '07:20'; }
 function jornadaHorasDoFuncionario(nome) {
+  if (hojeISOPonto() >= JORNADA_NOVA.desde) return JORNADA_NOVA.horas;
   // Evita comparar em maiúsculas com acentos/espaços inconsistentes.
   return JORNADA_ESPECIAL.has(norm(nome)) ? 8.8 : (7 + 20 / 60);
 }
@@ -2448,8 +2453,13 @@ function prepararMascaraHora(input,padrao='07:20') {
 function prepararCamposFormularioFolga() {
   const horas=$('folga-horas'),obs=$('folga-obs');
   if(horas){
-    horas.value=horas.value.trim()||'07:20';
-    horas.setAttribute('placeholder','07:20');
+    const pad=horaPadraoFolga();
+    horas.value=(!horas.value.trim()||horas.value.trim()==='07:20')?pad:horas.value.trim();
+    horas.setAttribute('placeholder',pad);
+    // trocou a data da folga e as horas ainda estão no padrão: acompanha a jornada daquela data
+    const dt=$('folga-data');
+    if(dt)dt.addEventListener('change',()=>{ const v=horas.value.trim(); let iso=''; try{iso=dataParaISO(dt.value);}catch(_){}
+      if(iso&&(v===''||v==='07:20'||v===JORNADA_NOVA.texto)){horas.value=horaPadraoFolga(iso);horas.setAttribute('placeholder',horas.value);} });
   }
   if(obs)obs.setAttribute('placeholder','Banco de Horas');
 }
@@ -2548,7 +2558,7 @@ function registrarEventos() {
   configurarSugestaoFolga();
   prepararCamposFormularioFolga();
   configurarBancoHorasUI();
-  prepararMascaraHora($('folga-horas'),'07:20');
+  prepararMascaraHora($('folga-horas'),horaPadraoFolga());
   configurarEnterEntreCamposCarta('form-folga','salvar-folga');
   configurarCampoDataBR('folga-data');
   $('carta-funcionario').addEventListener('input',atualizarEmpresaCarta);

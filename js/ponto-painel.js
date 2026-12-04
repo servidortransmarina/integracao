@@ -10,7 +10,7 @@ const PontoPainel = {
   },
   _dias(nome, min) {
     if (min === null || min <= 0) return 0;
-    const hArr = Math.floor(min / 60) + (min % 60 >= 30 ? 1 : 0), jor = this._especial.indexOf(this._norm(nome)) >= 0 ? 8.8 : 22 / 3;
+    const hArr = Math.floor(min / 60) + (min % 60 >= 30 ? 1 : 0), jor = hojeAqui() >= '2026-12-16' ? 8.4 : this._especial.indexOf(this._norm(nome)) >= 0 ? 8.8 : 22 / 3;   // 5x2 de 08:24 p/ todos desde 16/12/2026
     const ex = hArr / jor, in_ = Math.floor(ex); return in_ + ((ex - in_) >= 0.5 - 1e-10 ? 1 : 0);
   },
   /** Chamado ao abrir o Painel; só busca uma vez por sessão (e quando o Ponto é atualizado). */
