@@ -7,6 +7,7 @@ const SISTEMAS = [
   { id: 'ponto', chave: 'ponto', nome: 'Ponto', ic: '🕒', perfis: GESTAO_P, titulo: 'Gestão de Ponto' },
   { id: 'financeiro', chave: 'financeiro', nome: 'Financeiro', ic: '💰', perfis: GESTAO_P, titulo: 'Financeiro' },
   { id: 'escalas', chave: 'escalas', nome: 'Escalas', ic: '📅', perfis: GESTAO_P, titulo: 'Escalas' },
+  { id: 'mei', chave: 'mei', nome: 'Controle MEI', ic: '🧾', perfis: GESTAO_P, titulo: 'Controle MEI - Agregados' },
   { id: 'almoxarifado', chave: 'almoxarifado', nome: 'Almoxarifado', ic: '📦', perfis: OFICINA_P, titulo: 'Almoxarifado', contador: () => (typeof Almox !== 'undefined' && App.dados && App.dados.pecas ? Almox.baixas().length : 0) }
 ];
 const ABAS = [
@@ -51,12 +52,14 @@ const ABAS = [
   { id: 'almox-estoque', sis: 'almoxarifado', nome: 'Estoque', curto: 'Estoque', ic: '📦', perfis: OFICINA_P, hub: () => Almox.tela('estoque'), contador: () => (App.dados && App.dados.pecas ? Almox.baixas().length : 0) },
   { id: 'almox-mov', sis: 'almoxarifado', nome: 'Movimentações', curto: 'Movimentos', ic: '🔁', perfis: OFICINA_P, hub: () => Almox.tela('mov') },
   { id: 'almox-precos', sis: 'almoxarifado', nome: 'Preços e repetição', curto: 'Preços', ic: '💲', perfis: OFICINA_P, hub: () => Almox.tela('precos') },
+  { id: 'mei-detalhes', sis: 'mei', nome: 'Visão Detalhada', curto: 'Detalhada', ic: '📋', perfis: GESTAO_P, hub: () => Mei.tela('detalhes') },
+  { id: 'mei-resumo', sis: 'mei', nome: 'Lista Geral & Totais', curto: 'Lista Geral', ic: '📊', perfis: GESTAO_P, hub: () => Mei.tela('resumo') },
   { id: 'podio', sis: 'fleet', nome: 'Pódio', curto: 'Pódio', ic: '🏆', perfis: GESTAO_P, hub: () => Podio.tela() }
 ];
 
 /** Se o servidor ainda for a versão antiga (sem "sistemas"), usa o padrão do perfil para nada sumir. */
 function sistemasPadrao(perfil) {
-  const p = { manutencao: ['master', 'admin', 'mecanico'], fleet: TODOS_P, escalas: GESTAO_P, almoxarifado: OFICINA_P, ponto: GESTAO_P, financeiro: ['master'] };
+  const p = { manutencao: ['master', 'admin', 'mecanico'], fleet: TODOS_P, escalas: GESTAO_P, almoxarifado: OFICINA_P, ponto: GESTAO_P, financeiro: ['master'], mei: ['master'] };
   return Object.keys(p).filter(k => p[k].indexOf(perfil) >= 0);
 }
 /** "JOAO PAULO DE SOUZA" → "Joao Paulo de Souza" (acentos só o master consegue corrigir no cadastro). */
@@ -518,7 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '78',
+  VERSAO: '79',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

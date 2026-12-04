@@ -51,6 +51,7 @@ const Inicio = {
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('manutencao') >= 0) { const g = {}; (d.ocorrencias || []).filter(o => String(o.status).toUpperCase() === 'ABERTA').forEach(o => { (g[o.placa] = g[o.placa] || []).push(o); });
       Object.keys(g).forEach(pl => { const n = g[pl].length; add({ nivel: g[pl].some(o => o.prioridade === 'ALTA') ? 'bad' : 'warn', sis: 'frota', ic: '📣', t: pl + ': ' + n + (n > 1 ? ' ocorrências do motorista' : ' ocorrência do motorista'), p: g[pl].slice(0, 3).map(o => o.item).join(', ') + (n > 3 ? ' e mais ' + (n - 3) : '') + '.', origem: 'Ocorrência', quando: Date.now(), ordem: 3, k: 'oc:' + pl + ':' + n, acao: () => irParaVeiculo(pl) }); }); }
     if (S.pontoPerfil) { PontoPainel.garantir(); if (PontoPainel.item) add(Object.assign({}, PontoPainel.item)); }
+    if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('mei') >= 0) { MeiPainel.garantir(); if (MeiPainel.item) add(Object.assign({}, MeiPainel.item)); }
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('almoxarifado') >= 0 && typeof Almox !== 'undefined' && Array.isArray(d.pecas)) {
       const bx = Almox.baixas(); if (bx.length) { const sem = bx.filter(p => Almox.situacao(p) === 'sem').length;
         add({ nivel: sem ? 'bad' : 'warn', sis: 'almox', ic: '📦', t: bx.length + (bx.length > 1 ? ' peças com estoque baixo' : ' peça com estoque baixo'), p: bx.slice(0, 4).map(p => p.nome + ': ' + Almox.num(Almox.qtd(p)) + ' ' + Almox.un(p)).join(' · ') + (bx.length > 4 ? '…' : ''), origem: 'Almoxarifado', quando: Date.now(), ordem: 2, k: 'almox:baixo', acao: () => { Almox.filtro = 'baixo'; App.abrirAba('almox-estoque'); } }); } }
@@ -124,7 +125,7 @@ const Inicio = {
     return h('div', { class: 'grupo' }, cab, corpo);
   },
   coluna(titulo, chavePrefixo, itens, vazio) {
-    const SIS = { frota: ['🔧', 'Manutenção'], almox: ['📦', 'Almoxarifado'], fleet: ['🚛', 'Fleet'], ponto: ['🕒', 'Ponto'], portal: ['🏠', 'Geral (cadastros, cupons e avisos)'] }, col = h('div', { class: 'col' }, h('div', { class: 'sec-t', text: titulo }));
+    const SIS = { frota: ['🔧', 'Manutenção'], almox: ['📦', 'Almoxarifado'], fleet: ['🚛', 'Fleet'], ponto: ['🕒', 'Ponto'], mei: ['🧾', 'Controle MEI'], portal: ['🏠', 'Geral (cadastros, cupons e avisos)'] }, col = h('div', { class: 'col' }, h('div', { class: 'sec-t', text: titulo }));
     const ordem = Object.keys(SIS).filter(k => itens.some(i => i.sis === k));
     if (!ordem.length) col.append(h('div', { class: 'vazio-ok', text: vazio }));
     ordem.forEach(k => col.append(this.cartao(chavePrefixo + k, SIS[k][0], SIS[k][1], itens.filter(i => i.sis === k))));
@@ -147,7 +148,7 @@ const Inicio = {
     const precisa = resto.filter(i => !i.acompanhar), acomp = resto.filter(i => i.acompanhar), n = todos.filter(i => !i.acompanhar).length;
     raiz.append(h('div', { class: 'saudacao' }, h('h2', { text: saud + ', ' + primeiroNome(S.nome) }), h('p', { text: n ? n + (n > 1 ? ' itens precisam de você' : ' item precisa de você') : 'Tudo em dia por aqui.' })));
     const chips = h('div', { class: 'chips' });
-    [['tudo', 'Tudo']].concat((S.sistemas || []).indexOf('manutencao') >= 0 ? [['frota', 'Manutenção']] : []).concat((S.sistemas || []).indexOf('fleet') >= 0 && ['master', 'admin'].indexOf(S.perfil) >= 0 ? [['fleet', 'Fleet']] : []).concat(S.pontoPerfil ? [['ponto', 'Ponto']] : []).concat(S.perfil === 'master' ? [['portal', 'Geral']] : []).concat([['ocultos', 'Silenciados' + (ocultosLista.length ? ' (' + ocultosLista.length + ')' : '')]]).forEach(([id, nome]) => chips.append(h('button', { class: 'chip' + (this.filtro === id ? ' active' : ''), type: 'button', text: nome, onclick: () => { this.filtro = id; App.abrirAba('inicio'); } })));
+    [['tudo', 'Tudo']].concat((S.sistemas || []).indexOf('manutencao') >= 0 ? [['frota', 'Manutenção']] : []).concat((S.sistemas || []).indexOf('fleet') >= 0 && ['master', 'admin'].indexOf(S.perfil) >= 0 ? [['fleet', 'Fleet']] : []).concat(S.pontoPerfil ? [['ponto', 'Ponto']] : []).concat((S.sistemas || []).indexOf('mei') >= 0 && S.perfil !== 'motorista' ? [['mei', 'MEI']] : []).concat(S.perfil === 'master' ? [['portal', 'Geral']] : []).concat([['ocultos', 'Silenciados' + (ocultosLista.length ? ' (' + ocultosLista.length + ')' : '')]]).forEach(([id, nome]) => chips.append(h('button', { class: 'chip' + (this.filtro === id ? ' active' : ''), type: 'button', text: nome, onclick: () => { this.filtro = id; App.abrirAba('inicio'); } })));
     if (novVis.length) raiz.append(h('div', { class: 'novidades', role: 'region', 'aria-label': 'Novidades' },
       h('div', { class: 'sec-t' }, '✨ Novidades desde a última vez ', h('span', { class: 'cnt', text: String(novVis.length) })),
       h('div', { class: 'grupo nov-grupo' }, ...novVis.map(i => this.linha(i))),

@@ -71,7 +71,7 @@ const Usuarios = {
   },
   /** Master escolhe quais sistemas a pessoa enxerga. */
   sistemas(u) {
-    const lista = [['manutencao', '🔧 Manutenção'], ['fleet', '🚛 Fleet'], ['escalas', '📅 Escalas'], ['almoxarifado', '📦 Almoxarifado'], ['ponto', '🕒 Ponto'], ['financeiro', '💰 Financeiro']];
+    const lista = [['manutencao', '🔧 Manutenção'], ['fleet', '🚛 Fleet'], ['escalas', '📅 Escalas'], ['almoxarifado', '📦 Almoxarifado'], ['ponto', '🕒 Ponto'], ['financeiro', '💰 Financeiro'], ['mei', '🧾 Controle MEI']];
     const marcado = new Set(u.sistemas || []), caixa = h('div');
     lista.forEach(([id, nome]) => { const cb = h('input', { type: 'checkbox', checked: marcado.has(id) ? true : null, dataset: { sis: id } }); caixa.append(h('label', { class: 'pers-item' }, cb, h('span', { text: nome }))); });
     const selPonto = h('select', { class: 'sel-ponto' }, h('option', { value: 'adm', text: 'ADM do Ponto (tudo)' }), h('option', { value: 'encarregado', text: 'Encarregado (folgas e cartas pendentes)' }));
