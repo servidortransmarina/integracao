@@ -34,7 +34,12 @@ const Inicio = {
     // o que já foi visto continua guardado por 3 dias mesmo sumindo da tela: itens que chegam depois (o do Ponto carrega
     // em seguida) não podem ser esquecidos na 1ª pintura e voltar como "novidade" a cada F5
     const agora = Date.now(), novos = [];
-    Object.keys(m.s).forEach(g => { if (typeof m.s[g] === 'number') m.s[g] = [m.s[g], agora]; if (agora - m.s[g][1] > 3 * 864e5) delete m.s[g]; });
+    // "esquecer" conta a partir da última vez que o Painel foi aberto, não do relógio: quem fica dias sem entrar não vê tudo
+    // de novo como novidade (o que ainda está na tela continua visto; só some o que sumiu da tela há mais de 3 dias de uso)
+    const keys = Object.keys(m.s); keys.forEach(g => { if (typeof m.s[g] === 'number') m.s[g] = [m.s[g], agora]; });
+    const ult = keys.reduce((x, g) => Math.max(x, m.s[g][1] || 0), 0);
+    keys.forEach(g => { if (ult - m.s[g][1] > 3 * 864e5) delete m.s[g]; });
+    if (keys.length > 600) keys.sort((a, b) => m.s[a][1] - m.s[b][1]).slice(0, keys.length - 600).forEach(g => { delete m.s[g]; });
     todos.forEach(it => { const g = this.sig(it), ja = m.s[g], v = primeira ? 0 : (ja ? ja[0] : m.v); m.s[g] = [v, agora]; if (v === m.v) novos.push(it); });
     try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) {}
     return novos;      // 1ª vez neste aparelho: nada é "novo" (senão tudo apareceria como novidade)
@@ -94,7 +99,33 @@ const Inicio = {
   /** Abre o aviso inteiro; depois de visto ele some do Painel (no servidor também). */
   /** Avisos ainda não lidos. O que a pessoa acabou de abrir não volta, mesmo se os dados chegarem do servidor antes de ele anotar a leitura. */
   _lidos: {},
-  avisos() { return ((App.dados && App.dados.notificacoes) || []).filter(n => !n.id || !this._lidos[n.id]); },
+  avisos() { return ((App.dados && App.dados.notificacoes) || []).filter(n => (!n.id || !this._lidos[n.id]) && !this.resolvido(n)); },
+  /** Aviso da gestão cujo problema já foi resolvido (checklist aprovado, ocorrência fechada, OS concluída…) some sozinho,
+      tenha a pessoa clicado nele ou não. Avisos pessoais (para o motorista) continuam até ele abrir. */
+  resolvido(n) {
+    if (!/^PERFIL:/i.test(String(n.destino || ''))) return false;
+    const d = App.dados || {}, id = String(n.refId || ''), up = v => String(v || '').toUpperCase(), ach = l => (l || []).find(x => String(x.id) === id);
+    switch (n.refTipo) {
+      case 'checklist': {
+        if (/MECANICO/i.test(n.destino)) { const oc = (d.ocorrencias || []).filter(o => String(o.checklistId) === id); return oc.length > 0 && !oc.some(o => ['ABERTA', 'EM_ANDAMENTO'].indexOf(up(o.status)) >= 0); }
+        const c = ach(d.checklists); return !!c && up(c.aprovacao) !== 'PENDENTE';
+      }
+      case 'ocorrencia': { const o = ach(d.ocorrencias); return !!o && ['ABERTA', 'EM_ANDAMENTO', 'AGUARDANDO'].indexOf(up(o.status)) < 0; }
+      case 'manutMotorista': { const x = ach(d.manutMotorista); return !!x && up(x.status) !== 'PENDENTE'; }
+      case 'resgate': { const x = ach(d.resgates); return !!x && up(x.status) !== 'PENDENTE'; }
+      case 'problema': { if (!Array.isArray(d.problemas)) return false; const x = ach(d.problemas); return !x || up(x.status) === 'RESOLVIDO'; }
+      case 'os': {
+        const o = ach(d.os); if (!o) return false;
+        if (['ABERTA', 'EM_ATENDIMENTO', 'AGUARDANDO_PECA'].indexOf(o.status) < 0) return true;                       // OS concluída/cancelada
+        const t = String(n.titulo || '');
+        if (/Compras|Peça há/i.test(t)) return o.status !== 'AGUARDANDO_PECA';
+        if (/Triagem atrasada/i.test(t)) return !!o.triadaEm;
+        if (/sem atendimento|não entrou na oficina/i.test(t)) return !!o.iniciadaEm;
+        return false;
+      }
+    }
+    return false;
+  },
   abrirAviso(n) {
     const corpo = h('div', { class: 'aviso-ab' }, h('p', { text: n.texto || '' }));
     if (n.tipo === 'escala' && App.sessao.perfil === 'motorista') corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Ver minha escala', onclick: () => { m.fechar(); App.abrirAba('escala'); } })));

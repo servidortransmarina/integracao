@@ -179,7 +179,8 @@ const Motorista = {
       const sv = d.rascunhoChecklist && Object.keys(d.rascunhoChecklist.resp || {}).length ? d.rascunhoChecklist : null;
       this.tipoCk = le(u) || (sv && (sv.tipo || 'SEMANAL') === 'SEMANAL' && !le(u + '.d')) ? 'SEMANAL' : (st.hojeFeito && !st.semanaFeita ? 'SEMANAL' : 'DIARIO');
     }
-    const op = (tipo, emoji, tit, sub, estado, cls) => h('button', { type: 'button', role: 'radio', 'aria-checked': this.tipoCk === tipo ? 'true' : 'false', class: 'ck-tipo' + (this.tipoCk === tipo ? ' on' : ''), onclick: () => { if (this.tipoCk === tipo) return; this.tipoCk = tipo; App.abrirAba('checklists'); } },
+    if (this.tipoCk === 'DIARIO' && st.hojeFeito && !st.semanaFeita && !this._ckEscolheu) this.tipoCk = 'SEMANAL';
+    const op = (tipo, emoji, tit, sub, estado, cls) => h('button', { type: 'button', role: 'radio', 'aria-checked': this.tipoCk === tipo ? 'true' : 'false', class: 'ck-tipo' + (this.tipoCk === tipo ? ' on' : ''), onclick: () => { if (this.tipoCk === tipo) return; this.tipoCk = tipo; this._ckEscolheu = true; App.abrirAba('checklists'); } },
       h('span', { class: 'ck-tipo-em', text: emoji }), h('span', { class: 'ck-tipo-tx' }, h('b', { text: tit }), h('small', { text: sub })), h('span', { class: 'ck-tipo-st ' + cls, text: estado }));
     const sel = h('div', { class: 'card ck-tipos' }, h('h2', { text: 'Qual checklist você vai fazer?' }),
       h('div', { class: 'ck-tipo-lista', role: 'radiogroup', 'aria-label': 'Tipo de checklist' },
@@ -236,7 +237,8 @@ const Motorista = {
       resp[nome] = cod; $$('.ck-op', linha).forEach(b => b.classList.toggle('on', b.classList.contains(cod))); area.hidden = cod === 'ok'; linha.classList.remove('falta'); atualizarProg(); mudou();
       if (cod !== 'ok' && pronto) area.querySelector('input').focus(); } }, ic);
     const raiz = h('div', { class: 'ck' },
-      h('div', { class: 'card' }, h('h2', { text: tipo === 'DIARIO' ? 'Checklist diário (antes de sair)' : 'Checklist semanal (completo)' }), feitoHoje ? h('div', { class: 'ck-aviso', text: '✅ Você já enviou este checklist hoje. Só envie outro se trocou de caminhão.' }) : null,
+      h('div', { class: 'card' }, h('h2', { text: tipo === 'DIARIO' ? 'Checklist diário (antes de sair)' : 'Checklist semanal (completo)' }), feitoHoje ? h('div', { class: 'ck-aviso' }, '✅ Você já enviou este checklist hoje. Só envie outro se trocou de caminhão.',
+          tipo === 'DIARIO' && !this.situacaoCk().semanaFeita ? h('button', { class: 'btn small', type: 'button', text: '🗂️ Fazer o semanal agora', onclick: () => { this.tipoCk = 'SEMANAL'; this._ckEscolheu = true; App.abrirAba('checklists'); window.scrollTo(0, 0); } }) : null) : null,
         h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'field' }, h('label', { text: 'KM atual' }), km),
         h('div', { class: 'ck-leg' }, h('span', { class: 'ok' }, h('i', { text: '✓' }), 'Ok: funcionando bem'), h('span', { class: 'warn' }, h('i', { text: '!' }), 'Atenção: algo estranho ou gasto'), h('span', { class: 'bad' }, h('i', { text: '✕' }), 'Ruim: defeito (a oficina é avisada)'),
           h('button', { class: 'btn small secondary', type: 'button', text: '? Como fazer', onclick: () => Ajuda.abrir('checklist') })), h('small', { class: 'ck-imp-leg', text: '⛔ item impeditivo: marcado como Ruim, o caminhão fica bloqueado na hora e a oficina é avisada.' }), contFotos));
@@ -281,7 +283,7 @@ const Motorista = {
         const fotos = fotosCx.valor(); fotos.itens = {}; Object.keys(fotoItem).forEach(n => { if (fotoItem[n].estado === 'ok' && fotoItem[n].id) fotos.itens[n] = fotoItem[n].id; });
         env.textContent = 'Enviando…';
         const r = await API.chamar('enviarChecklist', { tipo, placa: placa.value, km: k, itens, fotos, outro: outroTx.value.trim() ? { descricao: outroTx.value.trim(), status: outroSt.v } : null });
-        apagarRasc(); App.recarregar(true);
+        apagarRasc(); this.tipoCk = null; this._ckEscolheu = false; App.recarregar(true);
         (d.checklists = d.checklists || []).push({ id: r.id, tipo: r.tipo || tipo, data: Motorista.hoje(), aprovacao: 'PENDENTE', placa: placa.value, protocolo: r.protocolo });   // o seletor já mostra "feito" sem esperar
         const m = abrirModal(r.bloqueado ? 'Caminhão BLOQUEADO 🔴' : 'Checklist enviado ✅', h('div', { class: 'ck-ok' }, h('p', {}, h('b', { text: r.protocolo })),
           r.bloqueado ? h('div', { class: 'ck-bloq' }, h('b', { text: 'Não saia com este caminhão.' }), h('span', { text: ' Você marcou como ruim: ' + (r.impeditivos || []).join(', ') + '. A oficina e a gestão já foram avisadas.' })) : null,
@@ -366,7 +368,7 @@ const Motorista = {
       try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla, fotoNota }); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Lançar abastecimento'; }
     };
-    const ult = (d.abastecimentos || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 5);
+    const ult = this.juntarArla((d.abastecimentos || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)))).slice(0, 5);
     return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar abastecimento' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
@@ -457,9 +459,30 @@ const Motorista = {
     return h('button', { type: 'button', class: 'ab-nota-ver', title: 'Ver a foto da nota', 'aria-label': 'Ver a foto da nota', onclick: e => { e.stopPropagation(); Visor.abrir([{ src: urlFotoDrive(a.fotoNota, 1600), leg: 'Nota · ' + a.placa + ' · ' + this.dia(a.data) }], 0); } },
       h('img', { src: urlFotoDrive(a.fotoNota, 120), alt: '', loading: 'lazy' }), h('span', { text: 'Nota' }));
   },
+  /** Diesel + Arla lançados juntos viram UM item na tela (no banco ficam 2 linhas, porque a fatura do posto traz cada produto separado). */
+  juntarArla(lista) {
+    const ehArla = a => /arla/i.test(a.produto || ''), chave = a => [a.motoristaId, a.placa, String(a.data).slice(0, 10), a.km, a.criadoEm].join('|'), arlas = {}, usados = new Set();
+    lista.forEach(a => { if (ehArla(a) && a.origem === 'motorista' && a.criadoEm) (arlas[chave(a)] = arlas[chave(a)] || []).push(a); });
+    const out = [];
+    lista.forEach(a => {
+      if (usados.has(a)) return;
+      if (!ehArla(a) && a.origem === 'motorista' && a.criadoEm) { const par = (arlas[chave(a)] || []).find(x => !usados.has(x)); if (par) { usados.add(par); usados.add(a); a._arla = par; out.push(a); return; } }
+      a._arla = null; out.push(a);
+    });
+    return out;
+  },
+  stAbast(a) { const ST = { provisorio: ['⏳ aguardando fatura', 'amber'], conferido: ['✅ conferido', 'green'], expirado: ['sem fatura', 'gray'] }; return ST[a.status] || [a.status, 'gray']; },
+  /** Selo(s): um só quando diesel e Arla estão na mesma situação; senão um para cada. */
+  selosAbast(a) {
+    const s = this.stAbast(a), r = a._arla;
+    if (!r || r.status === a.status) return [h('span', { class: 'badge ' + s[1], text: s[0] })];
+    const sa = this.stAbast(r); return [h('span', { class: 'badge ' + s[1], text: 'Diesel: ' + s[0] }), h('span', { class: 'badge ' + sa[1], text: 'Arla: ' + sa[0] })];
+  },
+  txtArla(r) { return r ? 'Arla ' + (Number(r.litros) || 0).toLocaleString('pt-BR') + ' L · ' + fmtMoeda(Number(r.valor) || 0) : ''; },
   linhaAbast(a) {
-    const ST = { provisorio: ['⏳ aguardando fatura', 'amber'], conferido: ['✅ conferido', 'green'], expirado: ['sem fatura', 'gray'] }, s = ST[a.status] || [a.status, 'gray'];
-    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + a.produto }), h('small', { text: this.dia(a.data) + ' · ' + Number(a.litros).toLocaleString('pt-BR') + ' L · ' + fmtMoeda(Number(a.valor)) })), h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a), h('span', { class: 'badge ' + s[1], text: s[0] })));
+    const r = a._arla;
+    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + a.produto + (r ? ' + Arla 32' : '') }), h('small', { text: [this.dia(a.data), Number(a.litros).toLocaleString('pt-BR') + ' L · ' + fmtMoeda(Number(a.valor)), this.txtArla(r)].filter(Boolean).join(' · ') })),
+      h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a.fotoNota ? a : (r || a)), ...this.selosAbast(a)));
   },
 
   /* ---------- HISTÓRICO ---------- */
@@ -467,7 +490,7 @@ const Motorista = {
   historico(fonte) {
     const d = fonte || this.d(), ev = [], gest = !!fonte, gestor = gest && ['master', 'admin'].indexOf(this.d().perfil) >= 0 && !App.sessao.chefe;
     (d.checklists || []).forEach(c => ev.push({ t: 'checklist', ts: String(c.data).slice(0, 10) + ' ' + (c.hora || ''), el: () => gest ? this.linhaCheckGestao(c, gestor) : this.linhaCheck(c) }));
-    (d.abastecimentos || []).forEach(a => ev.push({ t: 'abastecimento', ts: String(a.data).slice(0, 10) + ' ' + (a.hora || ''), el: () => this.linhaAbast(a) }));
+    this.juntarArla(d.abastecimentos || []).forEach(a => ev.push({ t: 'abastecimento', ts: String(a.data).slice(0, 10) + ' ' + (a.hora || ''), el: () => this.linhaAbast(a) }));
     (d.ocorrencias || []).forEach(o => ev.push({ t: 'ocorrencia', ts: String(o.dataAbertura).slice(0, 10) + ' 99', el: () => this.linhaOc(o) }));
     (d.manutMotorista || []).forEach(x => ev.push({ t: 'manutencao', ts: String(x.criadoEm), el: () => gest ? this.linhaManutGestao(x, false) : this.linhaManut(x) }));
     (d.pontos || []).forEach(p => ev.push({ t: 'pontos', ts: String(p.dataHora), el: () => h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: p.descricao || p.evento }), h('small', { text: this.dia(p.dataHora) })), h('b', { class: Number(p.pontos) < 0 ? 'neg' : 'pos', text: (Number(p.pontos) > 0 ? '+' : '') + p.pontos + ' pts' })) }));
@@ -546,7 +569,7 @@ const Motorista = {
     return v && v.paradoDesde ? h('span', { class: 'tag-parado', text: '🚫 Parado' }) : null;
   },
   linhaOc(o, acao, comPlaca = true) {
-    const ST = { ABERTA: ['pendente', 'amber'], EM_ANDAMENTO: ['em andamento na oficina', 'blue'], AGUARDANDO: ['aguardando aprovação', 'gray'], DESCARTADA: ['descartada', 'gray'], RESOLVIDA: ['resolvida', 'green'] }, s = ST[String(o.status).toUpperCase()] || [o.status, 'gray'];
+    const ST = { ABERTA: ['pendente', 'amber'], EM_ANDAMENTO: ['em andamento na oficina', 'blue'], AGUARDANDO: ['aguardando aprovação', 'gray'], DESCARTADA: ['vista, sem reparo', 'gray'], RESOLVIDA: ['resolvida', 'green'] }, s = ST[String(o.status).toUpperCase()] || [o.status, 'gray'];
     const grave = o.prioridade === 'ALTA' || /sim/i.test(o.restringeCirculacao || '');
     return h('div', { class: 'oc-linha' + (grave && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO') ? ' grave' : '') },
       h('div', { class: 'oc-tx' }, h('b', { text: (grave ? '🚨 ' : '⚠️ ') + o.item + (comPlaca ? ' · ' + o.placa : '') }, this.paradoTag(o.placa)), h('p', { text: o.descricao || '' }),
@@ -612,11 +635,11 @@ const Motorista = {
     ocs.forEach(o => {
       escolha[o.id] = 'pendente';
       const seg = h('div', { class: 'oc-seg', role: 'radiogroup', 'aria-label': 'Situação de ' + o.item });
-      [['pendente', 'Pendente'], ['resolvido', 'Resolvido']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op ' + v + (v === 'pendente' ? ' on' : ''), role: 'radio', 'aria-checked': v === 'pendente' ? 'true' : 'false', text: t });
+      [['pendente', 'Pendente'], ['visto', 'Ok, visto'], ['resolvido', 'Resolvido']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op ' + v + (v === 'pendente' ? ' on' : ''), role: 'radio', 'aria-checked': v === 'pendente' ? 'true' : 'false', text: t });
         b.onclick = () => { escolha[o.id] = v; seg.querySelectorAll('.oc-op').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); }); }; seg.append(b); });
       corpo.append(h('div', { class: 'hist-lin oc-lin' }, h('div', {}, h('b', { text: '⚠️ ' + o.item }), h('small', { text: o.descricao })), decide ? seg : h('span', { class: 'badge ' + (o.prioridade === 'ALTA' ? 'red' : 'amber'), text: o.prioridade === 'ALTA' ? 'ruim' : 'atenção' })));
     });
-    if (ocs.length && decide) corpo.append(h('small', { class: 'hint', text: 'Pendente vai para a oficina (GF). Marque Resolvido no que já foi resolvido.' }));
+    if (ocs.length && decide) corpo.append(h('small', { class: 'hint', text: 'Pendente vai para a oficina (GF). Ok, visto: a gestão viu e não precisa de reparo. Resolvido: já foi consertado.' }));
     if (!ocs.length && !imp.length) corpo.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' }));
     // ---- itens que o caminhão não tem: o motorista marca "não tem", a gestão confirma (some dos próximos checklists) ----
     const naMot = (det.itens || []).filter(i => i.status === 'na').map(i => i.item), naSel = new Set((det.naoAplica || []).concat(naMot)), naPode = det.naPode || [];
@@ -640,7 +663,7 @@ const Motorista = {
       const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, falsoEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
       const enviar = async (decisao) => { ok.disabled = no.disabled = true;
         try {
-          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, resolvidas: ocs.filter(o => escolha[o.id] === 'resolvido').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
+          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, resolvidas: ocs.filter(o => escolha[o.id] === 'resolvido').map(o => o.id), descartar: ocs.filter(o => escolha[o.id] === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
           // a tela muda na hora; os dados completos chegam em segundo plano
           c.aprovacao = decisao === 'aprovar' ? 'APROVADO' : 'REJEITADO'; c.aprovadoPor = (App.sessao && App.sessao.nome) || ''; c.obsAprov = mot.value; if (r && r.calculo) c.pontos = r.calculo.total;
           m.fechar(); toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.abrirAba(App.aba); App.recarregar(true);
@@ -716,11 +739,10 @@ const Motorista = {
     return h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' })), h('span', { class: 'badge ' + s[1], text: s[0] }));
   },
   linhaAbastGestao(a) {
-    const ST = { provisorio: ['⏳ aguardando fatura', 'amber'], conferido: ['✅ conferido', 'green'], expirado: ['sem fatura', 'gray'] }, s = ST[a.status] || [a.status, 'gray'];
-    const l = Number(a.litros) || 0, v = Number(a.valor) || 0;
-    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + (a.produto || 'Diesel') + ' · ' + this.nomeMot(a.motoristaId) }),
-      h('small', { text: [this.dia(a.data) + (a.hora ? ' ' + String(a.hora).slice(0, 5) : ''), l ? l.toLocaleString('pt-BR') + ' L' : '', fmtMoeda(v), l && v ? fmtMoeda(v / l) + '/L' : '', Number(a.km) > 0 ? Number(a.km).toLocaleString('pt-BR') + ' km' : ''].filter(Boolean).join(' · ') })),
-      h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a), h('span', { class: 'badge ' + s[1], text: s[0] })));
+    const l = Number(a.litros) || 0, v = Number(a.valor) || 0, r = a._arla;
+    return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: a.placa + ' · ' + (a.produto || 'Diesel') + (r ? ' + Arla 32' : '') + ' · ' + this.nomeMot(a.motoristaId) }),
+      h('small', { text: [this.dia(a.data) + (a.hora ? ' ' + String(a.hora).slice(0, 5) : ''), l ? l.toLocaleString('pt-BR') + ' L' : '', fmtMoeda(v), l && v ? fmtMoeda(v / l) + '/L' : '', this.txtArla(r), Number(a.km) > 0 ? Number(a.km).toLocaleString('pt-BR') + ' km' : ''].filter(Boolean).join(' · ') })),
+      h('div', { class: 'ab-lin-dir' }, this.btNotaAbast(a.fotoNota ? a : (r || a)), ...this.selosAbast(a)));
   },
   linhaManutGestao(x, comNome = true) {
     const ST = { PENDENTE: ['⏳ aguardando aprovação', 'amber'], APROVADA: ['✅ aprovada', 'green'], RECUSADA: ['recusada', 'red'] }, st = ST[x.status] || [x.status, 'gray'];
@@ -748,10 +770,10 @@ const Motorista = {
     const chipsSt = h('div', { class: 'oc-st' }, ...Object.keys(ST).map(k => h('button', { type: 'button', class: 'oc-op' + (f.st === k ? ' on' : ''), text: ST[k][0], onclick: () => { f.st = k; refaz(); } })));
     const mids = Array.from(new Set(todas.map(x => String(x.motoristaId)))).filter(Boolean).map(id => ({ id, nome: this.nomeMot(id) !== '-' ? this.nomeMot(id) : nomeBonito((todas.find(x => String(x.motoristaId) === id) || {}).motoristaNome || id) })).sort((a, b) => a.nome.localeCompare(b.nome));
     const selMot = h('select', { class: 'lanc-mot', 'aria-label': 'Motorista', onchange: e => { f.mot = e.target.value; refaz(); } }, h('option', { value: '', text: 'Todos os motoristas' }), mids.map(m => h('option', { value: m.id, text: m.nome, selected: f.mot === m.id ? true : null })));
-    const l = todas.filter(x => (!f.placa || x.placa === f.placa) && (!f.mot || String(x.motoristaId) === f.mot) && ST[f.st][1](x));
-    const tot = ab ? l.reduce((t, a) => t + (Number(a.valor) || 0), 0) : l.reduce((t, x) => t + (Number(x.valor) || 0), 0), lit = ab ? l.reduce((t, a) => t + (Number(a.litros) || 0), 0) : 0;
+    const l0 = todas.filter(x => (!f.placa || x.placa === f.placa) && (!f.mot || String(x.motoristaId) === f.mot) && ST[f.st][1](x)), l = ab ? this.juntarArla(l0) : l0;
+    const tot = l0.reduce((t, a) => t + (Number(a.valor) || 0), 0), lit = ab ? l0.filter(a => !/arla/i.test(a.produto || '')).reduce((t, a) => t + (Number(a.litros) || 0), 0) : 0;
     const cx = h('div', { class: 'card' }, h('h2', { text: (ab ? 'Abastecimentos dos motoristas' : 'Manutenções dos motoristas') + (f.placa ? ' · ' + f.placa : '') }), chipsPl, h('div', { class: 'lanc-barra' }, chipsSt, selMot),
-      l.length ? h('p', { class: 'hint lanc-tot', text: l.length + (l.length > 1 ? ' lançamentos' : ' lançamento') + (ab ? ' · ' + lit.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' L' : '') + (tot ? ' · ' + fmtMoeda(tot) : '') }) : null);
+      l.length ? h('p', { class: 'hint lanc-tot', text: l.length + (l.length > 1 ? ' lançamentos' : ' lançamento') + (ab ? ' · ' + lit.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' L de diesel' : '') + (tot ? ' · ' + fmtMoeda(tot) : '') }) : null);
     if (!l.length) cx.append(h('div', { class: 'empty', text: ab ? 'Nenhum abastecimento com esse filtro.' : (f.st === 'pendentes' ? 'Nenhuma manutenção aguardando aprovação. ✅' : 'Nada com esse filtro.') }));
     l.slice(0, 200).forEach(x => cx.append(ab ? this.linhaAbastGestao(x) : this.linhaManutGestao(x)));
     if (l.length > 200) cx.append(h('p', { class: 'hint', text: 'Mostrando os 200 mais recentes. Use os filtros para achar os outros.' }));
