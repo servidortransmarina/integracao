@@ -1621,3 +1621,5 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .overlay .mei-modal .modal-buttons{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
 .overlay .mei-modal .btn-action{background:#38a169;color:#fff;border:none;padding:10px 16px;border-radius:6px;font-size:14px;cursor:pointer;font-weight:700;min-height:42px}
 .overlay .mei-modal .btn-orange{background:#dd6b20}.overlay .mei-modal .btn-blue{background:#3182ce}
+
+.cb-aviso-div{font-size:13px;line-height:1.45;margin:8px 0 0;background:#fffbeb;border:1px solid #fcd34d;color:#78350f}

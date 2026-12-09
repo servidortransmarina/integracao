@@ -121,8 +121,8 @@ const Comb = {
     const box = h('div', { class: 'cb-lanc' }, this.chipsFaturas(true));
     if (this.ocupado) { box.append(h('div', { class: 'cb-vazio mini' }, h('p', { text: 'Salvando a fatura…' }))); return box; }
     if (!f) { box.append(h('div', { class: 'cb-vazio mini' }, h('p', { text: 'Crie a fatura que chegou do posto para começar a lançar.' }), this.aberto ? h('button', { class: 'btn', type: 'button', text: '+ Fatura da segunda', onclick: () => this.editarFatura() }) : null)); return box; }
-    const refs = this.refsDe(f);
-    const info = [f.data ? 'Chegou ' + this.dt(f.data) : '', refs.length ? 'comparando com ' + refs.length + (refs.length > 1 ? ' faturas lidas' : ' fatura lida') + ' pelo robô (' + refs.map(r => 'e-mail de ' + this.dm(r)).join(', ') + ')' : f.de && f.ate ? 'abastecimentos de ' + this.periodo(f) + ' (sem fatura do robô ligada)' : 'sem período (não compara com o robô)'].filter(Boolean).join(' · ');
+    const refs = this.refsDe(f), dividida = refs.some(r => ((this.d.roboFaturas || []).find(x => x.ref === r) || { ligadas: [] }).ligadas.length > 1);
+    const info = [f.data ? 'Chegou ' + this.dt(f.data) : '', refs.length ? 'comparando com ' + refs.length + (refs.length > 1 ? ' faturas lidas' : ' fatura lida') + ' pelo robô (' + refs.map(r => 'e-mail de ' + this.dm(r)).join(', ') + ')' + (dividida ? ' · fatura do robô dividida: aqui só os cupons de ' + (f.de ? this.dm(f.de) : '…') + ' a ' + (f.ate ? this.dm(f.ate) : '…') : '') : f.de && f.ate ? 'abastecimentos de ' + this.periodo(f) + ' (sem fatura do robô ligada)' : 'sem período (não compara com o robô)'].filter(Boolean).join(' · ');
     const cab = h('div', { class: 'cb-fat-cab' }, h('h3', { text: this.nomeFat(f) }), h('span', { class: 'hint', text: info }),
       this.aberto ? h('button', { class: 'btn-link', type: 'button', text: 'Editar fatura', onclick: () => this.editarFatura(f) }) : null);
     box.append(cab);
@@ -323,15 +323,19 @@ const Comb = {
   /** Lista das faturas que o robô leu do e-mail: marcar quais são ESTA fatura (assim a semana seguinte nunca cai aqui). */
   listaRobo(f, de, ate) {
     const sel = new Set(this.refsDe(f)), todas = (this.d.roboFaturas || []), box = h('div', { class: 'cb-robo' });
-    const livres = todas.filter(r => !r.ligadaA || (f && r.ligadaA === f.id));
-    if (!f) livres.forEach(r => { if (!r.ligadaA && de.value && ate.value && r.de >= de.value && r.ate <= ate.value) sel.add(r.ref); });   // sugestão: cupons todos dentro do período
+    if (!f) todas.forEach(r => { if (!r.ligadaA && de.value && ate.value && r.de >= de.value && r.ate <= ate.value) sel.add(r.ref); });   // sugestão: cupons todos dentro do período
+    const aviso = h('p', { class: 'cb-aviso cb-aviso-div', hidden: true, text: '' });
+    const outrasDe = r => (r.ligadas || (r.ligadaA ? [r.ligadaA] : [])).filter(id => !f || id !== f.id).map(id => this.d.faturas.find(x => x.id === id)).filter(Boolean);
+    const avisar = () => { const ds = todas.filter(r => sel.has(r.ref) && outrasDe(r).length); aviso.hidden = !ds.length;
+      aviso.textContent = ds.length ? 'Dividindo a fatura do robô com: ' + ds.map(r => outrasDe(r).map(o => this.nomeFat(o) + ' (' + this.periodo(o) + ')').join(', ')).join(' · ') + '. Cada cupom entra só na fatura do seu período: ajuste o "Abastecimentos de/até" acima para não cruzar com a outra.' : ''; };
     if (!todas.length) box.append(h('p', { class: 'hint', text: 'O robô ainda não leu nenhuma fatura com essa identificação (começa nas próximas que chegarem no e-mail). Até lá, a comparação usa o período acima.' }));
     todas.slice(0, 12).forEach(r => {
-      const outra = r.ligadaA && (!f || r.ligadaA !== f.id), fat = outra ? this.d.faturas.find(x => x.id === r.ligadaA) : null;
-      const cb = h('input', { type: 'checkbox', checked: sel.has(r.ref) ? true : null, disabled: outra ? true : null, onchange: e => { if (e.target.checked) sel.add(r.ref); else sel.delete(r.ref); } });
-      box.append(h('label', { class: 'cb-robo-i' + (outra ? ' off' : '') }, cb, h('span', {}, h('b', { text: (r.posto ? r.posto + ' · ' : '') + 'E-mail de ' + this.dt(r.ref.slice(0, 10)) + ' ' + r.ref.slice(11, 16) }), h('small', { text: r.ref.slice(19) }),
-        h('small', { text: r.cupons + ' cupons · abastecimentos de ' + this.dm(r.de) + ' a ' + this.dm(r.ate) + ' · frota ' + fmtMoeda(r.frota) + (outra ? ' · já é da ' + (fat ? this.nomeFat(fat) : 'outra fatura') : '') }))));
+      const os = outrasDe(r), outra = os.length > 0;
+      const cb = h('input', { type: 'checkbox', checked: sel.has(r.ref) ? true : null, onchange: e => { if (e.target.checked) sel.add(r.ref); else sel.delete(r.ref); const lb = e.target.closest('label'); if (lb && outra) lb.classList.toggle('off', !e.target.checked); avisar(); } });
+      box.append(h('label', { class: 'cb-robo-i' + (outra && !sel.has(r.ref) ? ' off' : '') }, cb, h('span', {}, h('b', { text: (r.posto ? r.posto + ' · ' : '') + 'E-mail de ' + this.dt(r.ref.slice(0, 10)) + ' ' + r.ref.slice(11, 16) }), h('small', { text: r.ref.slice(19) }),
+        h('small', { text: r.cupons + ' cupons · abastecimentos de ' + this.dm(r.de) + ' a ' + this.dm(r.ate) + ' · frota ' + fmtMoeda(r.frota) + (outra ? ' · já é da ' + os.map(o => this.nomeFat(o) + ' (' + this.periodo(o) + ')').join(', ') + ' — marque para dividir por período' : '') }))));
     });
+    box.append(aviso); avisar();
     return { el: box, valor: () => Array.from(sel) };
   },
   editarFatura(f) {

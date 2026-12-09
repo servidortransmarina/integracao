@@ -128,7 +128,8 @@ th { color: var(--dim); font-size: 11px; text-transform: uppercase; font-weight:
 .kpi .label { color: var(--dim); font-size: 11px; text-transform: uppercase; margin-bottom: 8px; font-weight: 600; }
 .kpi .value { font-size: 24px; font-weight: bold; color: #111827; }
 
-.overlay { display: none; position: fixed; inset: 0; background: rgba(17, 24, 39, 0.6); align-items: center; justify-content: center; z-index: 999; backdrop-filter: blur(2px); }
+/* sem backdrop-filter: o desfoque do fundo era refeito a cada quadro ao rolar a janela e travava a rolagem em PC/celular mais simples */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(17, 24, 39, 0.64); align-items: center; justify-content: center; z-index: 999; }
 .overlay.show { display: flex; }
 .modal { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; width: 100%; max-width: 440px; max-height: 88vh; overflow: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
