@@ -202,7 +202,7 @@ function pneusPost(action, data) {
 }
 function aplicarRespostaPneus(r) {
   (r.pneus || []).forEach(p => { const i = db.pneus.findIndex(x => x.codigo === p.codigo); if (i >= 0) db.pneus[i] = p; else db.pneus.push(p); });
-  (r.movs || []).forEach(m => db.movPneus.push(m));
+  (r.movs || []).forEach(m => { const i = m.id ? db.movPneus.findIndex(x => x.id === m.id) : -1; if (i >= 0) db.movPneus[i] = Object.assign({}, db.movPneus[i], m); else db.movPneus.push(m); });
   if (r.removido) db.pneus = db.pneus.filter(p => p.codigo !== r.removido);
 }
 async function pneusApi(action, data, msgOk) {
@@ -499,6 +499,9 @@ function abrirModalPneu(codigo, pre) {
   set('pnMarca', p ? p.marca : ''); set('pnModelo', p ? p.modelo : ''); set('pnMedida', p ? p.medida : '');
   set('pnRecap', p ? p.recapagens : 0); set('pnKmRodado', ''); set('pnObs', p ? p.obs : '');
   document.getElementById('pnNovoWrap').style.display = p ? 'none' : 'block';
+  { const mont = !!(p && p.status === 'montado'), v = mont ? db.veiculos.find(x => x.placa === p.placa) : null;
+    document.getElementById('pnKmMontWrap').style.display = mont ? '' : 'none'; set('pnKmMont', mont && p.kmMontagem ? Number(p.kmMontagem).toLocaleString('pt-BR') : '');
+    document.getElementById('pnKmMontDica').textContent = mont ? 'Montado em ' + p.placa + ' (' + p.posicao + '). Corrija se foi montado com o KM errado.' + (v && v.kmAtual ? ' KM atual do caminhão: ' + Number(v.kmAtual).toLocaleString('pt-BR') + '.' : '') : ''; }
   pnDestinosLinhas = []; pnDestinosMontar();
   // vindo de uma manutenção: já preenchido e todos montados no caminhão dela (dá para trocar)
   const av = document.getElementById('pnAviso'); av.hidden = !(pre && pre.aviso); av.textContent = pre && pre.aviso || '';
@@ -556,7 +559,11 @@ async function salvarPneuModal() {
   if (pneuEditCodigo && !dados.codigo) return toast('Informe o código do pneu.', true);
   if (!pneuEditCodigo) { const q = parseInt(g('pnQtd'), 10); if (!(q >= 1 && q <= 50)) return toast('Quantidade deve ser de 1 a 50.', true); dados.quantidade = q; }
   let ok;
-  if (pneuEditCodigo) { dados.codigo = pneuEditCodigo; ok = await pneusApi('updatePneu', dados, 'Pneu atualizado.'); }
+  if (pneuEditCodigo) {
+    dados.codigo = pneuEditCodigo;
+    if (document.getElementById('pnKmMontWrap').style.display !== 'none' && g('pnKmMont') !== '') { const n = parseNumeroBR(g('pnKmMont')); if (isNaN(n) || n < 0) return toast('KM da montagem inválido.', true); dados.kmMontagem = n; }
+    ok = await pneusApi('updatePneu', dados, 'Pneu atualizado.');
+  }
   else {
     const rodado = g('pnKmRodado'); if (rodado !== '') { const n = parseNumeroBR(rodado); if (isNaN(n) || n < 0) return toast('KM já rodado inválido.', true); dados.kmRodado = n; }
     const destinos = [];
