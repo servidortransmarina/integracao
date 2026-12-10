@@ -1294,6 +1294,10 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .os-resolvidos .alert-card{margin:0}
 .os-resolvidos .mais-resolvidos{grid-column:1/-1}
 .oc-andando{color:#c2410c;font-weight:700}
+/* mesmo problema relatado de novo */
+.oc-rep{display:inline-block;margin:0 4px;padding:1px 7px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:.78em;font-weight:700;white-space:nowrap;vertical-align:middle}
+.oc-bts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.oc-apagar{min-width:36px}
 .oc-cp-placas{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;max-height:38vh;overflow:auto;padding:2px}
 .oc-cp-placa{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-weight:600;font-size:13px;cursor:pointer}
 .oc-cp-placa input{margin:0}

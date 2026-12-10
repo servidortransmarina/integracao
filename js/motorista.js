@@ -600,11 +600,16 @@ const Motorista = {
     const v = ((typeof db !== 'undefined' && db.veiculos) || []).find(x => x.placa === placa);
     return v && v.paradoDesde ? h('span', { class: 'tag-parado', text: '🚫 Parado' }) : null;
   },
+  /** O mesmo problema de novo: "2ª vez" (somado na que estava aberta) ou "Voltou" (já tinha sido resolvido há pouco). */
+  seloRep(o) {
+    const n = Number(o.vezes) || 1, t = n > 1 ? n + 'ª vez' : o.reincidencia ? 'Voltou' : '';
+    return t ? h('span', { class: 'oc-rep', title: n > 1 ? 'Relatado ' + n + ' vezes' : o.reincidencia, text: '🔁 ' + t }) : null;
+  },
   linhaOc(o, acao, comPlaca = true) {
     const ST = { ABERTA: ['pendente', 'amber'], EM_ANDAMENTO: ['em andamento na oficina', 'blue'], AGUARDANDO: ['aguardando aprovação', 'gray'], DESCARTADA: ['vista, sem reparo', 'gray'], RESOLVIDA: ['resolvida', 'green'] }, s = ST[String(o.status).toUpperCase()] || [o.status, 'gray'];
     const grave = o.prioridade === 'ALTA' || /sim/i.test(o.restringeCirculacao || '');
     return h('div', { class: 'oc-linha' + (grave && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO') ? ' grave' : '') },
-      h('div', { class: 'oc-tx' }, h('b', { text: (grave ? '🚨 ' : '⚠️ ') + o.item + (comPlaca ? ' · ' + o.placa : '') }, this.paradoTag(o.placa)), h('p', { text: o.descricao || '' }),
+      h('div', { class: 'oc-tx' }, h('b', { text: (grave ? '🚨 ' : '⚠️ ') + o.item + (comPlaca ? ' · ' + o.placa : '') }, this.seloRep(o), this.paradoTag(o.placa)), h('p', { text: o.descricao || '' }),
         h('small', { text: [this.dia(o.dataAbertura), o.origem === 'relato' ? 'defeito relatado' : 'checklist', App.sessao.perfil === 'motorista' && /sim/i.test(o.restringeCirculacao || '') ? 'você indicou que não roda' : '', o.resolucao || ''].filter(Boolean).join(' · ') })),
       h('div', { class: 'oc-lado' }, h('span', { class: 'badge ' + s[1], text: s[0] }), acao || null));
   },
@@ -837,7 +842,9 @@ const Motorista = {
     l.forEach(o => {
       const st = String(o.status).toUpperCase(), btn = !pode ? null : st === 'ABERTA' || st === 'EM_ANDAMENTO' ? h('button', { class: 'btn small', type: 'button', text: 'Resolvido', onclick: () => abrirResolverOcorrencia(o, () => App.recarregar(true)) })
         : (st === 'RESOLVIDA' || st === 'DESCARTADA') ? h('button', { class: 'btn small secondary', type: 'button', text: 'Reabrir', onclick: () => acao('reabrirOcorrencia', o, 'Reaberta: voltou para pendente no GF.') }) : null;
-      cx.append(this.linhaOc(o, btn, !f.placa));
+      const gest = ['master', 'admin'].indexOf(this.d().perfil) >= 0 && !App.sessao.chefe && st !== 'AGUARDANDO';
+      const apaga = gest ? h('button', { class: 'btn small secondary oc-apagar', type: 'button', title: 'Apagar ocorrência', 'aria-label': 'Apagar ocorrência', text: '🗑', onclick: () => apagarOcorrenciaGF(o.id, o) }) : null;
+      cx.append(this.linhaOc(o, btn || apaga ? h('div', { class: 'oc-bts' }, apaga, btn) : null, !f.placa));
     });
     raiz.append(cx); return raiz;
   },

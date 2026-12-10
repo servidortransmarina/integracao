@@ -97,7 +97,7 @@ function normalizarDadosDaPlanilha(raw) {
     descricao: String(m.descricao || m['descrição'] || m['Descricao'] || m['Descrição'] || m['descriçao'] || m['Descriçao'] || '').trim(),
     km: Number(m.km) || 0, data: formatarDataPlanilhaParaISO(m.data), valor: Number(m.valor) || 0, observacao: m.observacao || '', nome: m.nome || m['Nome'] || m.responsavel || '',
     classe: String(m.classe || '').toLowerCase(), nota: String(m.nota || ''), garantia: String(m.garantia || ''),
-    criadoEmTxt: String(m.criadoEm || ''), criadoPor: String(m.criadoPor || ''), alteradoEm: String(m.alteradoEm || ''),
+    criadoEmTxt: String(m.criadoEm || ''), criadoPor: String(m.criadoPor || ''), alteradoEm: String(m.alteradoEm || ''), ocorrenciaId: String(m.ocorrenciaId || ''),
     lote: String(m.lote || ''), oficina: String(m.oficina || ''), notaNum: String(m.notaNum || ''), valorPecas: Number(m.valorPecas) || 0
   }));
   const limites = {};
@@ -767,7 +767,7 @@ function abrirNotaServicos(op) {
   const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag');
   const lista = h('div', { class: 'nt-linhas' }), rodape = h('div', { class: 'nt-soma' }), msg = h('div', { class: 'msg' });
   const salvar = h('button', { type: 'button', class: 'btn', text: 'Salvar' }), rows = [];
-  const soResolver = oc ? h('button', { type: 'button', class: 'btn secondary', text: 'Só marcar como resolvida', title: 'Resolve a ocorrência sem lançar nada no histórico' }) : null;
+  const soResolver = oc ? h('button', { type: 'button', class: 'btn secondary', text: 'Só marcar como resolvida', title: 'Resolve a ocorrência e registra no histórico do caminhão, sem valor' }) : null;
   const parse = x => { const n = parseNumeroBR(x); return isNaN(n) ? 0 : n; };
   const ehAg = () => modo.value === 'agendar';
   // Cada serviço: mão de obra + peças. Com o total da nota preenchido, vale também a forma antiga: o valor do serviço já com as
@@ -851,7 +851,7 @@ function abrirNotaServicos(op) {
   modo.addEventListener('change', () => { corpo.querySelector('.nt-tit b').textContent = ehAg() ? 'O que vai ser feito' : 'O que foi feito'; });
   if (soResolver) soResolver.onclick = async () => {
     const feito = rows.map(r => r.serv.value.trim()).filter(Boolean).join(', ');
-    if (rows.some(r => parse(r.valor.value) > 0 || (r.ed && r.ed.quantas())) && !(await confirmarCustom('Só marcar como resolvida?', 'Você preencheu valor ou peças. Marcando só como resolvida, NADA vai para o histórico do caminhão. Continuar?'))) return;
+    if (rows.some(r => parse(r.valor.value) > 0 || (r.ed && r.ed.quantas())) && !(await confirmarCustom('Só marcar como resolvida?', 'Você preencheu valor ou peças. Marcando só como resolvida, vai para o histórico do caminhão SEM valor e sem as peças. Continuar?'))) return;
     soResolver.disabled = true;
     try { await apiPost('resolverOcorrencia', { id: oc.id, resolucao: feito }); md.fechar(); oc.status = 'RESOLVIDA'; oc.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); oc.resolvidoPor = GF.nome();
       toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }
@@ -1444,7 +1444,9 @@ function resolverOcorrenciaGF(id) {
     Usado no GF, no quadro de OS e na tela de Ocorrências do Fleet. */
 function abrirResolverOcorrencia(o, depois) {
   const d = (typeof App !== 'undefined' && App.dados) || {}, m = (d.motoristas || []).find(x => x.id === o.motoristaId);
-  abrirNotaServicos({ placa: o.placa, ocorrencia: Object.assign({}, o, { motoristaNome: m ? m.nome : '', dataHora: o.dataAbertura }), depois: () => { if (o.status !== 'RESOLVIDA') { o.status = 'RESOLVIDA'; o.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); o.resolvidoPor = GF.nome(); } if (depois) depois(); } });
+  abrirNotaServicos({ placa: o.placa, ocorrencia: Object.assign({}, o, { motoristaNome: m ? m.nome : '', dataHora: o.dataAbertura }), depois: () => { if (o.status !== 'RESOLVIDA') { o.status = 'RESOLVIDA'; o.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); o.resolvidoPor = GF.nome(); } if (depois) depois();
+    // a OS do item pode ter sido concluída e o caminhão liberado no servidor: traz a situação nova
+    if (typeof App !== 'undefined' && App.recarregar) App.recarregar(true); } });
 }
 /** Ocorrência: a oficina começou (ou parou) de mexer. Fica na coluna "Em andamento" do quadro. */
 function andamentoOcorrenciaGF(id, liga) {
@@ -1489,12 +1491,26 @@ function copiarOcorrenciaGF(id) {
     } catch (e) { ok.disabled = false; ok.textContent = '📋 Copiar'; mensagem(msg, e.message); }
   };
 }
+/** Selo de "mesmo problema de novo": Nª vez (somada na que estava aberta) ou voltou depois de resolvida. */
+function seloRepeticao(o) {
+  const n = Number(o.vezes) || 1, t = n > 1 ? n + 'ª vez' : o.reincidencia ? 'Voltou' : '';
+  return t ? `<span class="oc-rep" title="${escAttr(n > 1 ? 'O mesmo problema foi relatado ' + n + ' vezes' + (o.ultimoRelato ? ', o último em ' + fmtQuando(o.ultimoRelato) : '') : o.reincidencia)}">🔁 ${t}</span> ` : '';
+}
+/** Gestão apaga a ocorrência (engano ou duplicada): sai da lista, das OS e do histórico do caminhão. */
+async function apagarOcorrenciaGF(id, obj) {
+  const o = obj || ((App.dados || {}).ocorrencias || []).find(x => x.id === id); if (!o) return;
+  const mt = await pedirTextoCustom('Apagar ocorrência', o.placa + ' · ' + (o.item || 'Ocorrência') + '\nEla some da lista, das OS e do histórico do caminhão. Não dá para desfazer.\nPor que apagar? (fica registrado)');
+  if (mt === null) return; if (String(mt).trim().length < 3) return toast('Escreva o motivo.', true);
+  try { const r = await apiPost('excluirOcorrencia', { id, motivo: String(mt).trim() }); toast('Ocorrência apagada' + (r && r.osApagadas ? ' (e ' + r.osApagadas + ' OS)' : '') + (r && r.liberou ? '. ' + o.placa + ' liberado.' : '.')); App.recarregar(true); }
+  catch (e) { toast(e.message, true); }
+}
 function reabrirOcorrenciaGF(id) {
   const d = App.dados, o = (d.ocorrencias || []).find(x => x.id === id); if (!o) return;
   const antes = { status: o.status, resolvidoEm: o.resolvidoEm, resolvidoPor: o.resolvidoPor };
   o.status = 'ABERTA'; o.resolvidoEm = ''; o.resolvidoPor = '';
+  const semValor = db.manutencoes.filter(m => m.ocorrenciaId === id && !m.valor); db.manutencoes = db.manutencoes.filter(m => semValor.indexOf(m) < 0);
   renderTelaAtual(); toast('Ocorrência reaberta: voltou para pendente.');
-  execBackground(async () => { try { await apiPost('reabrirOcorrencia', { id }); } catch (e) { Object.assign(o, antes); renderTelaAtual(); throw e; } }, 'Não foi possível reabrir a ocorrência');
+  execBackground(async () => { try { await apiPost('reabrirOcorrencia', { id }); } catch (e) { Object.assign(o, antes); db.manutencoes = db.manutencoes.concat(semValor); renderTelaAtual(); throw e; } }, 'Não foi possível reabrir a ocorrência');
 }
 function marcarAnalise(id) { alterarAlerta(id, 'analise'); }
 function reabrirAlerta(id) { alterarAlerta(id, 'ativo'); }
@@ -1628,9 +1644,10 @@ function montarCardOcorrencia(o, comPlaca) {
   const botao = resolvida ? bt('Reabrir', `reabrirOcorrenciaGF('${id}')`, 'secondary')
     : (andando ? bt('Voltar', `andamentoOcorrenciaGF('${id}', false)`, 'secondary') : bt('Em andamento', `andamentoOcorrenciaGF('${id}', true)`, 'secondary'))
       + bt('Resolvido', `resolverOcorrenciaGF('${id}')`) + bt('⏸️ Pendente', `itemPendente('oc', '${id}')`, 'secondary') + bt('📋 Copiar', `copiarOcorrenciaGF('${id}')`, 'secondary');
-  return `<div class="alert-card ${resolvida ? 'resolvido' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${escHtml(o.item || 'Ocorrência')}</div>
+  const apagar = GF.perfil() !== 'mecanico' ? `<button class="btn small secondary oc-apagar" title="Apagar ocorrência" aria-label="Apagar ocorrência" onclick="apagarOcorrenciaGF('${id}')">🗑</button>` : '';
+  return `<div class="alert-card ${resolvida ? 'resolvido' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${seloRepeticao(o)}${escHtml(o.item || 'Ocorrência')}</div>
     <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}</div>`}</div>
-    <div class="alert-actions">${botao}</div></div>`;
+    <div class="alert-actions">${botao}${apagar}</div></div>`;
 }
 function montarCardOcorrencias(placa, soSeTiver) {
   const lista = ocorrenciasAbertas().filter(o => o.placa === placa).sort((a, b) => (ocorrenciaGrave(b) - ocorrenciaGrave(a)) || String(b.dataAbertura).localeCompare(String(a.dataAbertura)));
@@ -1675,7 +1692,8 @@ function quadroAlertas(termoLimpo) {
   const baseAlertas = db.alertas.filter(a => a.tipo !== 'Registro de KM' && bate(a.placa + ' ' + nomeTipo(a.tipo)));
   const g = { atrasado: [], pendente: [], andamento: [], resolvido: [] };
   baseAlertas.forEach(a => g[grupoAlerta(a)].push(a));
-  const resolvidos = db.manutencoes.filter(m => m.descricao !== 'Registro de KM' && m.tipo !== 'abastecimento')
+  // ocorrência marcada como resolvida sem valor: o card dela (com Reabrir) já está na lista; o registro R$ 0 do histórico não repete
+  const resolvidos = db.manutencoes.filter(m => m.descricao !== 'Registro de KM' && m.tipo !== 'abastecimento' && !(m.ocorrenciaId && !m.valor))
     .map(m => ({ id: m.id, placa: m.placa, tipo: m.tipo === 'outro' ? m.descricao : m.tipo, status: 'resolvido', dataResolucao: m.data, nome: m.nome })).filter(a => bate(a.placa + ' ' + a.tipo));
   const todasOcs = ((typeof App !== 'undefined' && App.dados && App.dados.ocorrencias) || []).filter(o => bate(o.placa + ' ' + o.item + ' ' + o.descricao));
   const st = o => String(o.status || '').toUpperCase(), ordOc = (a, b) => (CRITS[critDe('ocorrencia', a)].n - CRITS[critDe('ocorrencia', b)].n) || String(b.dataAbertura).localeCompare(String(a.dataAbertura));
