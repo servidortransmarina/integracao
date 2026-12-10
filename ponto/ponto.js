@@ -2134,15 +2134,13 @@ function construirImagemResumo(tipo) {
   const ehBanco=tipo==='banco',periodo=obterPeriodoResumo();
   if(ehBanco&&!periodo.valido)throw Error(periodo.alerta);
   const linhas=ehBanco?resumoBancoLinhas(periodo):[];
-  // No PNG do grupo, ocultar SOMENTE linhas com saldo mensal incompleto.
-  // Ex.: Wagner: NOV sem leitura; não existe cálculo confiável dos dias de folga.
-  // A tabela do site continua exibindo essas pessoas como SEM DADOS para conferência.
-  // Nunca substituir um mês desconhecido por 00:00 ou dias de folga por zero.
-  const linhasImagem=ehBanco?linhas.filter(r=>r.dias!==null):[];
+  // No PNG do grupo entram TODOS os funcionários. Mês sem leitura confiável aparece como "SEM DADOS"
+  // e os dias de folga como "—": nunca substituir um mês desconhecido por 00:00 ou dias de folga por zero.
+  const linhasImagem=ehBanco?linhas:[];
   const grupos=ehBanco?agruparResumoParaImagem(linhasImagem):[];
   // Para a imagem continuar legível, o ranking tem o MESMO top 15 da tabela e do gráfico.
   const lista=ehBanco?linhasImagem:rankingParaCompartilhar();
-  if(!lista.length)throw Error(ehBanco?'Não há funcionários com os três saldos válidos para compartilhar. Confira a sincronização.':'Não há registros para compartilhar.');
+  if(!lista.length)throw Error(ehBanco?'Não há funcionários para compartilhar. Confira os filtros e a sincronização.':'Não há registros para compartilhar.');
   const canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d');
   if(!ctx)throw Error('Seu navegador não oferece suporte à geração de imagens.');
@@ -2213,15 +2211,15 @@ function construirImagemResumo(tipo) {
         const ordem=[2,1,0];
         ordem.forEach((idx,colIdx)=>{
           const m=r.mesesResumo[idx];
-          const txt=m.min===null?' - ':horas(m.min);
-          ctx.fillStyle=m.min===null?'#666666':m.min<0?'#c62828':m.min>0?'#0b8f3e':'#333333';
-          ctx.font='700 12px Arial';ctx.textAlign='center';
+          const txt=!m.incluido?'—':m.min===null?'SEM DADOS':horas(m.min);
+          ctx.fillStyle=m.min===null||!m.incluido?'#777777':m.min<0?'#c62828':m.min>0?'#0b8f3e':'#333333';
+          ctx.font=m.min===null&&m.incluido?'700 10px Arial':'700 12px Arial';ctx.textAlign='center';
           ctx.fillText(txt,pos+widths[colIdx+1]/2,y+19);
           pos+=widths[colIdx+1];
         });
         ctx.textAlign='center';
         ctx.fillStyle=destaque?'#000000':'#2d2d2d';ctx.font='700 17px Arial';
-        ctx.fillText(r.dias===null?'':String(r.dias),pos+widths[4]/2,y+20);
+        ctx.fillText(r.dias===null?'—':String(r.dias),pos+widths[4]/2,y+20);
         ctx.textAlign='left';
         y+=rowH;
       }

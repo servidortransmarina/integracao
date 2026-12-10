@@ -1,7 +1,20 @@
 /* Telas de acesso: entrar, criar conta (e-mail → código → dados), recuperar senha. */
 const Auth = {
   telas: {},
-  mostrar(nome) { const raiz = limpar($('#authBox')); raiz.append(this.telas[nome]()); const i = $('input', raiz); if (i && window.innerWidth > 820) i.focus(); },
+  mostrar(nome) {
+    // saiu para pegar o código no e-mail e o celular fechou o site? volta direto para a etapa do código (vale 10 min)
+    if (nome === 'entrar' && !this._retomou) { this._retomou = true; const p = this.pendente(); if (p) nome = p.tela; }
+    const raiz = limpar($('#authBox')); raiz.append(this.telas[nome]()); const i = $('input:not([readonly])', raiz); if (i && window.innerWidth > 820) i.focus();
+  },
+  /** Código pedido há menos de 10 min (criar conta ou recuperar senha): { tela, email, t }. Só o e-mail fica guardado, nada de CPF ou senha. */
+  pendente() { try { const p = JSON.parse(localStorage.getItem('trm.authPend')); return p && Date.now() - p.t < 10 * 60000 && (p.tela === 'cadastro' || p.tela === 'recuperar') ? p : null; } catch (e) { return null; } },
+  marcarPendente(tela, email) { try { if (tela) localStorage.setItem('trm.authPend', JSON.stringify({ tela, email, t: Date.now() })); else localStorage.removeItem('trm.authPend'); } catch (e) { /* privado: segue sem */ } },
+  /** Na tela do código: se já tinha pedido o código há pouco, mostra a etapa 2 com o e-mail e um aviso. */
+  retomar(tela, email, passo2, m, bEnviar) {
+    const p = this.pendente(); if (!p || p.tela !== tela) return;
+    email.value = p.email; email.readOnly = true; passo2.hidden = false; bEnviar.textContent = 'Enviar o código de novo'; bEnviar.className = 'btn secondary block';
+    mensagem(m, 'Já enviamos um código para ' + p.email + ' às ' + new Date(p.t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Digite o código abaixo (vale 10 minutos).', 'ok');
+  },
 
   cartao(titulo, sub, ...filhos) {
     return h('div', { class: 'auth-card' },
@@ -61,7 +74,7 @@ Auth.telas.cadastro = () => {
   const bFim = h('button', { class: 'btn block', type: 'submit', text: 'Solicitar cadastro' });
   bEnviar.onclick = async () => {
     mensagem(m, ''); bEnviar.disabled = true;
-    try { await API.chamar('solicitarCodigoCadastro', { email: email.value.trim() }, { semExpirar: true }); passo2.hidden = false; email.readOnly = true;
+    try { await API.chamar('solicitarCodigoCadastro', { email: email.value.trim() }, { semExpirar: true }); passo2.hidden = false; email.readOnly = true; Auth.marcarPendente('cadastro', email.value.trim());
       mensagem(m, 'Se o e-mail puder ser usado, enviamos um código (vale 10 minutos).', 'ok'); cod.focus(); }
     catch (err) { mensagem(m, err.message); }
     bEnviar.disabled = false;
@@ -88,11 +101,12 @@ Auth.telas.cadastro = () => {
     if (s1.value !== s2.value) return mensagem(m, 'As senhas não conferem.');
     bFim.disabled = true;
     try { const r = await API.chamar('concluirCadastro', { email: email.value.trim(), codigo: cod.value.trim(), nome: nome.value.trim(), cpf: cpf.value, senha: s1.value }, { semExpirar: true });
-      Auth._usuarioNovo = r.usuario; guardarLogin(oculto, r.usuario, s1.value); Auth.mostrar('cadastroOk'); }
+      Auth._usuarioNovo = r.usuario; Auth.marcarPendente(''); guardarLogin(oculto, r.usuario, s1.value); Auth.mostrar('cadastroOk'); }
     catch (err) { mensagem(m, err.message); }
     bFim.disabled = false;
   } }, oculto, campo('E-mail', email), bEnviar, m, passo2,
-    h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: '← Voltar ao login', onclick: () => Auth.mostrar('entrar') })));
+    h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: '← Voltar ao login', onclick: () => { Auth.marcarPendente(''); Auth.mostrar('entrar'); } })));
+  Auth.retomar('cadastro', email, passo2, m, bEnviar);
   return Auth.cartao('Criar conta', 'O administrador aprova seu acesso', f);
 };
 
@@ -104,14 +118,14 @@ Auth.telas.cadastroOk = () => Auth.cartao('Cadastro enviado', 'Aguarde a aprova�
 Auth.telas.recuperar = () => {
   const oculto = campoLoginOculto();
   const email = h('input', { type: 'email', name: 'email', autocomplete: 'email', autocapitalize: 'none' });
-  const cod = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code' });
+  const cod = h('input', { type: 'text', inputmode: 'numeric', maxlength: '6', autocomplete: 'one-time-code', placeholder: '000000' });
   const s1 = h('input', { type: 'password', autocomplete: 'new-password' }), s2 = h('input', { type: 'password', autocomplete: 'new-password' });
   const m = h('div', { class: 'msg' }), passo2 = h('div', { hidden: true });
   const bEnviar = h('button', { class: 'btn block', type: 'button', text: 'Enviar código por e-mail' });
   const bFim = h('button', { class: 'btn block', type: 'submit', text: 'Definir nova senha' });
   bEnviar.onclick = async () => {
     mensagem(m, ''); bEnviar.disabled = true;
-    try { await API.chamar('solicitarRecuperacao', { email: email.value.trim() }, { semExpirar: true }); passo2.hidden = false; email.readOnly = true;
+    try { await API.chamar('solicitarRecuperacao', { email: email.value.trim() }, { semExpirar: true }); passo2.hidden = false; email.readOnly = true; Auth.marcarPendente('recuperar', email.value.trim());
       mensagem(m, 'Se houver uma conta com esse e-mail, enviamos um código (vale 10 minutos).', 'ok'); cod.focus(); }
     catch (err) { mensagem(m, err.message); }
     bEnviar.disabled = false;
@@ -122,12 +136,13 @@ Auth.telas.recuperar = () => {
     if (passo2.hidden) { bEnviar.click(); return; }          // Enter no campo de e-mail: envia o código (antes tentava definir uma senha vazia)
     if (s1.value !== s2.value) return mensagem(m, 'As senhas não conferem.');
     bFim.disabled = true;
-    try { const r = await API.chamar('redefinirSenha', { email: email.value.trim(), codigo: cod.value.trim(), senha: s1.value }, { semExpirar: true }); guardarLogin(oculto, r.usuario, s1.value);
+    try { const r = await API.chamar('redefinirSenha', { email: email.value.trim(), codigo: cod.value.trim(), senha: s1.value }, { semExpirar: true }); guardarLogin(oculto, r.usuario, s1.value); Auth.marcarPendente('');
       toast(r.usuario ? 'Senha definida. Seu usuário é ' + r.usuario + '.' : 'Senha definida. Faça login.'); Auth._usuarioNovo = r.usuario || ''; Auth.mostrar('entrar'); }
     catch (err) { mensagem(m, err.message); }
     bFim.disabled = false;
   } }, oculto, campo('E-mail da conta', email), bEnviar, m, passo2,
-    h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: '← Voltar ao login', onclick: () => Auth.mostrar('entrar') })));
+    h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: '← Voltar ao login', onclick: () => { Auth.marcarPendente(''); Auth.mostrar('entrar'); } })));
+  Auth.retomar('recuperar', email, passo2, m, bEnviar);
   return Auth.cartao('Recuperar acesso', 'Também serve para o primeiro acesso de quem foi convidado', f);
 };
 

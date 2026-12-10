@@ -31,6 +31,7 @@ const API = {
   explicar(msg) {
     const m = String(msg || '');
     if (/não encontrad[oa]\.$/i.test(m) && m.length < 60) return m + ' Talvez alguém tenha acabado de mudar ou excluir: atualize a tela (F5 no computador; no celular, puxe a tela para baixo) e tente de novo.';
+    if (/^Muita gente salvando/.test(m)) return 'O sistema ficou ocupado por mais de um minuto (provavelmente uma tarefa automática). Nada foi salvo: espere um pouco e toque em salvar de novo.';
     if (m === 'Sem acesso.') return 'Sua conta não tem acesso a esta função. Se precisar, peça ao administrador para liberar.';
     if (m === 'Você não tem permissão para esta operação.') return 'Seu perfil não pode fazer isto. Se precisar, peça a um administrador.';
     if (m === 'Placa inválida.') return 'Placa inválida: use o formato ABC1234 ou ABC1D23.';
@@ -77,9 +78,14 @@ const API = {
     const mudo = fundo || (opc && opc.mudo); if (!mudo) this.barra(1);
     if (!fundo) { this._frente++; this.marco++; }
     try {
-      const resp = await fetch(window.TRM_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow' });
-      r = await resp.json();
+      // "Muita gente salvando": o servidor não conseguiu a vez e NÃO gravou nada — tenta de novo sozinho (até 3 vezes) antes de mostrar erro
+      for (let tent = 0; ; tent++) {
+        const resp = await fetch(window.TRM_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow' });
+        r = await resp.json();
+        if (!(r && r.ok === false && /^Muita gente salvando/.test(r.error || '')) || tent >= 3) break;
+        await new Promise(ok => setTimeout(ok, 1500 * (tent + 1)));
+      }
     } catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet do aparelho e tente de novo.'); }
     finally { if (!mudo) this.barra(-1); if (!fundo) { this._frente--; this._fimFrente = Date.now(); } }
     if (r && r._ver !== undefined && typeof App !== 'undefined' && App.verResp) try { App.verResp(action, r); } catch (e) { /* só a atualização automática */ }

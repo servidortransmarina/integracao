@@ -325,6 +325,26 @@ const Motorista = {
   },
 
   /* ---------- ABASTECER ---------- */
+  /** Rascunho de formulário: se o celular fechar o site (ligação, câmera, bateria, voltou dias depois e precisou entrar de novo),
+      o que ele já tinha digitado volta. Guarda só neste aparelho, por 12 h. campos = { nome: elemento | { get, set } }. */
+  rascForm(chave, raiz, campos) {
+    const k = 'trm.form.' + chave + '.' + ((App.sessao && App.sessao.usuario) || ''), get = c => c.get ? c.get() : c.value;
+    const set = (c, v) => { if (c.set) c.set(v); else { c.value = v; if (c._pintar) c._pintar(); c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); } };
+    const ini = {}; Object.keys(campos).forEach(n => { ini[n] = get(campos[n]); });
+    let r = null; try { r = JSON.parse(localStorage.getItem(k)); if (!r || Date.now() - r.t > 12 * 36e5) r = null; } catch (e) { r = null; }
+    const salvar = () => { const v = {}; Object.keys(campos).forEach(n => { v[n] = get(campos[n]); }); const mudou = Object.keys(campos).some(n => String(v[n] || '') !== String(ini[n] || ''));
+      try { if (mudou) localStorage.setItem(k, JSON.stringify({ t: (r && r.t0) || Date.now(), t0: (r && r.t0) || Date.now(), v })); else localStorage.removeItem(k); } catch (e) { /* sem espaço/privado: segue sem rascunho */ } };
+    let tm = 0; const agendar = () => { clearTimeout(tm); tm = setTimeout(salvar, 250); };
+    raiz.addEventListener('input', agendar); raiz.addEventListener('change', agendar); raiz.addEventListener('click', agendar);
+    let aviso = null;
+    if (r && r.v) {
+      Object.keys(campos).forEach(n => { if (r.v[n] !== undefined && r.v[n] !== null && String(r.v[n]) !== String(ini[n] || '')) { try { set(campos[n], r.v[n]); } catch (e) { /* campo mudou de formato */ } } });
+      r.t0 = r.t0 || r.t; const hm = new Date(r.t0).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      aviso = h('div', { class: 'rasc-aviso' }, h('span', { text: 'Continuando o que você começou às ' + hm + '.' }),
+        h('button', { type: 'button', class: 'btn-link', text: 'Começar do zero', onclick: () => { try { localStorage.removeItem(k); } catch (e) {} App.abrirAba(App.aba); } }));
+    }
+    return { aviso, limpar: () => { clearTimeout(tm); try { localStorage.removeItem(k); } catch (e) {} } };
+  },
   abastecer() {
     const d = this.d(), esc = d.escalaHoje, hoje = Motorista.hoje();
     const placa = this.placaSel(esc ? esc.placa : ''), data = h('input', { type: 'date', value: hoje, max: hoje }), hora = h('input', { type: 'time' });
@@ -365,14 +385,18 @@ const Motorista = {
       if (nota.f) { if (nota.f.estado === 'enviando') { env.textContent = 'Terminando de enviar a foto…'; await nota.f.pronta; }
         if (nota.f.estado !== 'ok') { env.disabled = false; env.textContent = 'Lançar abastecimento'; return mensagem(msg, 'A foto da nota não foi. Toque nela para tentar de novo ou tire a foto.'); }
         fotoNota = nota.f.id; }
-      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla, fotoNota }); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
+      try { await API.chamar('lancarAbastecimento', { placa: placa.value, data: data.value, hora: hora.value, produto: prod.value, km: k, litros: l, valor: v, arla: dArla, fotoNota }); if (this._rascAb) this._rascAb.limpar(); toast(dArla ? 'Abastecimento e Arla lançados! Serão conferidos com a fatura do posto.' : 'Abastecimento lançado! Ele será conferido com a fatura do posto.'); App.recarregar(true); App.abrirAba('abastecimento'); }
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Lançar abastecimento'; }
     };
     const ult = this.juntarArla((d.abastecimentos || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)))).slice(0, 5);
-    return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar abastecimento' }),
+    const card = h('div', { class: 'card' }), marcarArla = v => { const b = [...aSeg.querySelectorAll('button')][v === 'sim' ? 0 : v === 'nao' ? 1 : -1]; if (b) b.click(); };
+    const rasc = this.rascForm('abast', card, { placa, data, hora, prod, km, lit, val, arla: { get: () => arla.v, set: marcarArla }, aLit, aVal });
+    this._rascAb = rasc; calc();
+    card.append(h('h2', { text: 'Lançar abastecimento' }), rasc.aviso || '',
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
-      unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere sozinho.' })),
+      unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere sozinho.' }));
+    return h('div', {}, card,
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
   },
   /** Algo errado no caminhão fora do checklist: vai direto para a oficina como pendência (sem pontos). */
@@ -388,13 +412,16 @@ const Motorista = {
       mensagem(msg, ''); if (!placa.value) return mensagem(msg, 'Escolha o caminhão.'); if (desc.value.trim().length < 5) return mensagem(msg, 'Conte o que está errado.');
       env.disabled = true; env.textContent = 'Enviando…';
       try { await API.chamar('relatarDefeito', { placa: placa.value, item: item.value, descricao: desc.value.trim(), gravidade: grav.v, parado: grav.v === 'bad' && parado.checked ? 'SIM' : 'NAO', km: this.numero(km.value) || '' });
-        toast('Enviado! A oficina e a gestão já foram avisadas.'); App.recarregar(true); App.abrirAba('defeito'); }
+        if (this._rascDf) this._rascDf.limpar(); toast('Enviado! A oficina e a gestão já foram avisadas.'); App.recarregar(true); App.abrirAba('defeito'); }
       catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar para a oficina'; }
     };
     const meus = (d.ocorrencias || []).filter(o => o.origem === 'relato').sort((a, b) => String(b.dataAbertura).localeCompare(String(a.dataAbertura))).slice(0, 10);
-    return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Defeito no caminhão' }), h('p', { class: 'hint', text: 'Para algo errado no caminhão sem precisar fazer o checklist. Vai direto para a oficina.' }),
+    const card = h('div', { class: 'card' });
+    const rasc = this._rascDf = this.rascForm('defeito', card, { placa, item, km, desc, grav: { get: () => grav.v, set: v => { const b = [...seg.querySelectorAll('button')][v === 'bad' ? 1 : 0]; if (b) b.click(); } }, parado: { get: () => parado.checked ? '1' : '', set: v => { parado.checked = !!v; } } });
+    card.append(h('h2', { text: 'Defeito no caminhão' }), rasc.aviso || '', h('p', { class: 'hint', text: 'Para algo errado no caminhão sem precisar fazer o checklist. Vai direto para a oficina.' }),
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'O que é' }), item), h('div', { class: 'field' }, h('label', { text: 'KM' }), km)),
-      h('div', { class: 'field' }, h('label', { text: 'Descreva' }), desc), h('div', { class: 'field' }, h('label', { text: 'Gravidade' }), seg), linhaParado, msg, h('div', { class: 'modal-actions' }, env)),
+      h('div', { class: 'field' }, h('label', { text: 'Descreva' }), desc), h('div', { class: 'field' }, h('label', { text: 'Gravidade' }), seg), linhaParado, msg, h('div', { class: 'modal-actions' }, env));
+    return h('div', {}, card,
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus relatos' }), ...meus.map(o => this.linhaOc(o))) : null);
   },
   /* ---------- MANUTENÇÃO feita pelo motorista (com foto da nota, opcional): só entra no histórico depois da aprovação ---------- */
@@ -435,16 +462,18 @@ const Motorista = {
         if (pedeGar() && !gar.f) throw new Error('Tire a foto da garantia: ' + serv.value.trim().toLowerCase() + ' tem garantia.');
         for (const x of [nota, gar]) { if (x.f && x.f.estado === 'enviando') await x.f.pronta; if (x.f && x.f.estado === 'erro') throw new Error('A ' + x.rotulo.replace(/ \(.*\)/, '').toLowerCase() + ' não foi enviada. Toque nela para tentar de novo ou tire a foto.'); }
         await API.chamar('lancarManutMotorista', { placa: placa.value, servico: serv.value.trim(), data: data.value, km: this.numero(km.value) || '', valor: this.numero(val.value) || '', local: local.value.trim(), obs: obs.value.trim(), garantia: pedeGar() && gar.f ? gar.f.id : '', nota: nota.f ? nota.f.id : '' });
-        toast('Enviado! A gestão vai conferir e aprovar.'); App.recarregar(true); App.abrirAba('manutmot');
+        if (this._rascMm) this._rascMm.limpar(); toast('Enviado! A gestão vai conferir e aprovar.'); App.recarregar(true); App.abrirAba('manutmot');
       } catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar para aprovação'; }
     };
     const meus = (d.manutMotorista || []).slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 10);
     const campo = (rot, el) => h('div', { class: 'field' }, h('label', { text: rot }), el);
-    return h('div', {}, h('div', { class: 'card' }, h('h2', { text: 'Lançar manutenção' }), lista,
+    const card = h('div', { class: 'card' }), rasc = this._rascMm = this.rascForm('manut', card, { placa, data, serv, km, val, local, obs });
+    card.append(h('h2', { text: 'Lançar manutenção' }), rasc.aviso || '', lista || '',
       h('p', { class: 'hint', text: 'Fez algum serviço no caminhão na rua (engraxamento, lâmpada, borracharia…)? Lance aqui. Ele só entra no histórico do caminhão depois que a gestão aprovar.' }),
       campo('Caminhão', this.caminhaoCampo(placa)), campo('Data', data), campo('O que foi feito', sugestoes(serv, () => SUG)),
       h('div', { class: 'row' }, campo('KM', km), campo('Valor', val)), campo('Onde foi feito', local), campo('Observação', obs),
-      campo('Nota / recibo', caixa), campoGar, msg, h('div', { class: 'modal-actions' }, env)),
+      campo('Nota / recibo', caixa), campoGar, msg, h('div', { class: 'modal-actions' }, env));
+    return h('div', {}, card,
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus lançamentos' }), ...meus.map(x => this.linhaManut(x))) : null);
   },
   linhaManut(x) {
@@ -531,7 +560,10 @@ const Motorista = {
     Object.keys(falsos).forEach(n => { const fv = f.i && f.i[n] && na.indexOf(n) < 0 ? vale(f.i[n], P.itemFoto, P.itemFoto) : 0; nota -= P.item + fv; desconto += P.falso * (P.item + (comFoto.some(i => i.item === n) ? P.itemFoto : 0)); });
     nota = Math.max(0, nota - desconto);
     const frac = max ? Math.min(1, nota / max) : 0, valor = diario ? R.diario : R.semanal;
-    return { total: Math.round(frac * valor * 100) / 100, pct: Math.round(frac * 100), nFalsos: Object.keys(falsos).length, perdeu: Math.round((desconto + Object.keys(falsos).length * P.item) / (max || 1) * valor * 100) / 100, falsos };
+    // por que não chegou a 100%: fotos de item que o motorista não tirou (opcionais, mas contam para o perfeito) e fotos meia boca/ruins
+    const semFoto = comFoto.filter(i => !(f.i && f.i[i.item])).length, todas = obrig.concat(extras, fi), fracas = todas.filter(id => g(id) !== 'boa').length;
+    const faltaObrig = Math.max(0, nObrig - obrig.length), pts = x => Math.round(x / (max || 1) * valor * 100) / 100;
+    return { semFoto, perdeuFoto: pts(semFoto * P.itemFoto + faltaObrig * P.obrig), fracas, total: Math.round(frac * valor * 100) / 100, pct: Math.round(frac * 100), nFalsos: Object.keys(falsos).length, perdeu: Math.round((desconto + Object.keys(falsos).length * P.item) / (max || 1) * valor * 100) / 100, falsos };
   },
   linhaCheck(c) {
     const s = this.statusCheck(c), itens = (this.d().checklistItens || []).filter(i => String(i.checklistId) === String(c.id));
@@ -645,7 +677,9 @@ const Motorista = {
     const naMot = (det.itens || []).filter(i => i.status === 'na').map(i => i.item), naSel = new Set((det.naoAplica || []).concat(naMot)), naPode = det.naPode || [];
     const R = det.regras || { semanal: 60, diario: 10 }, aval = {}, ptsEl = h('b'), falsoEl = h('small', { class: 'pts-falso' }), ia = { itens: {}, obs: {}, limpeza: 'limpo' };
     const recalc = () => { const p = this.calcPontos(c, det.itens || [], aval, Array.from(naSel), R, det.recorrente, det, ia); ptsEl.textContent = this.fmtPts(p.total) + '\u00a0pontos\u00a0(' + p.pct + '%\u00a0do\u00a0perfeito)';
-      falsoEl.textContent = p.nFalsos ? ' · ' + p.nFalsos + (p.nFalsos > 1 ? ' itens Ok que não estavam' : ' item Ok que não estava') + ' (−' + this.fmtPts(p.perdeu) + ' pts)' : ''; return p; };
+      falsoEl.textContent = (p.nFalsos ? ' · ' + p.nFalsos + (p.nFalsos > 1 ? ' itens Ok que não estavam' : ' item Ok que não estava') + ' (−' + this.fmtPts(p.perdeu) + ' pts)' : '')
+        + (p.semFoto ? ' · ' + p.semFoto + (p.semFoto > 1 ? ' itens sem foto' : ' item sem foto') + ' (−' + this.fmtPts(p.perdeuFoto) + ' pts)' : '')
+        + (p.fracas ? ' · ' + p.fracas + (p.fracas > 1 ? ' fotos meia boca ou ruins' : ' foto meia boca ou ruim') : ''); return p; };
     if (gestor && (decide || naSel.size)) {
       const chips = h('div', { class: 'na-chips' }), pinta = () => { limpar(chips); Array.from(naSel).sort().forEach(n => chips.append(h('span', { class: 'na-chip' + (naMot.indexOf(n) >= 0 && (det.naoAplica || []).indexOf(n) < 0 ? ' novo' : '') }, n,
         decide ? h('button', { type: 'button', 'aria-label': 'Tirar ' + n, text: '×', onclick: () => { naSel.delete(n); pinta(); recalc(); } }) : null))); if (!naSel.size) chips.append(h('span', { class: 'hint', text: 'Nenhum. Todos os itens se aplicam a este caminhão.' })); };

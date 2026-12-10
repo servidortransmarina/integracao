@@ -1623,3 +1623,7 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .overlay .mei-modal .btn-orange{background:#dd6b20}.overlay .mei-modal .btn-blue{background:#3182ce}
 
 .cb-aviso-div{font-size:13px;line-height:1.45;margin:8px 0 0;background:#fffbeb;border:1px solid #fcd34d;color:#78350f}
+
+/* rascunho de formulário restaurado */
+.rasc-aviso{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:14px}
+.rasc-aviso .btn-link{font-size:14px}
