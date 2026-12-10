@@ -2084,7 +2084,10 @@ function resumoBancoLinhas(periodo=obterPeriodoResumo()) {
       const selecionados=mesesResumo.filter(m=>m.incluido);
       const completo=selecionados.length>0&&selecionados.every(m=>m.min!==null&&Number.isFinite(m.min));
       const total=completo?selecionados.reduce((s,m)=>s+m.min,0):null;
-      return {...x,mesesResumo,min:total,dias:calcularDiasFolgaVBA(x.nome,total)};
+      // mês sem leitura: se o que se conhece já está no negativo (ou zerado), dias de folga = 0; só fica "—" quando os meses conhecidos somam positivo
+      const conhecido=selecionados.filter(m=>m.min!==null&&Number.isFinite(m.min)).reduce((s,m)=>s+m.min,0);
+      const dias=completo?calcularDiasFolgaVBA(x.nome,total):(conhecido<=0?0:null);
+      return {...x,mesesResumo,min:total,dias};
     })
     .sort((a,b)=>(b.min??-99999999)-(a.min??-99999999)||a.nome.localeCompare(b.nome,'pt-BR'));
 }
