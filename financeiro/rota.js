@@ -1308,35 +1308,19 @@ async function excluirBalancoSemanal(idBal) {
 function imprimirRelatorio() {
   let somatoriaBalanços = balancosSemanais.reduce((acc, b) => acc + b.saldo, 0);
   let statusGeral = somatoriaBalanços >= 0 ? 'SUPERÁVIT' : 'DÉFICIT';
-  
-  let somaCustoEscala = escalasDiariasSalvas.reduce((acc, e) => acc + e.custoTotal, 0);
-  let tetoEscala = converterParaNumero((document.getElementById('txtSemanaCreditoTotal') || {}).innerText || '0');
-  
+
   let html = `
     <div style="display: flex; align-items: center; margin-bottom: 20px;">
       <h1 style="margin: 0; color: #b10a0a; font-family: 'Arial Black', sans-serif;">TRANSMARINA</h1>
     </div>
 
-    <div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
-      <div style="width: 48%;">
+    <div style="margin-bottom: 20px;">
+      <div>
         <h3 style="margin: 0 0 5px 0;">Histórico de Balanços Semanais (Financeiro)</h3>
         <span style="font-size: 11px; font-weight: bold; text-transform: uppercase;">Total Geral</span><br>
         <span style="font-size: 20px; font-weight: bold; color: ${somatoriaBalanços >= 0 ? '#166534' : '#991b1b'};">${formatarMoeda(somatoriaBalanços)} (${statusGeral})</span>
       </div>
 
-      <div style="width: 48%;">
-        <h3 style="margin: 0 0 5px 0;">Consolidado Atual (Rotas)</h3>
-        <div style="display: flex; gap: 20px;">
-          <div>
-            <span style="font-size: 10px; font-weight: bold;">TETO (DEPÓSITOS)</span><br>
-            <span style="font-size: 16px; font-weight: bold; color: #0288d1;">${formatarMoeda(tetoEscala)}</span>
-          </div>
-          <div>
-            <span style="font-size: 10px; font-weight: bold;">VALOR GASTO</span><br>
-            <span style="font-size: 16px; font-weight: bold; color: #c0392b;">${formatarMoeda(somaCustoEscala)}</span>
-          </div>
-        </div>
-      </div>
     </div>
     <table class="print-table"><thead><tr><th>Data Registro</th><th>Período</th><th>Crédito</th><th>Faturas</th><th>Saldo</th></tr></thead><tbody>
   `;
