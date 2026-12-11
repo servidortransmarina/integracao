@@ -51,7 +51,7 @@ Auth.telas.entrar = () => {
     b.disabled = false; b.textContent = 'Entrar';
   } }, campo('Usuário', u), campo('Senha', s), m, b,
     h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: 'Criar conta', onclick: () => Auth.mostrar('cadastro') }),
-      h('button', { class: 'link', type: 'button', text: 'Esqueci a senha / primeiro acesso', onclick: () => Auth.mostrar('recuperar') })));
+      h('button', { class: 'link', type: 'button', text: 'Esqueci a senha', onclick: () => Auth.mostrar('recuperar') })));
   return Auth.cartao('Entrar', 'Um só acesso para todos os sistemas', f);
 };
 
@@ -143,7 +143,7 @@ Auth.telas.recuperar = () => {
   } }, oculto, campo('E-mail da conta', email), bEnviar, m, passo2,
     h('div', { class: 'auth-links' }, h('button', { class: 'link', type: 'button', text: '← Voltar ao login', onclick: () => { Auth.marcarPendente(''); Auth.mostrar('entrar'); } })));
   Auth.retomar('recuperar', email, passo2, m, bEnviar);
-  return Auth.cartao('Recuperar acesso', 'Também serve para o primeiro acesso de quem foi convidado', f);
+  return Auth.cartao('Recuperar acesso', 'Enviamos um código para o e-mail da sua conta', f);
 };
 
 /** Troca obrigatória de senha (contas migradas). Bloqueia o app até concluir. */
