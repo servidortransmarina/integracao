@@ -10,7 +10,7 @@ const Ajuda = {
     add('painel', '🏠', 'Painel inicial', moto
       ? ['Aqui aparece o caminhão em que você está escalado para hoje (ou o seu caminhão fixo).', 'O cartão de pontos mostra quantos pontos você tem. Toque nele para ver o histórico e pedir folga.', 'Os avisos da gestão aparecem logo abaixo.', 'Se ainda não fez o checklist de hoje, use o botão "Fazer o checklist agora".']
       : ['O Painel mostra só o que precisa da sua atenção, separado por sistema. Use os filtros no alto para ver um sistema de cada vez.', '"Geral" reúne avisos que não pertencem a um sistema específico (cadastros, cupons e avisos).', 'Para parar de ver um aviso por um tempo, toque em "Silenciar". Os silenciados ficam em "Silenciados" e podem voltar quando você quiser.', 'Clique numa linha para ir direto ao assunto.'],
-      'Se o SITE der erro (tela que não abre, botão que não responde), use "Erro no sistema" no alto do Painel. Problema no caminhão não vai ali.');
+      'Se o SITE der erro (tela que não abre, botão que não responde), use "Erro no sistema" no alto do Painel ou no menu (Mais, no celular; no seu nome, no computador). Problema no caminhão não vai ali.');
     if (tem('checklists') && moto) add('checklist', '✅', 'Checklist do dia', [
       'Dois tipos: o DIÁRIO é rápido (12 itens e 2 fotos, antes de sair, todo dia que você roda). O SEMANAL é o completo, uma vez por semana, em qualquer dia: no dia em que fizer o semanal, não precisa fazer o diário.',
       'Confira se o caminhão é o certo (a placa aparece grande). Se não for, toque em "Trocar caminhão". Informe o KM que está no painel.', 'Para cada item toque em um botão: ✓ Ok (funcionando bem), ! Atenção (funciona, mas tem algo estranho ou desgastado) ou ✕ Ruim (com defeito ou perigoso).',

@@ -45,6 +45,7 @@ const API = {
   ocioso() { return new Promise(ok => { const ver = () => (this._frente === 0 && Date.now() - this._fimFrente > 700) ? ok() : setTimeout(ver, 250); ver(); }); },
   /**
    * opc.mudo: não mostra a barrinha de carregando.
+   * opc.manter: o pedido continua mesmo se o app for fechado logo depois (keepalive; só para dados pequenos, sem fotos)
    * opc.fundo: tarefa de segundo plano (histórico, atualização automática, "online"): sem barrinha, uma por vez
    * e só quando a pessoa não está esperando nada — lançamentos e telas abertas por ela sempre passam na frente.
    */
@@ -81,7 +82,7 @@ const API = {
       // "Muita gente salvando": o servidor não conseguiu a vez e NÃO gravou nada — tenta de novo sozinho (até 3 vezes) antes de mostrar erro
       for (let tent = 0; ; tent++) {
         const resp = await fetch(window.TRM_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow' });
+          body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow', keepalive: !!(opc && opc.manter) });
         r = await resp.json();
         if (!(r && r.ok === false && /^Muita gente salvando/.test(r.error || '')) || tent >= 3) break;
         await new Promise(ok => setTimeout(ok, 1500 * (tent + 1)));

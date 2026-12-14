@@ -161,6 +161,22 @@ const Motorista = {
       valor() { const pn = {}; (cfg.pneus || []).forEach(n => { pn[n] = pneu[n].id; }); return { carroceria: car.map(f => f.id), pneus: pn, cabine: cab.v ? cab.v.id : '' }; } };
   },
 
+  /** Checklist que a pessoa mandou enviar e ainda não chegou ao servidor (app fechado, internet caiu). Vale só para o dia. */
+  filaCk: {
+    chave(tipo) { return 'trm.ckenvio.' + (App.sessao && App.sessao.usuario) + '.' + tipo; },
+    ler(tipo) { try { const r = JSON.parse(localStorage.getItem(this.chave(tipo)) || 'null'); if (r && r.dia === Motorista.hoje()) return r; if (r) localStorage.removeItem(this.chave(tipo)); } catch (e) { /* ok */ } return null; },
+    guardar(tipo) { const r = { envioId: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), dia: Motorista.hoje(), tipo }; try { localStorage.setItem(this.chave(tipo), JSON.stringify(r)); } catch (e) { /* sem armazenamento: envia na hora mesmo */ } return r; },
+    tirar(tipo) { try { localStorage.removeItem(this.chave(tipo)); } catch (e) { /* ok */ } },
+    algum() { return this.ler('SEMANAL') || this.ler('DIARIO'); }
+  },
+  /** Ao abrir o app (ou a internet voltar): se há checklist esperando envio, abre a tela dele, que termina o envio sozinha. */
+  retomarEnvioCk() {
+    if (!App.sessao || App.sessao.perfil !== 'motorista') return;
+    const p = this.filaCk.algum(); if (!p || this._ckEnviando) return;
+    if (App.aba === 'checklists' && this._ckReenviar) { this._ckReenviar(); return; }
+    if (this._ckRetomado === p.envioId) return; this._ckRetomado = p.envioId;
+    this.tipoCk = p.tipo; this._ckEscolheu = true; App.abrirAba('checklists'); window.scrollTo(0, 0);
+  },
   temRascunho() {
     let a = null; try { const u = 'trm.ckrasc.' + (App.sessao && App.sessao.usuario); a = JSON.parse(localStorage.getItem(u + '.d') || 'null') || JSON.parse(localStorage.getItem(u) || 'null'); } catch (e) { /* ok */ }
     const r = (a && a.dia === Motorista.hoje()) ? a : this.d().rascunhoChecklist; return !!(r && Object.keys(r.resp || {}).length);
@@ -266,31 +282,58 @@ const Motorista = {
     const eq = h('div', { class: 'card ck-cat' }, h('h3', { text: 'QUANTIDADES' }));
     mod.quantidades.forEach(n => { const i = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 999, placeholder: '0', oninput: e => { qtd[n] = e.target.value; mudou(); } }); ctl['qtd:' + n] = i; eq.append(h('div', { class: 'ck-lin' }, h('div', { class: 'ck-topo' }, h('span', { class: 'ck-nome', text: 'Quantidade de ' + n.toLowerCase().replace(/s$/, '') + 's' }), h('span', { class: 'ck-qtd' }, i)))); });
     const msg = h('div', { class: 'msg' }), env = h('button', { class: 'btn', type: 'button', text: 'Enviar checklist' });
-    env.onclick = async () => {
-      const k = this.numero(km.value); mensagem(msg, '');
-      if (!placa.value) return mensagem(msg, 'Escolha o caminhão.');
-      if (!(k > 0)) return mensagem(msg, 'Informe o KM atual.');
-      const falta = Object.keys(linhas).filter(n => !linhas[n].hidden && !resp[n]); if (falta.length) { falta.forEach(n => linhas[n].classList.add('falta')); linhas[falta[0]].scrollIntoView({ behavior: 'smooth', block: 'center' }); return mensagem(msg, 'Faltam ' + falta.length + ' itens para responder.'); }
-      const semDesc = Object.keys(resp).filter(n => resp[n] !== 'ok' && resp[n] !== 'na' && String(obs[n] || '').trim().length < 3); if (semDesc.length) { linhas[semDesc[0]].scrollIntoView({ behavior: 'smooth', block: 'center' }); return mensagem(msg, 'Descreva o problema de: ' + semDesc[0] + '.'); }
-      for (const n of mod.quantidades) if (String(qtd[n] == null ? '' : qtd[n]) === '') return mensagem(msg, 'Informe a quantidade de ' + n.toLowerCase() + '.');
-      const semFoto = fotosCx.falta(); if (semFoto) { fotosCx.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return mensagem(msg, semFoto); }
-      const semObr = obrig.find(n => !fotoItem[n] || fotoItem[n].estado === 'erro'); if (semObr) { linhas[semObr].classList.add('falta'); linhas[semObr].scrollIntoView({ behavior: 'smooth', block: 'center' }); return mensagem(msg, 'Tire a foto do ' + semObr.toLowerCase() + ' (obrigatória: mostre o reloginho e a validade).'); }
+    // leva a pessoa até o que falta: rola a tela, o item treme e pisca em vermelho
+    const alerta = el => { if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('ck-alerta');
+      setTimeout(() => { void el.offsetWidth; el.classList.add('ck-alerta'); try { if (navigator.vibrate) navigator.vibrate(90); } catch (e) { /* sem vibrar */ } setTimeout(() => el.classList.remove('ck-alerta'), 1500); }, 380); };
+    const pare = (el, texto) => { alerta(el); mensagem(msg, texto); return false; };
+    const validar = () => {
+      const k = this.numero(km.value);
+      if (!placa.value) return pare(placa.closest('.field') || placa, 'Escolha o caminhão.');
+      if (!(k > 0)) return pare(km.closest('.field') || km, 'Informe o KM atual.');
+      const falta = Object.keys(linhas).filter(n => !linhas[n].hidden && !resp[n]); if (falta.length) { falta.forEach(n => linhas[n].classList.add('falta')); return pare(linhas[falta[0]], falta.length === 1 ? 'Falta responder: ' + falta[0] + '.' : 'Falta responder ' + falta.length + ' itens (marcados em vermelho). O primeiro é: ' + falta[0] + '.'); }
+      const semDesc = Object.keys(resp).filter(n => resp[n] !== 'ok' && resp[n] !== 'na' && String(obs[n] || '').trim().length < 3); if (semDesc.length) return pare(linhas[semDesc[0]], 'Descreva o problema de: ' + semDesc[0] + '.');
+      for (const n of mod.quantidades) if (String(qtd[n] == null ? '' : qtd[n]) === '') return pare(ctl['qtd:' + n] && ctl['qtd:' + n].closest('.ck-lin'), 'Informe a quantidade de ' + n.toLowerCase() + '.');
+      const semFoto = fotosCx.falta(); if (semFoto) return pare(fotosCx.el, semFoto);
+      const semObr = obrig.find(n => !fotoItem[n]); if (semObr) { linhas[semObr].classList.add('falta'); return pare(linhas[semObr], 'Tire a foto do ' + semObr.toLowerCase() + ' (obrigatória: mostre o reloginho e a validade).'); }
+      return true;
+    };
+    // envio garantido: ao tocar em Enviar, o pedido fica guardado no celular. Se o app fechar ou a internet cair,
+    // ele é enviado sozinho quando o app abrir de novo ou a internet voltar (o servidor não grava duas vezes o mesmo envio).
+    const fila = Motorista.filaCk, refazer = () => { Object.keys(fotoItem).forEach(n => { if (fotoItem[n].estado === 'erro') this.enviarFoto(fotoItem[n], () => placa.value); }); fotosCx.todas().forEach(f => { if (f.estado === 'erro') this.enviarFoto(f, () => placa.value); }); };
+    let tentarDeNovo = null;
+    const enviar = async auto => {
+      mensagem(msg, ''); clearTimeout(tentarDeNovo);
+      if (Motorista._ckEnviando) return;
+      if (!validar()) { if (auto) fila.tirar(tipo); return; }
+      const ped = fila.ler(tipo) || fila.guardar(tipo);
       const itens = Object.keys(resp).map(n => ({ item: n, status: resp[n], descricao: obs[n] || '' })).concat(mod.quantidades.map(n => ({ item: n, quantidade: qtd[n] })));
-      env.disabled = true; env.textContent = 'Enviando fotos…';
+      Motorista._ckEnviando = true; env.disabled = true; refazer();
       try {
-        await fotosCx.esperar();
-        const fi = Object.keys(fotoItem).map(n => fotoItem[n]); await Promise.all(fi.map(f => f.estado === 'enviando' ? f.pronta : null));
+        const faltam = () => fotosCx.todas().concat(Object.keys(fotoItem).map(n => fotoItem[n])).filter(f => f.estado === 'enviando').length;
+        if (faltam()) { env.textContent = 'Terminando de enviar ' + faltam() + ' foto(s)…'; mensagem(msg, 'Seu checklist já está guardado. Se precisar fechar o app, ele termina de enviar quando você abrir de novo.', 'ok'); }
+        else env.textContent = 'Enviando…';
+        const pinta = setInterval(() => { const n = faltam(); if (n) env.textContent = 'Terminando de enviar ' + n + ' foto(s)…'; }, 700);
+        try { await fotosCx.esperar(); const fi = Object.keys(fotoItem).map(n => fotoItem[n]); await Promise.all(fi.map(f => f.estado === 'enviando' ? f.pronta : null)); const ruim = fi.find(f => f.estado !== 'ok'); if (ruim) throw new Error(ruim.erro || 'Uma foto não foi enviada.'); }
+        finally { clearInterval(pinta); }
         const fotos = fotosCx.valor(); fotos.itens = {}; Object.keys(fotoItem).forEach(n => { if (fotoItem[n].estado === 'ok' && fotoItem[n].id) fotos.itens[n] = fotoItem[n].id; });
         env.textContent = 'Enviando…';
-        const r = await API.chamar('enviarChecklist', { tipo, placa: placa.value, km: k, itens, fotos, outro: outroTx.value.trim() ? { descricao: outroTx.value.trim(), status: outroSt.v } : null });
-        apagarRasc(); this.tipoCk = null; this._ckEscolheu = false; App.recarregar(true);
+        const r = await API.chamar('enviarChecklist', { tipo, envioId: ped.envioId, placa: placa.value, km: this.numero(km.value), itens, fotos, outro: outroTx.value.trim() ? { descricao: outroTx.value.trim(), status: outroSt.v } : null }, { manter: true });
+        fila.tirar(tipo); Motorista._ckEnviando = false; apagarRasc(); this.tipoCk = null; this._ckEscolheu = false; App.recarregar(true);
         (d.checklists = d.checklists || []).push({ id: r.id, tipo: r.tipo || tipo, data: Motorista.hoje(), aprovacao: 'PENDENTE', placa: placa.value, protocolo: r.protocolo });   // o seletor já mostra "feito" sem esperar
         const m = abrirModal(r.bloqueado ? 'Caminhão BLOQUEADO 🔴' : 'Checklist enviado ✅', h('div', { class: 'ck-ok' }, h('p', {}, h('b', { text: r.protocolo })),
           r.bloqueado ? h('div', { class: 'ck-bloq' }, h('b', { text: 'Não saia com este caminhão.' }), h('span', { text: ' Você marcou como ruim: ' + (r.impeditivos || []).join(', ') + '. A oficina e a gestão já foram avisadas.' })) : null,
           h('p', { text: 'Enviado para aprovação da gestão.' }), h('p', { class: 'hint', text: 'Os pontos entram assim que o checklist for aprovado.' }),
           h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Ver no histórico', onclick: () => { m.fechar(); App.abrirAba('historico'); } }))), { aoFechar: () => App.abrirAba('inicio') });
-      } catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = 'Enviar checklist'; }
+      } catch (e) {
+        Motorista._ckEnviando = false; env.disabled = false; env.textContent = 'Enviar checklist';
+        const semRede = navigator.onLine === false || /conex|internet|rede|network|failed to fetch|tempo/i.test(e.message || '');
+        if (!semRede) { fila.tirar(tipo); return mensagem(msg, e.message); }
+        mensagem(msg, '📶 Sem internet agora. O checklist está guardado e vai ser enviado sozinho assim que a internet voltar.', 'ok');
+        tentarDeNovo = setTimeout(() => { if (raiz.isConnected) enviar(true); }, 30000);
+      }
     };
+    env.onclick = () => enviar(false);
+    Motorista._ckReenviar = () => { if (raiz.isConnected && fila.ler(tipo) && !Motorista._ckEnviando) enviar(true); };
     atualizarProg(); pintaCont();
     raiz.append(...[outroCx, fotosCx.el, mod.quantidades.length ? eq : null, h('div', { class: 'ck-rodape' }, prog, msg, env)].filter(Boolean));
     placa.addEventListener('change', () => { aplicarNA(); mudou(); }); km.addEventListener('input', () => mudou()); aplicarNA();
@@ -313,7 +356,8 @@ const Motorista = {
           if (!ok) return; apagarRasc(); API.chamar('salvarRascunhoChecklist', { rascunho: null }, { fundo: true }).catch(() => {}); d.rascunhoChecklist = null; App.abrirAba('checklists'); }) })));
     }
     pronto = true;
-    this.fotosPend.lista(chave).then(l => { if (!l.length || !raiz.isConnected) return;
+    if (fila.ler(tipo)) raiz.firstChild.append(h('div', { class: 'ck-rasc ck-fila' }, h('b', { text: '📤 Enviando o checklist que você já tinha terminado' }), h('span', { text: 'Não precisa fazer nada: ele vai sozinho.' })));
+    const pend = this.fotosPend.lista(chave).then(l => { if (!l.length || !raiz.isConnected) return;
       let n0 = 0; fotosCx.pendentes(l);
       l.filter(x => x.k.indexOf('i:') === 0).forEach(x => { const n = x.k.slice(2); if (!ctl['foto:' + n] || (fotoItem[n] && fotoItem[n].estado === 'ok')) { this.fotosPend.tirar(chave, x.k); return; }
         const f = { tipo: x.tipo, slot: x.slot, dados: x.dados, estado: 'enviando', pk: x.k }; f.aoOk = () => this.fotosPend.tirar(chave, x.k); f.aviso = () => { ctl['foto:' + n](); if (f.estado === 'ok') mudou(); };
@@ -321,6 +365,7 @@ const Motorista = {
       n0 = $$('.ckf-mini.enviando', raiz).length + Object.keys(fotoItem).filter(k => fotoItem[k].estado === 'enviando').length; if (!n0) return;
       toast('📷 ' + n0 + (n0 > 1 ? ' fotos que não tinham terminado de enviar voltaram e estão sendo enviadas.' : ' foto que não tinha terminado de enviar voltou e está sendo enviada.'));
     });
+    pend.then(() => { if (fila.ler(tipo) && raiz.isConnected) setTimeout(() => { if (raiz.isConnected) enviar(true); }, 300); });
     return raiz;
   },
 

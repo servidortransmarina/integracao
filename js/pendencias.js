@@ -22,7 +22,7 @@ const Pendencias = {
         caixa.append(h('div', { class: 'card', style: 'padding:14px' },
           h('div', { class: 'row', style: 'align-items:center;gap:14px' }, placaHtmlEl(p.placaLida),
             h('div', { style: 'flex:1;min-width:180px' }, h('b', { text: 'Lida como ' + p.placaLida }),
-              h('div', { class: 'hint', style: 'margin:2px 0', text: fmtData(p.data) + (p.hora ? ' ' + p.hora.slice(0, 5) : '') + ' · ' + p.produto + ' · ' + Number(p.litros).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' L · ' + fmtReais(p.valor) }),
+              h('div', { class: 'hint', style: 'margin:2px 0', text: fmtData(p.data) + (p.hora ? ' ' + p.hora.slice(0, 5) : '') + ' · ' + p.produto + ' · ' + Number(p.litros).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' L · ' + fmtReais(p.valor) + (p.posto ? ' · ' + p.posto : '') }),
               p.sugestao ? h('div', { class: 'hint', style: 'margin:0', text: 'Dúvida do robô: ' + p.sugestao }) : null)),
           h('div', { class: 'row', style: 'margin-top:12px;align-items:center' }, h('div', { class: 'field', style: 'margin:0;min-width:200px' }, sel),
             h('button', { class: 'btn small success', type: 'button', text: 'Corrigir', onclick: () => agir(sel.value) }),

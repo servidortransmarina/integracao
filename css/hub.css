@@ -320,6 +320,14 @@ body[data-sis="ponto"] .hub-side .side-item.active::before, body[data-sis="fleet
 .ck-cat h3{margin:0 0 6px;font-size:13px;letter-spacing:.06em;color:var(--primary)}
 .ck-lin{padding:10px 0;border-top:1px solid #eef0f3}.ck-lin:first-of-type{border-top:0}
 .ck-lin.falta{background:rgba(239,68,68,.08);border-radius:8px;padding-left:8px}
+/* "falta isto": o item treme e pisca em vermelho quando a pessoa tenta enviar sem ele */
+.ck-alerta{animation:ckTreme .5s ease-in-out 1,ckPisca 1.4s ease-out 1;border-radius:10px}
+@keyframes ckTreme{0%,100%{transform:translateX(0)}15%{transform:translateX(-7px)}30%{transform:translateX(7px)}45%{transform:translateX(-5px)}60%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+@keyframes ckPisca{0%{box-shadow:0 0 0 0 rgba(220,38,38,0)}15%{box-shadow:0 0 0 3px rgba(220,38,38,.95);background-color:rgba(239,68,68,.2)}45%{box-shadow:0 0 0 3px rgba(220,38,38,.25);background-color:rgba(239,68,68,.06)}65%{box-shadow:0 0 0 3px rgba(220,38,38,.9);background-color:rgba(239,68,68,.18)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}
+@media (max-width:760px){.ck-alerta{animation-name:ckTremeCel,ckPisca}}
+@keyframes ckTremeCel{0%,100%{transform:translateX(0)}15%{transform:translateX(-5px)}30%{transform:translateX(5px)}45%{transform:translateX(-4px)}60%{transform:translateX(3px)}75%{transform:translateX(-1px)}}
+@media (prefers-reduced-motion:reduce){.ck-alerta{animation:ckPisca 1.4s ease-out 1}}
+.ck-rasc.ck-fila{border-color:#93c5fd;background:#eff6ff}
 .ck-topo{display:flex;align-items:center;justify-content:space-between;gap:10px}.ck-nome{font-size:15px}
 .ck-ops{display:flex;gap:8px;flex-shrink:0}
 .ck-op{width:46px;height:44px;border-radius:10px;border:2px solid #d9dde3;background:#fff;font-size:20px;font-weight:700;color:#9aa3af;cursor:pointer}

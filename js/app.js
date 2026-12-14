@@ -242,6 +242,9 @@ const App = {
     if (this.sessao.perfil === 'master') { if (typeof this.dados.usuariosPendentes === 'number') Usuarios.contarPendentes(this.dados.usuariosPendentes); else await Usuarios.contarPendentes(); }
     const y = window.scrollY; this.abrirAba(this.abaValida(this.aba)); if (y) window.scrollTo(0, y);     // recarregar em segundo plano não joga a tela para o topo
     Online.atualizar(this.dados); if (!this._local) this.guardarLocal();
+    // checklist que o motorista mandou enviar e não chegou (fechou o app, internet caiu): termina sozinho
+    if (this.sessao.perfil === 'motorista') { setTimeout(() => Motorista.retomarEnvioCk(), 0);
+      if (!this._ouveFilaCk) { this._ouveFilaCk = true; const ret = () => { if (this.sessao && this.dados) Motorista.retomarEnvioCk(); }; window.addEventListener('online', ret); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ret(); }); } }
     // depois de abrir: completa os últimos 12 meses em segundo plano, sem travar a tela
     if (this.hist && !this.hist.fundo) { this.hist.fundo = true; setTimeout(() => this.pedirHistorico(this.isoMenos(365)), 2500); }
   },
@@ -270,7 +273,7 @@ const App = {
         h('button', { onclick: () => { pop.remove(); Pendencias.abrir(); } }, '🧾 Pendências de placa', np ? h('span', { class: 'badge red', text: String(np) }) : null));
     }
     if (S.podeMotorista) pop.append(h('button', { class: 'pop-modo', onclick: () => { pop.remove(); this.trocarModo(S.modo === 'motorista' ? '' : 'motorista'); } }, S.modo === 'motorista' ? '↩️ Voltar para o meu perfil' : '🚚 Entrar como motorista'));
-    pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.abrir(); } }, '❓ Ajuda'));
+    pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.abrir(); } }, '❓ Ajuda'), h('button', { onclick: () => { pop.remove(); Ajuda.relatar(); } }, '💻 Erro no sistema'));
     if (S.perfil === 'master') { const np2 = ((this.dados && this.dados.problemas) || []).length; pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.problemas(); } }, '💻 Erros do sistema relatados', np2 ? h('span', { class: 'badge red', text: String(np2) }) : null)); }
     pop.append(h('hr'), h('button', { onclick: () => { pop.remove(); this.sair(); } }, '🚪 Sair do sistema'), h('small', { class: 'pop-versao', text: 'Versão ' + Online.VERSAO }));
     document.body.append(pop);
@@ -421,7 +424,7 @@ const App = {
       caixa.append(item('👥', 'Usuários', () => Usuarios.abrir(), Usuarios.pendentes ? h('span', { class: 'badge red', text: String(Usuarios.pendentes) }) : null), item('🧾', 'Pendências de placa', () => Pendencias.abrir(), np ? h('span', { class: 'badge red', text: String(np) }) : null));
     }
     if (S.podeMotorista) caixa.append(S.modo === 'motorista' ? item('↩️', 'Voltar para o meu perfil', () => this.trocarModo('')) : item('🚚', 'Entrar como motorista', () => this.trocarModo('motorista')));
-    caixa.append(item('❓', 'Ajuda', () => Ajuda.abrir()));
+    caixa.append(item('❓', 'Ajuda', () => Ajuda.abrir()), item('💻', 'Erro no sistema', () => Ajuda.relatar()));
     if (S.perfil === 'master') { const np2 = ((this.dados && this.dados.problemas) || []).length; caixa.append(item('💻', 'Erros do sistema relatados', () => Ajuda.problemas(), np2 ? h('span', { class: 'badge red', text: String(np2) }) : null)); }
     caixa.append(item('🚪', 'Sair do sistema', () => this.sair()));
   },
@@ -521,7 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '99',
+  VERSAO: '100',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
