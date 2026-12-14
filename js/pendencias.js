@@ -26,7 +26,7 @@ const Pendencias = {
               p.sugestao ? h('div', { class: 'hint', style: 'margin:0', text: 'Dúvida do robô: ' + p.sugestao }) : null)),
           h('div', { class: 'row', style: 'margin-top:12px;align-items:center' }, h('div', { class: 'field', style: 'margin:0;min-width:200px' }, sel),
             h('button', { class: 'btn small success', type: 'button', text: 'Corrigir', onclick: () => agir(sel.value) }),
-            h('button', { class: 'btn small secondary', type: 'button', text: 'Não é da frota', onclick: () => confirm('Descartar este cupom? A placa ' + p.placaLida + ' será ignorada nos próximos.') && agir('IGNORAR') })),
+            h('button', { class: 'btn small secondary', type: 'button', text: 'Não é da frota', onclick: () => confirmarCustom('Descartar cupom', 'Descartar este cupom? A placa ' + p.placaLida + ' será ignorada nos próximos.').then(ok => { if (ok) agir('IGNORAR'); }) })),
           h('label', { class: 'pers-item', style: 'border:0;padding:8px 0 0;font-size:12px;color:var(--dim)' }, lembrar, h('span', { text: 'Lembrar: sempre que o posto ler ' + p.placaLida + ', tratar conforme esta escolha' }))));
       });
     };
