@@ -1635,6 +1635,11 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .overlay .mei-modal .btn-orange{background:#dd6b20}.overlay .mei-modal .btn-blue{background:#3182ce}
 
 .cb-aviso-div{font-size:13px;line-height:1.45;margin:8px 0 0;background:#fffbeb;border:1px solid #fcd34d;color:#78350f}
+.cb-aviso-div.ok{background:#f0fdf4;border-color:#86efac;color:#14532d}
+.cb-jan{flex-basis:100%;font-size:13px}
+.cb-gf.onde{background:#fff7ed;border-color:#fdba74;color:#9a3412}.cb-gf.onde:hover{background:#ffedd5}
+.cb-onde{margin-top:12px;font-size:14px;line-height:1.45}.cb-onde b{display:block;margin:10px 0 4px}.cb-onde ul{margin:0;padding-left:18px}.cb-onde li{margin:3px 0}.cb-onde em{font-style:normal;font-weight:600;color:#1e3a8a}
+@media (max-width:760px){.cb-onde{font-size:13px}.cb-onde ul{padding-left:14px}.cb-gf.onde{white-space:normal}}
 
 /* rascunho de formulário restaurado */
 .rasc-aviso{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:14px}

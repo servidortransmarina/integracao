@@ -26,6 +26,27 @@ const Comb = {
   valorBR(s) { s = String(s || '').replace(/[R$\s]/g, ''); if (!s) return NaN; if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); return Number(s); },
   nomeFat(f) { return f.rotulo || ('Fatura ' + this.dm(f.data)); },
   periodo(f) { return f.de && f.ate ? this.dm(f.de) + ' a ' + this.dm(f.ate) : 'sem período'; },
+  /** Regra do posto (igual ao servidor): pagamento do dia 25 = abastecimentos de 01 a 15; do dia 10 = de 16 ao fim do mês anterior. */
+  janela(dataPag) {
+    const d = String(dataPag || '').slice(0, 10); if (!d || d < '2026-12-10') return null;
+    const y = +d.slice(0, 4), m = +d.slice(5, 7), dia = +d.slice(8, 10), p2 = n => String(n).padStart(2, '0');
+    if (dia >= 20) return { de: y + '-' + p2(m) + '-01', ate: y + '-' + p2(m) + '-15' };
+    if (dia <= 15) { const ya = m === 1 ? y - 1 : y, ma = m === 1 ? 12 : m - 1; return { de: ya + '-' + p2(ma) + '-16', ate: ya + '-' + p2(ma) + '-' + p2(new Date(Date.UTC(ya, ma, 0)).getUTCDate()) }; }
+    return null;
+  },
+  /** "e-mail de 08/12" a partir da identificação da fatura do robô. */
+  emailDe(ref) { return 'e-mail de ' + this.dm(String(ref || '').slice(0, 10)); },
+  /** Placa com notas lançadas mas sem (ou com menos) cupom do robô nesta fatura: onde estão os cupons dela e as pendências de placa do período. */
+  ondeEstao(placa) {
+    const fa = (this.d && this.d.faltando) || {}, cs = (fa.cupons || {})[this.placaK(placa)] || [], ps = fa.pendencias || [], pag = this.d.pagamento ? String(this.d.pagamento.data || '').slice(0, 10) : '';
+    const el = h('div', { class: 'cb-onde' });
+    if (cs.length) el.append(h('b', { text: 'Cupons do robô desta placa que não estão nesta fatura' }), h('ul', {}, cs.map(c => h('li', {}, h('span', { text: this.dm(c.data) + ' · ' + fmtMoeda(c.valor) + (c.posto ? ' · ' + c.posto : '') + ' · ' + this.emailDe(c.ref) + ' → ' }),
+      h('em', { text: c.ligada ? (c.pagamento === pag ? 'está na ' + (c.fatura || 'outra fatura') + ' deste pagamento' : 'é do pagamento de ' + this.dm(c.pagamento) + (c.fatura ? ' (' + c.fatura + ')' : '')) : c.pagamento && c.pagamento !== pag ? 'é do pagamento de ' + this.dm(c.pagamento) + ', e ainda não está em nenhuma fatura de lá' : 'não está em nenhuma fatura: marque a fatura do robô do ' + this.emailDe(c.ref) + ' em "Editar fatura"' })))));
+    if (ps.length) el.append(h('b', { text: 'Pendências de placa nessas datas (o robô não reconheceu a placa)' }), h('ul', {}, ps.map(p => h('li', { text: this.dm(p.data) + ' · placa lida ' + p.placaLida + ' · ' + fmtMoeda(p.valor) + (p.posto ? ' · ' + p.posto : '') }))),
+      h('p', { class: 'hint', text: 'Se uma delas é desta placa, corrija em Pendências de placa (no menu: Mais, no celular; no seu nome, no computador). O cupom entra na fatura certa.' }));
+    if (!cs.length && !ps.length) el.append(h('p', { class: 'hint', text: 'Não achei nenhum cupom do robô desta placa perto dessas datas, nem pendência de placa. Confira se a fatura chegou no e-mail e se o robô já leu.' }));
+    return el;
+  },
   lancs(fid) { return this.d.lancamentos.filter(l => !fid || l.faturaId === fid); },
   soma(ls, g, posto) { return this.r2(ls.filter(l => (!g || l.grupo === g) && (!posto || l.posto === posto)).reduce((t, l) => t + Number(l.valor || 0), 0)); },
   /** Linhas por motorista/placa (cadastro), com o valor de cada posto. */
@@ -126,6 +147,11 @@ const Comb = {
     const cab = h('div', { class: 'cb-fat-cab' }, h('h3', { text: this.nomeFat(f) }), h('span', { class: 'hint', text: info }),
       this.aberto ? h('button', { class: 'btn-link', type: 'button', text: 'Editar fatura', onclick: () => this.editarFatura(f) }) : null);
     box.append(cab);
+    { const jan = this.janela(d.pagamento && d.pagamento.data), fora = (d.foraJanela || {})[f.id] || [];
+      if (jan && refs.length) cab.append(h('span', { class: 'hint cb-jan', text: 'Este pagamento só leva os abastecimentos de ' + this.dm(jan.de) + ' a ' + this.dm(jan.ate) + ': os de outras datas ficam no pagamento delas sozinhos.' }));
+      fora.forEach(g => box.append(h('div', { class: 'cb-aviso cb-aviso-div' + (g.ligada ? ' ok' : '') },
+        h('b', { text: (g.cupons === 1 ? '1 abastecimento' : g.cupons + ' abastecimentos') + ' da frota de ' + (g.de === g.ate ? this.dm(g.de) : this.dm(g.de) + ' a ' + this.dm(g.ate)) + ' (' + fmtMoeda(g.total) + ') ficou fora desta fatura: é do pagamento de ' + this.dm(g.pagamento) + '. ' }),
+        h('span', { text: g.ligada ? '✓ Já está numa fatura daquele pagamento.' : 'Ainda não está em nenhuma fatura daquele pagamento: lá, em "Editar fatura", marque também esta fatura do robô.' })))); }
     if (this.aberto) box.append(this.formLanc(f));
     else if (d.pagamento.status === 'FECHADO') box.append(h('div', { class: 'cb-aviso', text: 'Pagamento fechado: os valores estão travados. Reabra para corrigir.' }));
     const grade = h('div', { class: 'cb-grade' }, this.tabela(this.lancs(f.id), 'AGREGADO', [f.id]), this.tabela(this.lancs(f.id), 'FROTA', [f.id]));
@@ -220,6 +246,7 @@ const Comb = {
       corpo.append(h('p', { class: 'cb-conf-erro', text: sug.erro }), h('p', { class: 'hint', text: 'Cada nota tem que corresponder a um abastecimento lido pelo robô (ou a dois do mesmo horário, como diesel e arla). Lance as notas que faltam (ou apague a que sobrou) e confirme de novo.' }),
         h('div', { class: 'cb-conf-cols' }, h('div', {}, h('b', { text: 'Lidos pelo robô (sem desconto)' }), h('ul', {}, cs.map(c => h('li', { text: dt(c.data) + (c.hora ? ' ' + c.hora : '') + (c.posto ? ' · ' + c.posto : '') + ' · ' + (c.produto ? c.produto + ' · ' : '') + this.lt(c.litros) + ' L · ' + fmtMoeda(c.cheio) })))),
           h('div', {}, h('b', { text: 'Notas lançadas (com desconto)' }), h('ul', {}, ls.map(l => h('li', { text: fmtMoeda(l.valor) + ' · ' + l.posto }))))));
+      if (ls.length > cs.length || /não tem abastecimento|O robô não leu/.test(sug.erro)) corpo.append(this.ondeEstao(x.c.placa));
       abrirModal('Conferir no GF · ' + x.c.placa, corpo, { largo: true }); return;
     }
     const rows = [];
@@ -282,7 +309,9 @@ const Comb = {
     const colGF = (x, robo) => {
       if (!fat) return null;
       const est = this.estadoGF(fat, x);
-      if (!robo || !x.total) return h('td', { class: 'n gf', text: '—' });
+      if (!x.total) return h('td', { class: 'n gf', text: '—' });
+      if (!robo) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf onde', title: 'O robô não leu cupom desta placa nesta fatura. Veja onde ele está.', text: '🔎 Cadê o cupom?',
+        onclick: () => abrirModal('Cupom do robô · ' + x.c.placa, h('div', { class: 'cb-conf' }, h('p', { class: 'cb-conf-erro', text: 'O robô não leu cupom desta placa nesta fatura, então ainda não dá para levar ao GF.' }), this.ondeEstao(x.c.placa)), { largo: true }) }));
       if ((this.gfSalvando || {})[this.placaK(x.c.placa)]) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf salvando', disabled: true, text: 'Salvando…' }));
       if (est && est.igual) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf ok', title: 'Confirmado por ' + (est.c.por || '') + ' em ' + String(est.c.em || '').slice(0, 16) + '. Clique para voltar o valor cheio no GF.', text: '✓ no GF',
         onclick: e => confirmarCustom('Voltar o valor cheio', 'Voltar ' + x.c.placa + ' para o valor da fatura (' + fmtMoeda(est.c.robo) + ') no GF?').then(ok => { if (ok) this.confirmar(fat, null, [x.c.placa], e.target); }) }));
@@ -328,13 +357,14 @@ const Comb = {
     // a outra fatura pode ser de outro pagamento (já fechado): o nome e o período vêm do servidor
     const outrasDe = r => (r.ligadas || []).filter(o => !f || o.id !== f.id).map(o => Object.assign({}, o, { _pag: o.pagamento && this.d.pagamento && o.pagamento !== String(this.d.pagamento.data || '').slice(0, 10) ? ' do pagamento ' + this.dm(o.pagamento) : '' }));
     const avisar = () => { const ds = todas.filter(r => sel.has(r.ref) && outrasDe(r).length); aviso.hidden = !ds.length;
-      aviso.textContent = ds.length ? 'Dividindo a fatura do robô com: ' + ds.map(r => outrasDe(r).map(o => this.nomeFat(o) + o._pag + ' (' + this.periodo(o) + ')').join(', ')).join(' · ') + '. Cada cupom entra só na fatura do seu período: ajuste o "Abastecimentos de/até" acima para não cruzar com a outra.' : ''; };
+      const jan = this.janela(this.d.pagamento && this.d.pagamento.data);
+      aviso.textContent = ds.length && jan ? 'Esta fatura do robô também está em: ' + ds.map(r => outrasDe(r).map(o => this.nomeFat(o) + o._pag).join(', ')).join(' · ') + '. Pode marcar: aqui entram só os abastecimentos de ' + this.dm(jan.de) + ' a ' + this.dm(jan.ate) + '.' : ds.length ? 'Dividindo a fatura do robô com: ' + ds.map(r => outrasDe(r).map(o => this.nomeFat(o) + o._pag + ' (' + this.periodo(o) + ')').join(', ')).join(' · ') + '. Cada cupom entra só na fatura do seu período: ajuste o "Abastecimentos de/até" acima para não cruzar com a outra.' : ''; };
     if (!todas.length) box.append(h('p', { class: 'hint', text: 'O robô ainda não leu nenhuma fatura com essa identificação (começa nas próximas que chegarem no e-mail). Até lá, a comparação usa o período acima.' }));
     todas.slice(0, 12).forEach(r => {
       const os = outrasDe(r), outra = os.length > 0;
       const cb = h('input', { type: 'checkbox', checked: sel.has(r.ref) ? true : null, onchange: e => { if (e.target.checked) sel.add(r.ref); else sel.delete(r.ref); const lb = e.target.closest('label'); if (lb && outra) lb.classList.toggle('off', !e.target.checked); avisar(); } });
       box.append(h('label', { class: 'cb-robo-i' + (outra && !sel.has(r.ref) ? ' off' : '') }, cb, h('span', {}, h('b', { text: (r.posto ? r.posto + ' · ' : '') + 'E-mail de ' + this.dt(r.ref.slice(0, 10)) + ' ' + r.ref.slice(11, 16) }), h('small', { text: r.ref.slice(19) }),
-        h('small', { text: r.cupons + ' cupons · abastecimentos de ' + this.dm(r.de) + ' a ' + this.dm(r.ate) + ' · frota ' + fmtMoeda(r.frota) + (outra ? ' · já é da ' + os.map(o => this.nomeFat(o) + o._pag + ' (' + this.periodo(o) + ')').join(', ') + ' — marque para dividir por período' : '') }))));
+        h('small', { text: r.cupons + ' cupons · abastecimentos de ' + this.dm(r.de) + ' a ' + this.dm(r.ate) + ' · frota ' + fmtMoeda(r.frota) + (outra ? ' · já é da ' + os.map(o => this.nomeFat(o) + o._pag + ' (' + this.periodo(o) + ')').join(', ') + (this.janela(this.d.pagamento && this.d.pagamento.data) ? ' — pode marcar aqui também' : ' — marque para dividir por período') : '') }))));
     });
     box.append(aviso); avisar();
     return { el: box, valor: () => Array.from(sel) };
