@@ -299,6 +299,7 @@
   .advance-email-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px;flex-wrap:wrap}
   .advance-email-actions button{border:0;border-radius:8px;padding:11px 15px;font-weight:800;cursor:pointer}
   #advanceEmailCancel{background:#e9ecee;color:#222}#advanceEmailCompose{background:#D71920;color:#fff}
+    .lj-caixa-cancelar{background:#e9ecee;color:#222}.lj-caixa-ok{background:#D71920;color:#fff}
   #advanceEmailCompose:disabled{opacity:.45;cursor:not-allowed}
   #advanceEmailStatus{min-height:22px;font-size:13px;color:#9c191e;font-weight:700}
 

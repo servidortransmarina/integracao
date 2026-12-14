@@ -165,7 +165,7 @@ async function carregarDaPlanilha(mostrarAlertaErro, online, fundo){
   }catch(err){
     console.error(err);
     statusEl.textContent=`Falha ao atualizar às ${new Date().toLocaleTimeString('pt-BR')} · ${VIAGENS.length?`mantendo os últimos ${VIAGENS.length} dados`:'nenhum dado disponível'} · ${err.message}`;
-    if(mostrarAlertaErro) alert('Não consegui atualizar a base da Loja.\n\nMotivo: '+err.message+'\n\nVocê ainda pode usar "Carregar arquivo" com a planilha FATURAMENT_LOJA.');
+    if(mostrarAlertaErro) avisoLoja('Não consegui atualizar a base da Loja.\n\nMotivo: '+err.message+'\n\nVocê ainda pode usar "Carregar arquivo" com a planilha FATURAMENT_LOJA.');
     return false;
   }finally{
     if(btn){ btn.disabled=false; btn.textContent='Atualizar da planilha online'; }
@@ -663,16 +663,16 @@ document.getElementById('fileUpload').addEventListener('change', function(e){
     e.target.value='';
     let wb;
     try{ wb = XLSX.read(new Uint8Array(ev.target.result), {type:'array', cellDates:true}); }
-    catch(err){ console.error(err); alert('Não consegui ler essa planilha: '+err.message); return; }
+    catch(err){ console.error(err); avisoLoja('Não consegui ler essa planilha: '+err.message); return; }
     const base=linhasDaAba(wb,'BASE');
-    if(!base){ alert('Não encontrei uma aba chamada "BASE" nesta planilha.'); return; }
+    if(!base){ avisoLoja('Não encontrei uma aba chamada "BASE" nesta planilha.'); return; }
     const depositos=linhasDaAba(wb,'PARCIAL DE FRETE'), destinos=(linhasDaAba(wb,'TABELA DE FRETE')||[]).map(r=>[r[0],r[1]]);
-    if(!confirm(`Substituir a base da Loja pelo arquivo "${file.name}"?\n\nTodos da gestão passam a ver estes dados.${depositos?'':'\n\nAtenção: o arquivo não tem a aba PARCIAL DE FRETE; os depósitos atuais continuam.'}`)) return;
+    if(!await caixaLoja({titulo:'Substituir base da Loja',ok:'Substituir',msg:`Substituir a base da Loja pelo arquivo "${file.name}"?\n\nTodos da gestão passam a ver estes dados.${depositos?'':'\n\nAtenção: o arquivo não tem a aba PARCIAL DE FRETE; os depósitos atuais continuam.'}`})) return;
     const statusEl=document.getElementById('uploadStatus'); statusEl.textContent=`Enviando "${file.name}"…`;
     try{
       await hubFin().chamar('financeiroLojaImportar',{base,depositos,destinos,arquivo:file.name});
       await carregarDaPlanilha(false,false);
-    }catch(err){ console.error(err); statusEl.textContent='Não gravei o arquivo: '+err.message; alert('Não consegui gravar o arquivo no sistema: '+err.message); }
+    }catch(err){ console.error(err); statusEl.textContent='Não gravei o arquivo: '+err.message; avisoLoja('Não consegui gravar o arquivo no sistema: '+err.message); }
   };
   reader.readAsArrayBuffer(file);
 });
@@ -715,7 +715,7 @@ function gerarPdfViagem(id){
 
 function gerarPdfTodas(){
   const viagens = getFilteredViagens();
-  if(!viagens.length){ alert('Nenhuma viagem no filtro atual.'); return; }
+  if(!viagens.length){ avisoLoja('Nenhuma viagem no filtro atual.'); return; }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
   viagens.forEach((v,i)=>{
@@ -728,7 +728,7 @@ function gerarPdfTodas(){
 
 function gerarPdfGeral(){
   const viagens=getFilteredViagens();
-  if(!viagens.length){alert('Nenhuma viagem no filtro atual.');return;}
+  if(!viagens.length){avisoLoja('Nenhuma viagem no filtro atual.');return;}
   const ids=new Set(viagens.map(v=>v.viagem_id));
   const legs=getFilteredLegs(ids);
   const de=document.getElementById('fDe').value,ate=document.getElementById('fAte').value;
@@ -820,7 +820,7 @@ function gerarPdfGeral(){
 const CB_FORECAST_STORAGE='cb_forecast_trips_by_week_v1';
 function cbForecastStore(){return JSON.parse(JSON.stringify(LOJA_PREVISAO||{}))}
 let cbForecastTimer=null;
-function cbForecastSave(data){LOJA_PREVISAO=data;clearTimeout(cbForecastTimer);cbForecastTimer=setTimeout(()=>{hubFin().chamar('financeiroLojaPrevisao',{previsao:LOJA_PREVISAO}).catch(e=>alert('A previsão não foi salva: '+e.message));},700);}
+function cbForecastSave(data){LOJA_PREVISAO=data;clearTimeout(cbForecastTimer);cbForecastTimer=setTimeout(()=>{hubFin().chamar('financeiroLojaPrevisao',{previsao:LOJA_PREVISAO}).catch(e=>avisoLoja('A previsão não foi salva: '+e.message));},700);}
 function cbIsoParts(iso){const [y,m,d]=iso.split('-').map(Number);return {y,m,d}}
 function cbMonthStart(iso){const {y,m}=cbIsoParts(iso);return `${y}-${String(m).padStart(2,'0')}-01`}
 function cbForecastQuantity(iso,pace,manual){
@@ -923,8 +923,8 @@ function renderCBTrips(){
 }
 function gerarExcelViagensCB(){
   const {week,trips}=getCBWeekTrips();
-  if(!trips.length){alert('Não há viagens carregadas para a semana selecionada. Atualize os dados da BASE e tente novamente.');return;}
-  if(!window.XLSX){alert('A exportação para Excel não está disponível neste momento.');return;}
+  if(!trips.length){avisoLoja('Não há viagens carregadas para a semana selecionada. Atualize os dados da BASE e tente novamente.');return;}
+  if(!window.XLSX){avisoLoja('A exportação para Excel não está disponível neste momento.');return;}
   const rows=trips.map(v=>({
     'Viagem':`#${v.viagem_id}`,'Data':fmtDate(v.data),'Motorista':v.motorista,
     'Lojas e ordens':cbTripStoreText(v),'Frete tabela (R$)':Number(v.frete_tabela||0),
@@ -1188,3 +1188,22 @@ setInterval(async()=>{ if(document.hidden) return; try{ const r=await hubFin().c
 // o Hub troca a aba (Operacional, Financeiro, CB) pela barra de cima
 window.addEventListener('message',e=>{ if(e.origin!==location.origin||!e.data||e.data.tipo!=='fin-aba') return; if(['operacional','financeiro','cb'].indexOf(e.data.aba)>=0) selecionarVisao(e.data.aba); });
 try{ window.parent.postMessage({tipo:'fin-pronto',area:'loja'},location.origin); }catch(e){}
+
+/* Caixa de aviso/confirmação no visual da Loja (no lugar das caixas do navegador). Devolve true/false. */
+function caixaLoja({titulo='Confirmar',msg='',ok='Confirmar',cancelar=true}={}){
+  return new Promise(resolve=>{
+    const ov=document.createElement('div');ov.className='advance-email-overlay';ov.setAttribute('role','alertdialog');ov.setAttribute('aria-modal','true');ov.style.zIndex='1300';
+    const card=document.createElement('section');card.className='advance-email-card';
+    const h2=document.createElement('h2');h2.textContent=titulo;
+    const p=document.createElement('p');p.textContent=msg;p.style.whiteSpace='pre-wrap';
+    const acoes=document.createElement('div');acoes.className='advance-email-actions';
+    const fim=v=>{document.removeEventListener('keydown',tecla);ov.remove();resolve(v);};
+    const tecla=e=>{if(e.key==='Escape')fim(false);};
+    if(cancelar){const bc=document.createElement('button');bc.type='button';bc.className='lj-caixa-cancelar';bc.textContent='Cancelar';bc.onclick=()=>fim(false);acoes.append(bc);}
+    const bo=document.createElement('button');bo.type='button';bo.className='lj-caixa-ok';bo.textContent=ok;bo.onclick=()=>fim(true);acoes.append(bo);
+    card.append(h2,p,acoes);ov.append(card);
+    ov.addEventListener('mousedown',e=>{if(e.target===ov)fim(false);});
+    document.addEventListener('keydown',tecla);document.body.append(ov);bo.focus();
+  });
+}
+function avisoLoja(msg){return caixaLoja({titulo:'Aviso',msg,ok:'Ok',cancelar:false});}
