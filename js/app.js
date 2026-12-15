@@ -273,7 +273,9 @@ const App = {
         h('button', { onclick: () => { pop.remove(); Pendencias.abrir(); } }, '🧾 Pendências de placa', np ? h('span', { class: 'badge red', text: String(np) }) : null));
     }
     if (S.podeMotorista) pop.append(h('button', { class: 'pop-modo', onclick: () => { pop.remove(); this.trocarModo(S.modo === 'motorista' ? '' : 'motorista'); } }, S.modo === 'motorista' ? '↩️ Voltar para o meu perfil' : '🚚 Entrar como motorista'));
-    pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.abrir(); } }, '❓ Ajuda'), h('button', { onclick: () => { pop.remove(); Ajuda.relatar(); } }, '💻 Erro no sistema'));
+    pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.abrir(); } }, '❓ Ajuda'));
+    // o master é quem conserta: ele só vê os erros relatados, não o botão de relatar
+    if (S.perfil !== 'master') pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.relatar(); } }, '💻 Erro no sistema'));
     if (S.perfil === 'master') { const np2 = ((this.dados && this.dados.problemas) || []).length; pop.append(h('button', { onclick: () => { pop.remove(); Ajuda.problemas(); } }, '💻 Erros do sistema relatados', np2 ? h('span', { class: 'badge red', text: String(np2) }) : null)); }
     pop.append(h('hr'), h('button', { onclick: () => { pop.remove(); this.sair(); } }, '🚪 Sair do sistema'), h('small', { class: 'pop-versao', text: 'Versão ' + Online.VERSAO }));
     document.body.append(pop);
@@ -424,7 +426,7 @@ const App = {
       caixa.append(item('👥', 'Usuários', () => Usuarios.abrir(), Usuarios.pendentes ? h('span', { class: 'badge red', text: String(Usuarios.pendentes) }) : null), item('🧾', 'Pendências de placa', () => Pendencias.abrir(), np ? h('span', { class: 'badge red', text: String(np) }) : null));
     }
     if (S.podeMotorista) caixa.append(S.modo === 'motorista' ? item('↩️', 'Voltar para o meu perfil', () => this.trocarModo('')) : item('🚚', 'Entrar como motorista', () => this.trocarModo('motorista')));
-    caixa.append(item('❓', 'Ajuda', () => Ajuda.abrir()), item('💻', 'Erro no sistema', () => Ajuda.relatar()));
+    caixa.append(item('❓', 'Ajuda', () => Ajuda.abrir())); if (S.perfil !== 'master') caixa.append(item('💻', 'Erro no sistema', () => Ajuda.relatar()));
     if (S.perfil === 'master') { const np2 = ((this.dados && this.dados.problemas) || []).length; caixa.append(item('💻', 'Erros do sistema relatados', () => Ajuda.problemas(), np2 ? h('span', { class: 'badge red', text: String(np2) }) : null)); }
     caixa.append(item('🚪', 'Sair do sistema', () => this.sair()));
   },
@@ -524,7 +526,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '105',
+  VERSAO: '106',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

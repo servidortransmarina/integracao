@@ -165,7 +165,7 @@ const Inicio = {
 
   render() {
     const r = this.renderBase();
-    r.insertBefore(h('div', { class: 'rel-prob-linha' }, h('button', { class: 'btn small secondary', type: 'button', text: '💻 Erro no sistema', title: 'O site ou o aplicativo deu problema? Avise aqui. (Problema no caminhão não é aqui.)', onclick: () => Ajuda.relatar() })), r.firstChild);
+    r.insertBefore(h('div', { class: 'rel-prob-linha' }, App.sessao.perfil === 'master' ? null : h('button', { class: 'btn small secondary', type: 'button', text: '💻 Erro no sistema', title: 'O site ou o aplicativo deu problema? Avise aqui. (Problema no caminhão não é aqui.)', onclick: () => Ajuda.relatar() })), r.firstChild);
     return r;
   },
   renderBase() {

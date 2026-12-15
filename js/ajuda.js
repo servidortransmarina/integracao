@@ -58,7 +58,7 @@ const Ajuda = {
     topicos.forEach(t => lista.append(bloco(t)));
     const contato = h('div', { class: 'aj-contato', hidden: true });
     const duvida = h('button', { class: 'btn secondary', type: 'button', text: '🤔 Ainda tenho dúvidas', onclick: () => { contato.hidden = false; this.preencherContato(contato, inicial); contato.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
-    corpo.append(h('div', { class: 'modal-actions' }, duvida, h('button', { class: 'btn secondary', type: 'button', text: '💻 Erro no sistema', onclick: () => { m.fechar(); this.relatar(); } })), contato);
+    corpo.append(h('div', { class: 'modal-actions' }, duvida, App.sessao.perfil === 'master' ? null : h('button', { class: 'btn secondary', type: 'button', text: '💻 Erro no sistema', onclick: () => { m.fechar(); this.relatar(); } })), contato);
     const m = abrirModal('Ajuda', corpo, { largo: true });
     if (inicial) { const el = $('.aj-bloco[data-t="' + inicial + '"]', corpo); if (el) setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 50); }
     return m;
