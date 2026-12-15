@@ -24,10 +24,13 @@ function abrirModal(titulo, conteudo, op) {
   op = op || {};
   const ov = h('div', { class: 'overlay show' + (op.centro ? ' center' : ''), dataset: op.fixo ? { fixo: '1' } : {} });
   const fechar = () => { ov.remove(); if (op.aoFechar) op.aoFechar(); };
-  const x = op.fixo ? null : h('button', { class: 'modal-x', type: 'button', 'aria-label': 'Fechar', text: '✕', onclick: () => fechar() });
-  const caixa = h('div', { class: 'modal' + (op.largo ? ' wide' : '') }, h('div', { class: 'modal-cab' }, titulo ? h('h3', { text: titulo }) : h('span'), x), conteudo);
+  // podeFechar (opcional): ✕, toque fora e Esc perguntam antes quando há algo preenchido. m.fechar() continua fechando direto.
+  const tentar = async () => { if (op.podeFechar && !(await op.podeFechar())) return; if (ov.isConnected) fechar(); };
+  if (op.podeFechar) ov._tentarFechar = tentar;
+  const x = op.fixo ? null : h('button', { class: 'modal-x', type: 'button', 'aria-label': 'Fechar', text: '✕', onclick: tentar });
+  const caixa = h('div', { class: 'modal' + (op.largo ? ' wide' : '') + (op.cabFixo ? ' cab-fixo' : '') }, h('div', { class: 'modal-cab' }, titulo ? h('h3', { text: titulo }) : h('span'), x), conteudo);
   ov.append(caixa);
-  ov.addEventListener('mousedown', e => { if (e.target === ov && !op.fixo) fechar(); });
+  ov.addEventListener('mousedown', e => { if (e.target === ov && !op.fixo) tentar(); });
   document.body.append(ov);
   return { el: caixa, fechar, overlay: ov };
 }
@@ -61,6 +64,7 @@ const fmtNum = n => Number(n || 0).toLocaleString('pt-BR');
     const a = abertas(); if (!a.length) return;
     const topo = a[a.length - 1];
     if (topo.querySelector('[data-fixo]') || topo.dataset.fixo) return;
+    if (topo._tentarFechar) { topo._tentarFechar(); return; }
     if (topo.id) topo.classList.remove('show'); else topo.remove();
   });
 })();

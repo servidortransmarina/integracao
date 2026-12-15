@@ -471,13 +471,14 @@ const Almox = {
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;
     };
-    const btnAdd = h('button', { type: 'button', class: 'btn secondary small ax-ed-add', onclick: () => { const r = add(); mudou(); r.peca.focus(); } });
+    const btnAdd = h('button', { type: 'button', class: 'btn secondary small ax-ed-add', onclick: () => { const ult = rows[rows.length - 1], o = ult ? ult.origem() : (op.origemInicial ? op.origemInicial() : ''); const r = add(o ? { origem: o } : null); mudou(); r.peca.focus(); } });      // a próxima peça segue a opção da anterior
     const botao = () => { btnAdd.textContent = rows.length ? '＋ Outra peça' : (plano() ? '🔩 Vai precisar de peças? Adicionar' : '🔩 Usou peças? Adicionar'); caixa.classList.toggle('vazio', !rows.length); };
     caixa.append(lista, btnAdd);
     (op.linhas || []).forEach(l => add(l)); botao();
     return {
       el: caixa,
       quantas: () => rows.length,
+      ultimaOrigem: () => rows.length ? rows[rows.length - 1].origem() : '',
       atualizar: () => { rows.forEach(r => r.pinta()); botao(); },
       custo: () => this.r2(rows.reduce((t, r) => t + r.custo(), 0)),
       custoNota: () => this.r2(rows.reduce((t, r) => t + r.custoNota(), 0)),

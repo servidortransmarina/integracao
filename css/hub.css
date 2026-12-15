@@ -107,6 +107,10 @@ body.sem-scroll{overflow:hidden}
 .modal-cab h3{margin:0}
 .modal-x{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:#fff;color:var(--dim);font-size:15px;cursor:pointer;line-height:1;position:sticky;top:0}
 .modal-x:hover{background:#f3f4f6;color:var(--text)}
+/* janela comprida: título e ✕ ficam presos no topo enquanto rola */
+.modal.cab-fixo{padding-top:0}
+.modal.cab-fixo>.modal-cab{position:sticky;top:0;z-index:6;align-items:center;margin:0 -24px 14px;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--border)}
+@media (max-width:412px){.modal.cab-fixo>.modal-cab{margin:0 -14px 12px;padding:12px 14px}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .kpi{background:#f9fafb;border:1px solid var(--border);border-radius:12px;padding:12px 14px}
 .kpi small{display:block;color:var(--dim);font-weight:600;font-size:12px}.kpi b{display:block;font-size:20px;margin:2px 0}.kpi span{font-size:11px;color:var(--dim)}

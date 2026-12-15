@@ -307,7 +307,7 @@ const App = {
     const item = (id, ic, nome, ativo, futuro, n, clique) => h('button', { class: 'side-item' + (futuro ? ' futuro' : '') + (ativo ? ' active' : ''), 'aria-current': ativo ? 'page' : null, dataset: { aba: id }, title: nome, onclick: futuro ? null : clique },
       h('span', { class: 'ic', text: ic }), nome, n ? h('span', { class: 'n', text: String(n) }) : null, futuro ? h('span', { class: 'tag', text: 'em breve' }) : null);
     lado.append(item('inicio', '🏠', 'Painel Transmarina', sisAtual === 'painel', false, 0, () => this.tocarAba('inicio')));
-    const abasP = this.abasDoPerfil(), sis = this.sistemasDoPerfil(), ativos = sis.filter(x => !x.futuro && abasP.some(a => a.sis === x.id)), breve = sis.filter(x => x.futuro);
+    const abasP = this.abasDoPerfil(), sis = this.porUso(this.sistemasDoPerfil()), ativos = sis.filter(x => !x.futuro && abasP.some(a => a.sis === x.id)), breve = sis.filter(x => x.futuro);
     if (ativos.length) lado.append(h('div', { class: 'side-sec', text: 'Sistemas' }), ...ativos.map(x => item(x.id, x.ic, x.nome, sisAtual === x.id, false, this.badge(x), () => this.abrirSistema(x.id))));
     if (breve.length) lado.append(h('div', { class: 'side-sec', text: 'Em breve' }), ...breve.map(x => item(x.id, x.ic, x.nome, false, true, 0)));
 
@@ -367,6 +367,23 @@ const App = {
     padrao.onclick = () => { try { localStorage.removeItem(this.chaveAtalhos()); } catch (e) {} m.fechar(); this.montarNavegacao(); toast('Barra de baixo voltou ao padrão.'); };
     atualizar();
   },
+  /* ---- ordem do menu da esquerda: os sistemas que a pessoa mais abre ficam em cima ---- */
+  chaveUso() { return 'trm.uso.' + ((this.sessao && this.sessao.usuario) || ''); },
+  usoSalvo() { try { const v = JSON.parse(localStorage.getItem(this.chaveUso()) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } },
+  /** Uso de hoje: cada abertura vale 1 e perde metade do peso a cada 14 dias (o menu acompanha quem muda de rotina). */
+  pesoUso(u, dia) { return u && u[0] > 0 ? u[0] * Math.pow(0.5, Math.max(0, dia - u[1]) / 14) : 0; },
+  diaUso() { return Math.floor((Date.now() - 3 * 36e5) / 864e5); },
+  contarUso(sis) {
+    if (!this.sessao || !SISTEMAS.some(x => x.id === sis)) return;
+    const d = this.diaUso(), v = this.usoSalvo(); v[sis] = [Math.round((this.pesoUso(v[sis], d) + 1) * 1000) / 1000, d];
+    try { localStorage.setItem(this.chaveUso(), JSON.stringify(v)); } catch (e) {}
+  },
+  /** A ordem é decidida ao abrir o portal (e uma vez por dia): o menu não muda de lugar enquanto a pessoa está clicando. */
+  porUso(lista) {
+    const d = this.diaUso(), k = this.chaveUso() + '|' + d;
+    if (!this._ordemUso || this._ordemUso.k !== k) { const v = this.usoSalvo(), p = {}; SISTEMAS.forEach(x => { p[x.id] = this.pesoUso(v[x.id], d); }); this._ordemUso = { k, p }; }
+    const p = this._ordemUso.p; return lista.slice().sort((a, b) => p[b.id] - p[a.id]);
+  },
   abrirSistema(id) {
     const abas = this.abasDoPerfil().filter(a => a.sis === id); if (!abas.length) return;
     const ult = this.ultimaAba && this.ultimaAba[id]; this.tocarAba(abas.find(a => a.id === ult) ? ult : abas[0].id);
@@ -378,6 +395,7 @@ const App = {
     if (id === 'alertas') id = 'ordens';      // a aba Alertas entrou no quadro de Ordens de serviço (links e avisos antigos continuam funcionando)
     const a = ABAS.find(x => x.id === id); if (!a) return;
     if (a.acao) { a.acao(); return; }
+    { const de = ABAS.find(x => x.id === this.aba); if (!de || de.sis !== a.sis) this.contarUso(a.sis); }
     const ant = this.aba, y0 = window.scrollY; (this._rolagem = this._rolagem || {})[ant] = y0;
     if (id === 'inicio' && ant !== 'inicio' && typeof Inicio !== 'undefined') Inicio._novaVisita = true;      // voltou ao Painel: o que era novidade vai para a lista do sistema
     this.aba = id; (this.ultimaAba = this.ultimaAba || {})[a.sis] = id;
@@ -433,7 +451,7 @@ const App = {
 
   async sair() { Local.apagar(); try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); },
   limparSessao() {
-    this._ver = ''; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
+    this._ver = ''; this._ordemUso = null; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
     clearTimeout(this._tLocal); this._me = null; this._local = false;
     API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
     $$('.overlay.show').forEach(o => { if (!o.id) o.remove(); else o.classList.remove('show'); });
@@ -526,7 +544,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '108',
+  VERSAO: '109',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

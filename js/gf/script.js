@@ -203,7 +203,17 @@ function addMeses(iso, meses) { const d = new Date(iso + 'T00:00:00'); d.setMont
 function normalizarPlaca(p) { return p.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function placaValida(p) { return /^[A-Z]{3}[0-9]{4}$/.test(p) || /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(p); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
-function openModal(id) { document.getElementById(id).classList.add('show'); }
+function openModal(id) { const m = document.getElementById(id); m.classList.add('show'); if (id === 'modalManut') { m._antes = retratoCampos(m); m.querySelector('.modal').scrollTop = 0; } }
+/** O que está preenchido numa janela: compara o antes e o depois para só perguntar "fechar sem salvar?" quando algo mudou. */
+function retratoCampos(el) { return JSON.stringify([...el.querySelectorAll('input,select,textarea')].map(c => c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value)); }
+const perguntarFechar = () => confirmarCustom('Fechar sem salvar?', 'O que você preencheu nesta janela vai ser perdido.');
+/** Janela de manutenção: ✕ sempre à vista, toque fora e Esc fecham. */
+async function fecharModalManut() {
+  const m = document.getElementById('modalManut');
+  if (m._antes !== undefined && retratoCampos(m) !== m._antes && !(await perguntarFechar())) return;
+  closeModal('modalManut');
+}
+(() => { const m = document.getElementById('modalManut'); if (!m) return; m._tentarFechar = fecharModalManut; m.addEventListener('mousedown', e => { if (e.target === m) fecharModalManut(); }); })();
 function nomeTipo(t) { return TIPOS[t] || t; }
 function nomeManutencao(item) {
   const tipo = String(item?.tipo || '').trim().toLowerCase();
@@ -809,7 +819,8 @@ function abrirNotaServicos(op) {
     const valor = inp({ inputmode: 'decimal', placeholder: 'mão de obra', value: l.valor ? Number(l.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', 'aria-label': 'Mão de obra deste serviço (R$)' });
     const classe = h('select', { 'aria-label': 'Tipo de manutenção' }, Object.keys(CLASSES).map(k => h('option', { value: k, text: CLASSES[k] })));
     const leitura = h('div', { class: 'nt-leitura' }), x = h('button', { type: 'button', class: 'ax-x', title: 'Tirar este serviço', 'aria-label': 'Tirar este serviço', text: '✕' });
-    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true }) : null;
+    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true,
+      origemInicial: () => { const i = rows.indexOf(r), com = rows.slice(0, i < 0 ? rows.length : i).reverse().concat(rows).find(o => o !== r && o.ed && o.ed.quantas()); return com ? com.ed.ultimaOrigem() : ''; } }) : null;      // 1ª peça de outro serviço: segue a opção já usada na nota
     const pecasBox = h('div', { class: 'nt-pecas' }, ed ? ed.el : null);
     const r = { serv, valor, classe, ed, el: null, mexeuClasse: false,
       ler: () => Servicos.ler(serv.value),
@@ -850,7 +861,7 @@ function abrirNotaServicos(op) {
     h('div', { class: 'nt-cols', 'aria-hidden': 'true' }, h('span'), h('span', { text: 'Serviço' }), h('span', { text: 'Mão de obra' }), h('span', { text: 'Tipo' }), h('span')),
     lista, h('button', { type: 'button', class: 'btn secondary small nt-mais', text: '＋ Outro serviço', onclick: () => { novaLinha(null, rows[rows.length - 1]).serv.focus(); atualizar(); } }),
     rodape, campo('Observação', obs), msg, h('div', { class: 'modal-actions' }, soResolver, salvar));
-  const md = abrirModal((oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, corpo, { largo: true });
+  const md = abrirModal((oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, corpo, { largo: true, cabFixo: true, podeFechar: () => !salvar.disabled && (!sujo() || perguntarFechar()) });
   modo.addEventListener('change', () => { corpo.querySelector('.nt-tit b').textContent = ehAg() ? 'O que vai ser feito' : 'O que foi feito'; });
   if (soResolver) soResolver.onclick = async () => {
     const feito = rows.map(r => r.serv.value.trim()).filter(Boolean).join(', ');
@@ -860,7 +871,8 @@ function abrirNotaServicos(op) {
       toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }
     catch (e) { soResolver.disabled = false; mensagem(msg, e.message); }
   };
-  atualizar(); setTimeout(() => { const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
+  atualizar(); const antes = retratoCampos(corpo), sujo = () => !!((op.linhas && op.linhas.length) || op.total || op.obs) || retratoCampos(corpo) !== antes;
+  setTimeout(() => { const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
   salvar.onclick = async () => {
     mensagem(msg, '');
