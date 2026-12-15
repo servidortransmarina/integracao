@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1f4e78">
   <title>Gestão de Ponto | Transmarina</title>
-  <link rel="stylesheet" href="ponto.css?v=106">
-  <link rel="stylesheet" href="../css/toque.css?v=106">
+  <link rel="stylesheet" href="ponto.css?v=107">
+  <link rel="stylesheet" href="../css/toque.css?v=107">
 </head>
 <body class="embed">
   <div class="modal-overlay" id="modal-login" aria-modal="true" role="dialog">
     <div class="login-card">
-      <div class="login-brand"><img src="../logotrm.png?v=106" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
+      <div class="login-brand"><img src="../logotrm.png?v=107" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
       <h1 id="auth-titulo">Bem-vindo de volta</h1>
       <p id="auth-subtitulo">Entre com seu usuário e senha para acessar seu painel.</p>
       <section id="auth-painel-login" aria-label="Acessar conta">
@@ -125,7 +125,7 @@
 
   <div class="shell" id="shell" hidden>
     <aside class="sidebar">
-      <div class="brand"><img src="../logotrm.png?v=106" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
+      <div class="brand"><img src="../logotrm.png?v=107" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
       <div class="sidebar-label">GERENCIAMENTO</div>
       <nav class="main-nav" aria-label="Menu principal">
         <button class="nav-button active" data-tab="horas"><span class="nav-icon">◷</span> Horas extras</button>
@@ -157,7 +157,7 @@
           <div class="panel"><div class="panel-top"><div><h3>Saldo de horas por funcionário</h3><p class="muted" id="periodo-saldos">Período do banco: —</p></div><div class="filter-row"><input id="filtro-horas" type="search" placeholder="Buscar funcionário…" aria-label="Filtrar funcionários"><select id="filtro-empresa-horas" aria-label="Filtrar empresa"><option value="">Todas as empresas</option></select><select id="filtro-saldo"><option value="todos">Todos</option><option value="positivo">Saldo positivo</option><option value="negativo">Saldo negativo</option><option value="zero">Saldo zerado</option><option value="sem-dados">Histórico incompleto</option></select></div></div>
             <div class="table-scroll" role="region" aria-label="Tabela de saldos mensais com rolagem horizontal" tabindex="0"><table class="tabela-horas tabela-cartoes"><colgroup><col><col><col><col><col><col><col><col><col><col><col><col><col></colgroup><thead><tr><th>Funcionário</th><th>Empresa</th><th>Banco 3 meses</th><th id="horas-mes-0">Mês atual</th><th id="horas-mes-1">Mês anterior</th><th id="horas-mes-2">Há 2 meses</th><th>Horas trabalhadas</th><th>Extras normais</th><th>Extras FDS/feriado</th><th>Total extras mês</th><th>Atrasos/faltas</th><th>Adicional noturno</th><th>Planejamento</th></tr></thead><tbody id="tbody-horas"><tr><td colspan="13" class="empty">Carregando…</td></tr></tbody></table></div>
           </div>
-          <p class="footnote"><b>Regra do banco de horas:</b> saldo mensal = horas trabalhadas + extras − horas previstas. No mês em andamento, o corte até ontem depende de jornada compatível e de sincronização antes do expediente. O banco é a soma dos últimos três meses, mas compensações e prescrições ainda não estão validadas; confira a folha antes de autorizar folgas. <b>SEM DADOS</b> indica um ou mais meses sem informação. O botão “Recarregar painel” lê o último resultado salvo; somente a sincronização consulta o MobPonto novamente.</p>
+          <p class="footnote"><b>Regra do banco de horas:</b> saldo mensal = horas trabalhadas + extras − horas previstas. No mês em andamento, o corte até ontem compara a leitura automática das 3h com a do dia anterior; para incluir pontos corrigidos, sincronize antes da primeira saída do dia. O banco é a soma dos últimos três meses, mas compensações e prescrições ainda não estão validadas; confira a folha antes de autorizar folgas. <b>SEM DADOS</b> indica um ou mais meses sem informação. O botão “Recarregar painel” lê o último resultado salvo; somente a sincronização consulta o MobPonto novamente.</p>
           </div>
         </section>
         <section id="sec-folgas" class="page">
@@ -343,7 +343,7 @@
       </main>
     </div>
   </div>
-  <script src="../js/toque.js?v=106"></script>
-  <script src="ponto.js?v=106"></script>
+  <script src="../js/toque.js?v=107"></script>
+  <script src="ponto.js?v=107"></script>
 </body>
 </html>
