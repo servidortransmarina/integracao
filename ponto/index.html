@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1f4e78">
   <title>Gestão de Ponto | Transmarina</title>
-  <link rel="stylesheet" href="ponto.css?v=111">
-  <link rel="stylesheet" href="../css/toque.css?v=111">
+  <link rel="stylesheet" href="ponto.css?v=112">
+  <link rel="stylesheet" href="../css/toque.css?v=112">
 </head>
 <body class="embed">
   <div class="modal-overlay" id="modal-login" aria-modal="true" role="dialog">
     <div class="login-card">
-      <div class="login-brand"><img src="../logotrm.png?v=111" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
+      <div class="login-brand"><img src="../logotrm.png?v=112" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
       <h1 id="auth-titulo">Bem-vindo de volta</h1>
       <p id="auth-subtitulo">Entre com seu usuário e senha para acessar seu painel.</p>
       <section id="auth-painel-login" aria-label="Acessar conta">
@@ -125,7 +125,7 @@
 
   <div class="shell" id="shell" hidden>
     <aside class="sidebar">
-      <div class="brand"><img src="../logotrm.png?v=111" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
+      <div class="brand"><img src="../logotrm.png?v=112" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
       <div class="sidebar-label">GERENCIAMENTO</div>
       <nav class="main-nav" aria-label="Menu principal">
         <button class="nav-button active" data-tab="horas"><span class="nav-icon">◷</span> Horas extras</button>
@@ -163,22 +163,25 @@
         <section id="sec-folgas" class="page">
           <div class="section-header"><div><h2 class="sr-only">Planejamento de folgas</h2><p>Registre a decisão do encarregado. Este controle não lança automaticamente abonos ou compensações no MobPonto.</p></div></div>
           <div class="two-columns">
-            <div class="panel"><h3>Programar folga</h3><form id="form-folga" class="form-grid">
+            <div class="panel"><h3 id="folga-titulo">Programar folga</h3><form id="form-folga" class="form-grid">
               <div class="wide carta-campo-autocomplete">
                 <label for="folga-funcionario">Colaborador</label>
                 <div class="carta-autocomplete-relativo"><input id="folga-funcionario" autocomplete="off" required placeholder="Nome do colaborador" role="combobox" aria-autocomplete="list" aria-controls="folga-sugestoes-funcionario" aria-expanded="false"><div id="folga-sugestoes-funcionario" class="carta-sugestoes" role="listbox" hidden></div></div>
               </div>
               <input id="folga-empresa" type="hidden">
               <p class="wide carta-empresa-identificada carta-empresa-aviso" id="folga-empresa-info" role="status" aria-live="polite">Selecione um colaborador cadastrado para identificar a empresa.</p>
-              <label>Data da folga <input id="folga-data" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA" required></label>
-              <label>Horas previstas <input id="folga-horas" type="text" value="07:20" pattern="[0-9]{1,2}:[0-5][0-9]" required placeholder="07:20" inputmode="numeric"></label>
+              <label class="wide" id="folga-tipo-campo" data-admin hidden>Tipo <select id="folga-tipo"><option value="FOLGA">Folga</option><option value="ABONO">Atestado / abono de horas</option></select></label>
+              <label><span id="folga-data-rotulo">Data da folga</span> <input id="folga-data" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA" required></label>
+              <label id="folga-ate-campo" hidden>Até (último dia) <input id="folga-ate" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="DD/MM/AAAA"></label>
+              <label><span id="folga-horas-rotulo">Horas previstas</span> <input id="folga-horas" type="text" value="08:24" pattern="[0-9]{1,2}:[0-5][0-9]" required placeholder="08:24" inputmode="numeric"></label>
               <small class="wide carta-dica-data">A data pode ser alterada. Se o ano for digitado como 26, será ajustado para 2026.</small>
+              <small class="wide carta-dica-data" id="folga-abono-dica" hidden>Lance o atestado também no MobPonto. Aqui ele só impede que o dia abonado entre em dobro no banco de horas. Para um dia só, deixe “Até” vazio.</small>
               <label class="wide">Justificativa / observações <textarea id="folga-obs" rows="3" maxlength="500" placeholder="Banco de Horas"></textarea></label>
               <div class="wide carta-form-acoes"><button class="btn primary" type="submit" id="salvar-folga">Registrar planejamento</button></div>
             </form></div>
             <div class="panel"><h3>Critérios para avaliação</h3><div class="info-row"><span>01</span><div><b>Conferir o banco de horas compensável</b><p>Horas extras do mês não provam um saldo disponível para folga.</p></div></div><div class="info-row"><span>02</span><div><b>Verificar a escala</b><p>Planeje a folga sem comprometer a cobertura do setor.</p></div></div><div class="info-row"><span>03</span><div><b>Validar a compensação</b><p>Alinhe com RH e política da empresa antes de marcar como concedida.</p></div></div></div>
           </div>
-          <div class="panel tm-folgas-historico"><div class="panel-top"><h3>Histórico de decisões</h3><select id="filtro-folga-status"><option value="">Todos os status</option><option value="PLANEJADA">Planejadas</option><option value="CONCEDIDA">Concedidas</option><option value="CANCELADA">Canceladas</option></select></div><div class="table-scroll" role="region" aria-label="Histórico de decisões sobre folgas" tabindex="0"><table class="tm-tabela-folgas tabela-cartoes"><colgroup><col class="tm-col-folga-pessoa"><col class="tm-col-folga-data"><col class="tm-col-folga-horas"><col class="tm-col-folga-status"><col class="tm-col-folga-responsavel"><col class="tm-col-folga-obs"><col class="tm-col-folga-acoes"></colgroup><thead><tr><th>Colaborador</th><th>Data</th><th>Horas</th><th>Status</th><th>Responsável</th><th>Observação</th><th class="tm-folga-acoes-titulo">Ações</th></tr></thead><tbody id="tbody-folgas"></tbody></table></div></div>
+          <div class="panel tm-folgas-historico"><div class="panel-top"><h3>Histórico de decisões</h3><select id="filtro-folga-status"><option value="">Todos os status</option><option value="PLANEJADA">Planejadas</option><option value="CONCEDIDA">Concedidas</option><option value="CANCELADA">Canceladas</option><option value="ABONO">Atestados</option></select></div><div class="table-scroll" role="region" aria-label="Histórico de decisões sobre folgas" tabindex="0"><table class="tm-tabela-folgas tabela-cartoes"><colgroup><col class="tm-col-folga-pessoa"><col class="tm-col-folga-data"><col class="tm-col-folga-horas"><col class="tm-col-folga-status"><col class="tm-col-folga-responsavel"><col class="tm-col-folga-obs"><col class="tm-col-folga-acoes"></colgroup><thead><tr><th>Colaborador</th><th>Data</th><th>Horas</th><th>Status</th><th>Responsável</th><th>Observação</th><th class="tm-folga-acoes-titulo">Ações</th></tr></thead><tbody id="tbody-folgas"></tbody></table></div></div>
         </section>
 
         <section id="sec-cartas" class="page">
@@ -343,7 +346,7 @@
       </main>
     </div>
   </div>
-  <script src="../js/toque.js?v=111"></script>
-  <script src="ponto.js?v=111"></script>
+  <script src="../js/toque.js?v=112"></script>
+  <script src="ponto.js?v=112"></script>
 </body>
 </html>

@@ -864,6 +864,7 @@ function renderSaldos() {
 
 function preencherPlanejamento(f) {
   escolherAba('folgas');
+  $('folga-tipo').value='FOLGA';atualizarTipoFolga();
   $('folga-funcionario').value=f.nome;
   $('folga-empresa').value=f.empresa||'';
   atualizarEmpresaFolga(f);
@@ -1060,15 +1061,43 @@ async function salvarFolga(e) {
     const funcionario=funcionariosParaFolga().find(f=>norm(f.nome)===norm(nome)&&f.empresa===empresa);
     if(!funcionario){atualizarEmpresaFolga();throw Error('Selecione um funcionário da lista para identificar a empresa.');}
     if(!normalizarAnoDaData($('folga-data')))throw Error('Confira a data da folga.');
+    const abono=folgaEhAbono();
+    if(abono&&!normalizarAnoDaData($('folga-ate')))throw Error('Confira a data final do atestado.');
+    const de=dataParaISO($('folga-data').value),ate=abono?(dataParaISO($('folga-ate').value)||de):'';
+    if(abono&&ate<de)throw Error('A data final do atestado é antes da inicial.');
     const dados={funcionario:funcionario.nome,empresa:funcionario.empresa,cpf:funcionario.cpf||'',
-      dataFolga:dataParaISO($('folga-data').value),horasPlanejadas:$('folga-horas').value.trim(),
+      tipo:abono?'ABONO':'FOLGA',ate,dataFolga:de,horasPlanejadas:$('folga-horas').value.trim(),
       observacoes:$('folga-obs').value.trim()};
     const r=await api('salvarFolga',{dados});
     if(!r.folga)throw Error('A gravação não foi confirmada com os dados da folga. Atualize a lista para verificar.');
     APP.folgas.unshift(r.folga);renderFolgas();
-    $('form-folga').reset();prepararCamposFormularioFolga();atualizarEmpresaFolga();
-    feedbackAtualizacao('Folga salva no Google Sheets.');return true;
+    $('form-folga').reset();atualizarTipoFolga();atualizarEmpresaFolga();
+    setTimeout(atualizarTipoFolga,0);   // o botão volta ao texto de antes do "Salvando…"; acerta de novo
+    const hoje=hojeISOPonto();
+    feedbackAtualizacao(!abono?'Folga salva no Google Sheets.':de<=hoje&&hoje<=ate?'Atestado salvo. Clique em Sincronizar para corrigir o saldo de hoje.':'Atestado salvo.');return true;
   }catch(err){showMessage(err.message,'Não foi possível registrar',true);return false;}
+}
+function folgaEhAbono() { return APP.sessao?.perfil==='ADM'&&$('folga-tipo').value==='ABONO'; }
+// Horas que o formulário sugere: 08:24; só uma folga que termina antes de 16/12/2026 ainda vale 07:20.
+function horasSugeridasFolga() {
+  const iso=id=>{try{return dataParaISO($(id).value);}catch(_){return '';}};
+  return horaPadraoFolga((folgaEhAbono()&&iso('folga-ate'))||iso('folga-data')||JORNADA_NOVA.desde);
+}
+function sugerirHorasFolga() {
+  const horas=$('folga-horas'),v=horas.value.trim(),pad=horasSugeridasFolga();
+  if(v===''||v==='07:20'||v===JORNADA_NOVA.texto)horas.value=pad;   // hora digitada à mão não é trocada
+  horas.setAttribute('placeholder',pad);
+}
+function atualizarTipoFolga() {
+  const abono=folgaEhAbono();
+  $('folga-ate-campo').hidden=$('folga-abono-dica').hidden=!abono;
+  if(!abono)$('folga-ate').value='';
+  $('folga-titulo').textContent=abono?'Lançar atestado':'Programar folga';
+  $('folga-data-rotulo').textContent=abono?'De (primeiro dia)':'Data da folga';
+  $('folga-horas-rotulo').textContent=abono?'Horas abonadas por dia':'Horas previstas';
+  $('folga-obs').setAttribute('placeholder',abono?'Atestado':'Banco de Horas');
+  const botao=$('salvar-folga');if(!botao.disabled)botao.textContent=abono?'Salvar atestado':'Registrar planejamento';
+  sugerirHorasFolga();
 }
 async function carregarFolgas() {
   try{APP.folgas=(await api('getFolgas')).dados||[];renderFolgas();}
@@ -1101,15 +1130,16 @@ function formatarHorasHistoricoFolga(valor) {
 }
 function renderFolgas() {
   const status=$('filtro-folga-status').value;
-  const items=APP.folgas.filter(f=>!status||f.status===status);
+  const items=APP.folgas.filter(f=>!status||(status==='ABONO'?f.tipo==='ABONO':f.status===status));
   $('tbody-folgas').innerHTML=items.length?items.map(f=>{
-    const op=f.status==='PLANEJADA' ? (APP.sessao?.perfil==='ADM'?`<button type="button" class="btn tiny primary folga-status" data-id="${esc(f.id)}" data-status="CONCEDIDA">Concedida</button><button type="button" class="btn tiny subtle folga-status" data-id="${esc(f.id)}" data-status="CANCELADA">Recusar</button>`:'<span class="tm-folga-aguarda">Aguardando aprovação do ADM</span>') : '<span class="tm-folga-concluida">—</span>';
+    const op=f.status==='PLANEJADA' ? (APP.sessao?.perfil==='ADM'?`<button type="button" class="btn tiny primary folga-status" data-id="${esc(f.id)}" data-status="CONCEDIDA">Concedida</button><button type="button" class="btn tiny subtle folga-status" data-id="${esc(f.id)}" data-status="CANCELADA">Recusar</button>`:'<span class="tm-folga-aguarda">Aguardando aprovação do ADM</span>') : f.tipo==='ABONO'&&f.status!=='CANCELADA'&&APP.sessao?.perfil==='ADM'?`<button type="button" class="btn tiny subtle folga-status" data-id="${esc(f.id)}" data-status="CANCELADA">Cancelar</button>`:'<span class="tm-folga-concluida">—</span>';
+    const abono=f.tipo==='ABONO',dia=formatarDataHistoricoFolga(f.dataFolga),periodo=abono&&f.ate&&f.ate!==dataParaISO(f.dataFolga)?dia+' a '+formatarDataHistoricoFolga(f.ate):dia;
     const observacao=String(f.observacoes||'').trim();
     return `<tr class="tm-folga-linha">
       <td class="tm-folga-pessoa"><strong>${esc(f.funcionario)}</strong><small class="block">${esc(f.empresa||'—')}</small></td>
-      <td><span class="tm-folga-destaque tm-folga-data mono">${esc(formatarDataHistoricoFolga(f.dataFolga))}</span></td>
+      <td><span class="tm-folga-destaque tm-folga-data mono">${esc(periodo)}</span></td>
       <td><span class="tm-folga-destaque tm-folga-horas mono">${esc(formatarHorasHistoricoFolga(f.horasPlanejadas))}</span></td>
-      <td><span class="status ${esc(String(f.status||'').toLowerCase())}">${esc(f.status)}</span></td>
+      <td><span class="status ${abono&&f.status!=='CANCELADA'?'tm-folga-atestado':esc(String(f.status||'').toLowerCase())}">${abono?(f.status==='CANCELADA'?'ATESTADO CANCELADO':'ATESTADO'):esc(f.status)}</span></td>
       <td><span class="tm-folga-destaque tm-folga-responsavel">${esc(f.responsavel||'—')}</span></td>
       <td><div class="tm-folga-observacao${observacao?'':' tm-folga-sem-observacao'}">${observacao?esc(observacao):'—'}</div></td>
       <td class="tm-folga-acoes"><div class="cell-actions tm-folga-botoes">${op}</div></td>
@@ -2452,17 +2482,10 @@ function prepararMascaraHora(input,padrao='07:20') {
   input.addEventListener('focus',()=>{if(!input.value.trim())input.value=padrao;});
 }
 function prepararCamposFormularioFolga() {
-  const horas=$('folga-horas'),obs=$('folga-obs');
-  if(horas){
-    const pad=horaPadraoFolga();
-    horas.value=(!horas.value.trim()||horas.value.trim()==='07:20')?pad:horas.value.trim();
-    horas.setAttribute('placeholder',pad);
-    // trocou a data da folga e as horas ainda estão no padrão: acompanha a jornada daquela data
-    const dt=$('folga-data');
-    if(dt)dt.addEventListener('change',()=>{ const v=horas.value.trim(); let iso=''; try{iso=dataParaISO(dt.value);}catch(_){}
-      if(iso&&(v===''||v==='07:20'||v===JORNADA_NOVA.texto)){horas.value=horaPadraoFolga(iso);horas.setAttribute('placeholder',horas.value);} });
-  }
-  if(obs)obs.setAttribute('placeholder','Banco de Horas');
+  // trocou a data e as horas ainda estão no padrão: acompanha a jornada daquela data
+  ['folga-data','folga-ate'].forEach(id=>$(id).addEventListener('change',sugerirHorasFolga));
+  $('folga-tipo').addEventListener('change',atualizarTipoFolga);
+  atualizarTipoFolga();
 }
 
 function configurarEnterEntreCamposCarta(idFormulario='form-carta',idBotao='btn-salvar-carta') {
@@ -2559,9 +2582,10 @@ function registrarEventos() {
   configurarSugestaoFolga();
   prepararCamposFormularioFolga();
   configurarBancoHorasUI();
-  prepararMascaraHora($('folga-horas'),horaPadraoFolga());
+  prepararMascaraHora($('folga-horas'),JORNADA_NOVA.texto);
   configurarEnterEntreCamposCarta('form-folga','salvar-folga');
   configurarCampoDataBR('folga-data');
+  configurarCampoDataBR('folga-ate');
   $('carta-funcionario').addEventListener('input',atualizarEmpresaCarta);
   $('carta-funcionario').addEventListener('change',atualizarEmpresaCarta);
   configurarSugestaoCarta('carta-funcionario','carta-sugestoes-funcionario',()=>[

@@ -1464,11 +1464,11 @@ button.tm-carregando .tm-logo-indisponivel img {display:none}
   width:100%;
 }
 .tm-tabela-folgas .tm-col-folga-pessoa {width:25%;}
-.tm-tabela-folgas .tm-col-folga-data {width:10%;}
+.tm-tabela-folgas .tm-col-folga-data {width:14%;}
 .tm-tabela-folgas .tm-col-folga-horas {width:8%;}
 .tm-tabela-folgas .tm-col-folga-status {width:11%;}
 .tm-tabela-folgas .tm-col-folga-responsavel {width:12%;}
-.tm-tabela-folgas .tm-col-folga-obs {width:21%;}
+.tm-tabela-folgas .tm-col-folga-obs {width:17%;}
 .tm-tabela-folgas .tm-col-folga-acoes {width:13%;}
 .tm-tabela-folgas thead {background:#f3f7fc;}
 .tm-tabela-folgas thead th {border-bottom:1px solid #e5edf6;padding:12px 10px;font-size:10px;}
@@ -1504,7 +1504,8 @@ button.tm-carregando .tm-logo-indisponivel img {display:none}
   line-height:1.35;
   overflow-wrap:anywhere;
 }
-.tm-folga-data {color:#1e527e;background:#e9f2fa;white-space:nowrap;}
+.tm-folga-data {color:#1e527e;background:#e9f2fa;}
+.status.tm-folga-atestado {color:#5b3f9c;background:#efeafb;}
 .tm-folga-horas {color:#19765c;background:#e5f5ee;white-space:nowrap;font-size:13px;}
 .tm-folga-responsavel {color:#334b63;background:#ebeff5;}
 .tm-folga-observacao {
