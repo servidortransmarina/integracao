@@ -205,7 +205,7 @@ function placaValida(p) { return /^[A-Z]{3}[0-9]{4}$/.test(p) || /^[A-Z]{3}[0-9]
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function openModal(id) { const m = document.getElementById(id); m.classList.add('show'); if (id === 'modalManut') { m._antes = retratoCampos(m); m.querySelector('.modal').scrollTop = 0; } }
 /** O que está preenchido numa janela: compara o antes e o depois para só perguntar "fechar sem salvar?" quando algo mudou. */
-function retratoCampos(el) { return JSON.stringify([...el.querySelectorAll('input,select,textarea')].map(c => c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value)); }
+function retratoCampos(el) { return JSON.stringify([...el.querySelectorAll('input,select,textarea')].map(c => c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value).concat([...el.querySelectorAll('.ax-seg .on')].map(b => b.dataset.v))); }
 const perguntarFechar = () => confirmarCustom('Fechar sem salvar?', 'O que você preencheu nesta janela vai ser perdido.');
 /** Janela de manutenção: ✕ sempre à vista, toque fora e Esc fecham. */
 async function fecharModalManut() {
@@ -761,6 +761,7 @@ function abrirLancarManut(op) { return abrirNotaServicos(op); }
 function abrirNotaServicos(op) {
   op = op || {}; atualizarDatalistServicos();
   const oc = op.ocorrencia || null;
+  const edt = op.editar || null;      // { modo: 'manut' | 'agend' | 'concluir', reg, texto }: corrige um lançamento (ou conclui um agendamento) — um serviço só
   const placa = op.placa || (oc && oc.placa), v = db.veiculos.find(x => x.placa === placa);
   const oficinas = fonteLojas();
   const inp = (a) => h('input', Object.assign({ type: 'text', autocomplete: 'off', spellcheck: 'false', name: 'nt_' + Math.random().toString(36).slice(2, 8) }, a));
@@ -772,7 +773,7 @@ function abrirNotaServicos(op) {
   const total = inp({ inputmode: 'decimal', placeholder: 'Ex.: 1.850,00', title: 'Preenchendo, o sistema confere se a soma dos serviços bate com a nota', value: op.total ? Number(op.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' });
   const crit = h('select', { 'aria-label': 'Criticidade' }, Object.keys(CRITS).map(k => h('option', { value: k, text: CRITS[k].ic + ' ' + CRITS[k].t })));
   crit.value = op.criticidade || 'P3';
-  const obs = inp({ maxlength: 500, placeholder: 'Opcional (vale para todos os serviços)', value: op.obs || '' });
+  const obs = inp({ maxlength: 500, placeholder: edt ? 'Opcional' : 'Opcional (vale para todos os serviços)', value: op.obs || '' });
   const campo = (rot, el, cls) => h('div', { class: 'field' + (cls ? ' ' + cls : '') }, h('label', { text: rot }), el);
   const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag');
   const lista = h('div', { class: 'nt-linhas' }), rodape = h('div', { class: 'nt-soma' }), msg = h('div', { class: 'msg' });
@@ -780,6 +781,14 @@ function abrirNotaServicos(op) {
   const soResolver = oc ? h('button', { type: 'button', class: 'btn secondary', text: 'Só marcar como resolvida', title: 'Resolve a ocorrência e registra no histórico do caminhão, sem valor' }) : null;
   const parse = x => { const n = parseNumeroBR(x); return isNaN(n) ? 0 : n; };
   const ehAg = () => modo.value === 'agendar';
+  // Editando, o texto que já estava lançado vale como está (não é separado nem cobrado de novo); se mudar, é lido como num lançamento novo.
+  const lerServ = txt => {
+    const t = txt.trim(), comoEsta = { itens: [{ tipo: edt && edt.reg.tipo, descricao: (edt && edt.reg.descricao) || '', nome: t }] };
+    if (edt && edt.reg.tipo === 'outro' && /^Peças?: /.test(t)) return { itens: [{ tipo: 'outro', descricao: t, nome: t }] };
+    const lr = Servicos.ler(t);
+    if (edt && t === edt.texto.trim() && (lr.erro || lr.itens.length !== 1)) return comoEsta;
+    return edt && !lr.erro && !lr.itens.length ? { itens: [{ tipo: 'outro', descricao: t, nome: t }] } : lr;
+  };
   // Ocorrência resolvida só com peça (ex.: cadeado): serviço vazio, sem mão de obra, com peça embaixo. Vai para o histórico como "Peça: …".
   const soPeca = r => !!oc && !r.serv.value.trim() && !(parse(r.valor.value) > 0) && !!(r.ed && r.ed.quantas());
   // Cada serviço: mão de obra + peças. Com o total da nota preenchido, vale também a forma antiga: o valor do serviço já com as
@@ -793,7 +802,7 @@ function abrirNotaServicos(op) {
     return { ok: false, separadas: false };
   };
   const atualizar = () => {
-    fData.hidden = fKm.hidden = ehAg(); fPrev.hidden = fCrit.hidden = !ehAg(); fModo.hidden = !!oc;
+    fData.hidden = fKm.hidden = ehAg(); fPrev.hidden = fCrit.hidden = !ehAg(); fModo.hidden = !!oc || !!edt;
     rows.forEach(r => r.pintar());
     const soma = Math.round(rows.reduce((t, r) => t + parse(r.valor.value), 0) * 100) / 100, tot = parse(total.value), pn = pecasNota(), conta = conferir();
     const dif = Math.round((tot - soma - (conta.separadas || (pn && !conta.ok) ? pn : 0)) * 100) / 100;
@@ -811,7 +820,7 @@ function abrirNotaServicos(op) {
       rodape.append(h('span', { text: (ehAg() ? 'Previsão: ' : 'Total: ') + fmtMoeda(soma + pcs) + (pcs ? ' (mão de obra ' + fmtMoeda(soma) + ' + peças ' + fmtMoeda(pcs) + ')' : '') + (rows.length > 1 ? ' em ' + rows.length + ' serviços' : '') + '.' })); }
     if (tot > 0 && pecasFora() > 0) rodape.append(h('small', { class: 'nt-fora', text: 'Fora da nota: ' + fmtMoeda(pecasFora()) + ' em peças do estoque ou de outra loja (somam no valor da manutenção).' }));
     const n = rows.filter(r => r.serv.value.trim()).length || rows.length;
-    salvar.textContent = oc ? 'Salvar e resolver a ocorrência' : ehAg() ? (n > 1 ? 'Agendar ' + n + ' serviços' : 'Agendar serviço') : (n > 1 ? 'Salvar ' + n + ' manutenções' : 'Salvar manutenção');
+    salvar.textContent = edt ? (edt.modo === 'concluir' ? 'Concluir e salvar' : 'Salvar alterações') : oc ? 'Salvar e resolver a ocorrência' : ehAg() ? (n > 1 ? 'Agendar ' + n + ' serviços' : 'Agendar serviço') : (n > 1 ? 'Salvar ' + n + ' manutenções' : 'Salvar manutenção');
   };
   const novaLinha = (l, depoisDe) => {
     l = l || {};
@@ -819,16 +828,17 @@ function abrirNotaServicos(op) {
     const valor = inp({ inputmode: 'decimal', placeholder: 'mão de obra', value: l.valor ? Number(l.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', 'aria-label': 'Mão de obra deste serviço (R$)' });
     const classe = h('select', { 'aria-label': 'Tipo de manutenção' }, Object.keys(CLASSES).map(k => h('option', { value: k, text: CLASSES[k] })));
     const leitura = h('div', { class: 'nt-leitura' }), x = h('button', { type: 'button', class: 'ax-x', title: 'Tirar este serviço', 'aria-label': 'Tirar este serviço', text: '✕' });
-    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true,
+    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true, editando: !!edt && edt.modo === 'manut',
       origemInicial: () => { const i = rows.indexOf(r), com = rows.slice(0, i < 0 ? rows.length : i).reverse().concat(rows).find(o => o !== r && o.ed && o.ed.quantas()); return com ? com.ed.ultimaOrigem() : ''; } }) : null;      // 1ª peça de outro serviço: segue a opção já usada na nota
     const pecasBox = h('div', { class: 'nt-pecas' }, ed ? ed.el : null);
     const r = { serv, valor, classe, ed, el: null, mexeuClasse: false,
-      ler: () => Servicos.ler(serv.value),
+      ler: () => lerServ(serv.value),
       pintar: () => {
         const t = serv.value.trim(), lr = t ? r.ler() : null; limpar(leitura); leitura.className = 'nt-leitura';
         if (!t && soPeca(r)) { leitura.classList.add('ok'); const cp = ed.custo() + ed.custoNota(); leitura.textContent = '🔩 Só a peça, sem serviço' + (cp ? ' · ' + fmtMoeda(cp) : '') + '.'; }
         else if (!t) leitura.textContent = '';
         else if (lr.erro) { leitura.classList.add('ruim'); leitura.textContent = '⚠️ ' + lr.erro; }
+        else if (edt && lr.itens.length > 1) { leitura.classList.add('ruim'); leitura.textContent = '⚠️ Aqui fica um serviço só. Deixe um e lance o outro em "Lançar manutenção".'; }
         else if (lr.itens.length > 1) { leitura.classList.add('info'); leitura.textContent = 'Vai separar em ' + lr.itens.length + ': ' + lr.itens.map(i => i.nome).join(' + '); }
         else if (lr.itens[0] && lr.itens[0].tipo === 'abastecimento') { leitura.classList.add('info'); leitura.textContent = '⛽ É abastecimento: ao salvar, abre a tela de abastecimento.'; }
         else if (lr.itens[0]) { const it = lr.itens[0], rast = TIPOS_RASTREADOS.includes(it.tipo); leitura.textContent = rast ? '✓ ' + it.nome + ' — zera o aviso de troca' : '→ ' + it.nome; if (rast) leitura.classList.add('ok');
@@ -836,11 +846,12 @@ function abrirNotaServicos(op) {
         pecasBox.hidden = !ed; if (ed) ed.atualizar();
         if (ed && ed.quantas() && !soPeca(r)) { const c = ed.custo() + ed.custoNota(), mo = parse(valor.value); if (c) leitura.append(h('span', { class: 'nt-pc', text: (t ? ' · ' : '') + 'mão de obra ' + fmtMoeda(mo) + ' + peças ' + fmtMoeda(c) + ' = ' + fmtMoeda(mo + c) })); }
       } };
-    classe.value = 'CORR-PL'; classe.onchange = () => { r.mexeuClasse = true; };
+    classe.value = l.classe || 'CORR-PL'; r.mexeuClasse = !!l.classe; classe.onchange = () => { r.mexeuClasse = true; };
+    if (edt) x.style.visibility = 'hidden';      // um serviço só: não dá para tirar a linha
     // texto com vários serviços se divide em várias linhas ao sair do campo
-    serv.addEventListener('blur', () => { const lr = r.ler(); if (!lr.erro && lr.itens.length > 1) { serv.value = lr.itens[0].nome; let ant = r; lr.itens.slice(1).forEach(i => { ant = novaLinha({ texto: i.nome }, ant); }); atualizar(); toast('Separei em ' + lr.itens.length + ' serviços. Divida o valor entre eles.'); } });
+    serv.addEventListener('blur', () => { if (edt) return; const lr = r.ler(); if (!lr.erro && lr.itens.length > 1) { serv.value = lr.itens[0].nome; let ant = r; lr.itens.slice(1).forEach(i => { ant = novaLinha({ texto: i.nome }, ant); }); atualizar(); toast('Separei em ' + lr.itens.length + ' serviços. Divida o valor entre eles.'); } });
     serv.addEventListener('input', atualizar); valor.addEventListener('input', atualizar);
-    valor.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const i = rows.indexOf(r); if (rows[i + 1]) rows[i + 1].serv.focus(); else novaLinha(null, r).serv.focus(); atualizar(); } });
+    valor.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (edt) return obs.focus(); const i = rows.indexOf(r); if (rows[i + 1]) rows[i + 1].serv.focus(); else novaLinha(null, r).serv.focus(); atualizar(); } });
     r.el = h('div', { class: 'nt-linha' }, h('div', { class: 'nt-l1' }, h('span', { class: 'nt-n' }), sugestoes(serv, fonteServicos), h('label', { class: 'nt-val' }, h('span', null, h('i', { class: 'nt-val-rot', text: 'Mão de obra ' }), 'R$'), valor), classe, x), leitura, pecasBox);
     x.onclick = () => { if (rows.length === 1) { serv.value = ''; valor.value = ''; atualizar(); return; } rows.splice(rows.indexOf(r), 1); r.el.remove(); numerar(); atualizar(); };
     if (depoisDe && depoisDe.el) { rows.splice(rows.indexOf(depoisDe) + 1, 0, r); depoisDe.el.after(r.el); } else { rows.push(r); lista.append(r.el); }
@@ -854,14 +865,19 @@ function abrirNotaServicos(op) {
   const fModo = campo('Situação', modo);
   const ocBox = oc ? h('div', { class: 'nt-oc', role: 'note' }, h('span', { class: 'nt-oc-ic', text: '🔧' }), h('div', null, h('b', { text: 'Resolvendo a ocorrência: ' + (oc.item || 'problema relatado') }), oc.descricao ? h('div', { text: oc.descricao }) : null,
     h('small', { text: 'Relatada por ' + (oc.motoristaNome || oc.motorista || oc.relatadoPor || 'motorista') + (oc.dataHora || oc.criadoEm ? ' em ' + fmtData(String(oc.dataHora || oc.criadoEm).slice(0, 10)) : '') + '. Lance o que foi feito (serviço, peças ou só a peça) e a ocorrência fica resolvida.' }))) : null;
+  const irmaos = edt && edt.modo === 'manut' && edt.reg.lote ? db.manutencoes.filter(m => m.lote === edt.reg.lote).length : 0;
+  const dicaTit = !edt ? (oc ? 'Foi só uma peça, como um cadeado? Deixe o serviço vazio e adicione a peça embaixo.' : 'Um serviço por linha: a mão de obra ao lado e as peças embaixo.')
+    : edt.modo === 'concluir' ? 'Confira as peças: as do estoque saem do almoxarifado ao salvar.' : 'A mão de obra fica ao lado do serviço e as peças embaixo.';
+  const excluir = edt && edt.modo === 'manut' && GF.perfil() !== 'mecanico' ? h('div', { class: 'zona-perigo' }, h('button', { type: 'button', class: 'btn-perigo', text: '🗑 Excluir este lançamento do histórico', onclick: async () => { if (await excluirManutencao(edt.reg.id)) md.fechar(); } })) : null;
   const corpo = h('div', { class: 'nt' }, ocBox,
+    irmaos > 1 ? h('div', { class: 'manut-aviso', role: 'note', text: '🧾 Faz parte de uma nota com ' + irmaos + ' serviços. Aqui você muda só este.' }) : null,
     op.aviso ? h('div', { class: 'manut-aviso', role: 'note', text: '✂️ ' + op.aviso }) : null,
-    h('div', { class: 'nt-cab' }, fModo, fData, fPrev, fKm, fCrit, campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.ac(oficina, () => oficinas) : oficina), campo('Nº da nota (opcional)', notaNum), campo('Total da nota (opcional)', total, 'nt-total')),
-    h('div', { class: 'nt-tit' }, h('b', { text: 'O que foi feito' }), h('small', { text: oc ? 'Foi só uma peça, como um cadeado? Deixe o serviço vazio e adicione a peça embaixo.' : 'Um serviço por linha: a mão de obra ao lado e as peças embaixo.' })),
+    h('div', { class: 'nt-cab' }, fModo, fData, fPrev, fKm, fCrit, ...(edt && edt.modo === 'agend' ? [] : [campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.ac(oficina, () => oficinas) : oficina), campo('Nº da nota (opcional)', notaNum)]), edt ? null : campo('Total da nota (opcional)', total, 'nt-total')),
+    h('div', { class: 'nt-tit' }, h('b', { text: edt && ehAg() ? 'O que vai ser feito' : 'O que foi feito' }), h('small', { text: dicaTit })),
     h('div', { class: 'nt-cols', 'aria-hidden': 'true' }, h('span'), h('span', { text: 'Serviço' }), h('span', { text: 'Mão de obra' }), h('span', { text: 'Tipo' }), h('span')),
-    lista, h('button', { type: 'button', class: 'btn secondary small nt-mais', text: '＋ Outro serviço', onclick: () => { novaLinha(null, rows[rows.length - 1]).serv.focus(); atualizar(); } }),
-    rodape, campo('Observação', obs), msg, h('div', { class: 'modal-actions' }, soResolver, salvar));
-  const md = abrirModal((oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, corpo, { largo: true, cabFixo: true, podeFechar: () => !salvar.disabled && (!sujo() || perguntarFechar()) });
+    lista, edt ? null : h('button', { type: 'button', class: 'btn secondary small nt-mais', text: '＋ Outro serviço', onclick: () => { novaLinha(null, rows[rows.length - 1]).serv.focus(); atualizar(); } }),
+    rodape, campo('Observação', obs), msg, edt && edt.reg.nome ? h('div', { class: 'nt-quem', text: '👤 ' + (edt.modo === 'manut' ? 'Última alteração: ' : 'Agendado por: ') + edt.reg.nome }) : null, h('div', { class: 'modal-actions' }, soResolver, salvar), excluir);
+  const md = abrirModal((edt ? { manut: 'Editar manutenção — ', agend: 'Editar agendamento — ', concluir: 'Concluir agendamento — ' }[edt.modo] : oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, corpo, { largo: true, cabFixo: true, podeFechar: () => !salvar.disabled && (!sujo() || perguntarFechar()) });
   modo.addEventListener('change', () => { corpo.querySelector('.nt-tit b').textContent = ehAg() ? 'O que vai ser feito' : 'O que foi feito'; });
   if (soResolver) soResolver.onclick = async () => {
     const feito = rows.map(r => r.serv.value.trim()).filter(Boolean).join(', ');
@@ -871,8 +887,9 @@ function abrirNotaServicos(op) {
       toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }
     catch (e) { soResolver.disabled = false; mensagem(msg, e.message); }
   };
-  atualizar(); const antes = retratoCampos(corpo), sujo = () => !!((op.linhas && op.linhas.length) || op.total || op.obs) || retratoCampos(corpo) !== antes;
-  setTimeout(() => { const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
+  atualizar(); const antes = retratoCampos(corpo), sujo = () => (!edt && !!((op.linhas && op.linhas.length) || op.total || op.obs)) || retratoCampos(corpo) !== antes;
+  setTimeout(() => { if (edt) { if (edt.modo === 'concluir') km.focus(); return; }      // editando: não abre o teclado em cima do que a pessoa veio conferir
+    const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
   salvar.onclick = async () => {
     mensagem(msg, '');
@@ -885,6 +902,8 @@ function abrirNotaServicos(op) {
       }
       const t = r.serv.value.trim(); if (!t) { mensagem(msg, 'Diga qual é o serviço de cada linha (ou tire a linha).'); return r.serv.focus(); }
       const lr = r.ler(); if (lr.erro) { mensagem(msg, '"' + t + '": ' + lr.erro); return r.serv.focus(); }
+      if (edt && lr.itens.length > 1) { mensagem(msg, 'Aqui dá para salvar um serviço só. Deixe só "' + lr.itens[0].nome + '" e lance os outros em "Lançar manutenção".'); return r.serv.focus(); }
+      if (edt && lr.itens[0].tipo === 'abastecimento') { mensagem(msg, 'Manutenção não vira abastecimento. Exclua este lançamento e lance o abastecimento.'); return r.serv.focus(); }
       if (lr.itens.length > 1) { r.serv.dispatchEvent(new Event('blur')); mensagem(msg, 'Separei "' + t + '" em ' + lr.itens.length + ' linhas. Confira os valores e salve de novo.'); return; }
       const it = lr.itens[0];
       if (it.tipo === 'abastecimento') {      // abastecimento tem tela própria (litros, preço do litro): leva o que já foi digitado para lá
@@ -915,6 +934,11 @@ function abrirNotaServicos(op) {
       else kmN = v ? v.kmAtual : 0;
     }
     if (rows.some(r => r.ed && r.ed.precoSuspeito()) && !(await confirmarCustom('Preço de peça fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
+    if (edt) {      // grava como a edição sempre gravou: aparece na hora e vai em segundo plano
+      const it = itens[0], ed = usadas[0].ed; md.fechar();
+      return gravarManutencao({ editId: edt.modo === 'concluir' ? null : edt.reg.id, agResolvendo: edt.modo === 'concluir' ? edt.reg.id : null, modo: ag ? 'agendar' : 'realizada', placa, tipo: it.tipo, descricao: it.descricao, km: kmN, data: data.value, dataPrevista: dataPrev.value,
+        valor: it.valor, observacao: obs.value.trim(), loja: oficina.value.trim(), notaNum: notaNum.value.trim(), classe: it.classe, criticidade: crit.value, pecas: ed ? it.pecas || [] : null, custoPecas: ed ? Math.round((ed.custo() + ed.custoNota()) * 100) / 100 : 0 });
+    }
     const dados = { id: gerarId(), placa, modo: ag ? 'agendar' : 'realizada', data: data.value, dataPrevista: dataPrev.value, km: kmN, oficina: oficina.value.trim(), notaNum: notaNum.value.trim(), total: ag ? soma : Math.round((soma + pecasNota()) * 100) / 100, criticidade: crit.value, observacao: obs.value.trim(), itens };
     salvar.disabled = true; const t0 = salvar.textContent; salvar.textContent = 'Salvando…';
     try {
@@ -1008,34 +1032,38 @@ async function salvarManutencao() {
   const km = kmInput !== '' ? kmParsed : (isAbastecimento ? (manutOriginal ? manutOriginal.km : 0) : kmDia ? kmDia.km : (v ? v.kmAtual : 0));
   if (kmDia) setTimeout(() => toast('KM de ' + fmtData(data) + ' pela Sascar: ' + fmtKm(kmDia.km) + (kmDia.exato ? '' : ' (leitura de ' + fmtData(kmDia.data) + ')')), 900);
   else if (kmInput === '' && !isAbastecimento && modo !== 'agendar' && data && data < hojeISO()) setTimeout(() => toast('Sem leitura da Sascar perto de ' + fmtData(data) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 900);
-  const kmSubiu = !!(v && km > v.kmAtual); if (kmSubiu) v.kmAtual = km; 
+  return gravarManutencao({ editId: manutEditId, modo, placa, tipo: tipoFinal, descricao: descricaoFinal, km, kmDigitado: kmInput !== '', data, dataPrevista, valor, observacao, loja, notaNum: manutOriginal ? manutOriginal.notaNum || '' : '',
+    classe: document.getElementById('mClasse').value, criticidade: document.getElementById('mCrit').value, pecas, custoPecas, agResolvendo: manutAgResolvendo });
+}
+/** Grava uma manutenção (nova, editada ou agendamento concluído) ou um agendamento: mostra na hora e envia em segundo plano.
+    valor = só a mão de obra quando há lista de peças (f.pecas); o servidor soma as peças. */
+function gravarManutencao(f) {
+  const { editId, modo, placa, tipo, descricao, km, data, dataPrevista, valor, observacao, pecas, custoPecas } = f, editando = !!editId, isAbastecimento = tipo === 'abastecimento';
+  const v = db.veiculos.find(x => x.placa === placa), manutOriginal = editando ? db.manutencoes.find(m => m.id === editId) : null;
+  const kmSubiu = modo !== 'agendar' && !!(v && km > v.kmAtual); if (kmSubiu) v.kmAtual = km;
+  const nomeUsuario = (GF.nome()) + " (em " + dataHoraAtual() + ")", chave = normPeca(tipo === 'outro' ? descricao : tipo);
 
-  const nomeUsuario = (GF.nome()) + " (em " + dataHoraAtual() + ")";
-  
   if (modo === 'agendar') {
-    const agOriginal = editando ? db.agendamentos.find(a => a.id === manutEditId) : null;
-    const ag = { id: editando ? manutEditId : gerarId(), placa, tipo: tipoFinal, descricao: descricaoFinal, dataPrevista, valor, observacao, criadoEm: agOriginal ? agOriginal.criadoEm : hojeISO(), nome: nomeUsuario, classe: document.getElementById('mClasse').value, criticidade: document.getElementById('mCrit').value, pecas: pecas || [], lote: agOriginal ? agOriginal.lote || '' : '' };
-    if (editando) { const idx = db.agendamentos.findIndex(a => a.id === manutEditId); if (idx >= 0) db.agendamentos[idx] = ag; } else { db.agendamentos.push(ag); }
+    const agOriginal = editando ? db.agendamentos.find(a => a.id === editId) : null;
+    const ag = { id: editando ? editId : gerarId(), placa, tipo, descricao, dataPrevista, valor, observacao, criadoEm: agOriginal ? agOriginal.criadoEm : hojeISO(), nome: nomeUsuario, classe: f.classe, criticidade: f.criticidade, pecas: pecas || [], lote: agOriginal ? agOriginal.lote || '' : '' };
+    if (editando) { const idx = db.agendamentos.findIndex(a => a.id === editId); if (idx >= 0) db.agendamentos[idx] = ag; } else { db.agendamentos.push(ag); }
     salvarCache(); renderTelaAtual(); toast(editando ? 'Agendamento atualizado...' : 'Agendamento salvo...');
-    const comKm = kmInput !== '' && km > 0 ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null;
+    const comKm = f.kmDigitado && km > 0 ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null;
     execBackground(async () => { try { await apiLote([acaoLote(editando ? 'updateAgendamento' : 'addAgendamento', ag), comKm]); } catch(e) { if(editando){ await apiLote([acaoLote('deleteAgendamento', { id: ag.id }), acaoLote('addAgendamento', ag), comKm]); } else throw e; } }, 'Erro agendamento');
     return;
   }
 
-  const registro = { id: editando ? manutEditId : gerarId(), placa, tipo: tipoFinal, descricao: descricaoFinal, km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : document.getElementById('mClasse').value, nota: manutOriginal ? manutOriginal.nota || '' : '',
-    lote: manutOriginal ? manutOriginal.lote || '' : '', oficina: isAbastecimento ? (manutOriginal ? manutOriginal.oficina || '' : '') : loja, notaNum: manutOriginal ? manutOriginal.notaNum || '' : '' };
+  const registro = { id: editando ? editId : gerarId(), placa, tipo, descricao, km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : f.classe, nota: manutOriginal ? manutOriginal.nota || '' : '',
+    lote: manutOriginal ? manutOriginal.lote || '' : '', oficina: isAbastecimento ? (manutOriginal ? manutOriginal.oficina || '' : '') : f.loja, notaNum: f.notaNum || '' };
   const envio = pecas ? Object.assign({}, registro, { valor, pecas, maoDeObra: true }) : registro;      // com peças, vai a mão de obra e o servidor soma o custo de todas
-  
-  const agCumpridos = db.agendamentos.filter(a => a.placa === placa && (a.id === manutAgResolvendo || normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === normPeca(tipoFinal === 'outro' ? descricaoFinal : tipoFinal)));
-  
-  if (editando) { const idx = db.manutencoes.findIndex(m => m.id === manutEditId); if (idx >= 0) db.manutencoes[idx] = registro; } else { db.manutencoes.push(registro); }
+  const agCumpridos = db.agendamentos.filter(a => a.placa === placa && (a.id === f.agResolvendo || normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === chave));
+  if (editando) { const idx = db.manutencoes.findIndex(m => m.id === editId); if (idx >= 0) db.manutencoes[idx] = registro; } else { db.manutencoes.push(registro); }
   db.agendamentos = db.agendamentos.filter(a => !agCumpridos.includes(a));
-  
-  let alertaAtivo = db.alertas.find(a => a.placa === placa && normPeca(a.tipo) === normPeca(tipoFinal === 'outro' ? descricaoFinal : tipoFinal) && a.status !== 'resolvido');
+  const alertaAtivo = db.alertas.find(a => a.placa === placa && normPeca(a.tipo) === chave && a.status !== 'resolvido');
   if (alertaAtivo) db.alertas = db.alertas.filter(x => x.id !== alertaAtivo.id);
-  
-  salvarCache(); renderDetalhe(); sincronizarAlertas(false); toast('Manutenção salva...');
-  if (!editando && pecas) setTimeout(() => pneusDaManutencao(pecas, { placa, km, data, oficina: loja, observacao }), 600);
+
+  salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Manutenção salva...');
+  if (!editando && pecas) setTimeout(() => pneusDaManutencao(pecas, { placa, km, data, oficina: f.loja, observacao }), 600);
   execBackground(async () => {
     await apiLote([acaoLote(editando ? 'updateManutencao' : 'addManutencao', envio)].concat(agCumpridos.map(ag => acaoLote('deleteAgendamento', { id: ag.id })),
       [alertaAtivo ? acaoLote('deleteAlerta', { id: alertaAtivo.id }) : null, kmSubiu ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null]));
@@ -1043,18 +1071,12 @@ async function salvarManutencao() {
   }, 'Erro manutenção');
 }
 
-
 async function resolverAgendamento(id) {
   const ag = db.agendamentos.find(a => a.id === id); if (!ag) return;
   // Com peças previstas: abre o lançamento preenchido para confirmar KM, valor e de onde saíram as peças (aí sim saem do estoque)
   if (ag.pecas && ag.pecas.length) {
-    abrirModalManut(ag.placa, null, 'realizada');
-    const g = id => document.getElementById(id);
-    g('manutTitle').textContent = 'Concluir agendamento — ' + ag.placa; g('mModo').disabled = true; g('mModo').title = 'Concluindo um agendamento: o lançamento é sempre de serviço feito.'; g('mVirarNota').hidden = true;
-    g('mTipoInput').value = ag.tipo === 'outro' ? ag.descricao : (TIPOS[ag.tipo] || ag.tipo); g('mValor').value = ag.valor ? Number(ag.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''; g('mObs').value = ag.observacao || '';
-    { const sel = g('mClasse'); sel.value = classeDe(ag); sel.dataset.mexeu = '1'; }
-    montarEditorPecasManut(ag.pecas.map(p => Object.assign({}, p, { origem: p.origem === 'nota' ? 'nota' : p.origem === 'compra' ? 'compra' : 'estoque' })));
-    manutAgResolvendo = ag.id; manutTotalPecas(); g('infoEdicao').textContent = '🔩 Confira as peças: as do estoque saem do almoxarifado ao salvar.'; g('mKm').focus();
+    abrirNotaServicos({ placa: ag.placa, modo: 'realizada', obs: ag.observacao || '', editar: { modo: 'concluir', reg: ag, texto: textoServico(ag) },
+      linhas: [{ texto: textoServico(ag), valor: maoDeObraAg(ag), classe: classeDe(ag), pecas: ag.pecas.map(p => Object.assign({}, p, { origem: p.origem === 'nota' ? 'nota' : p.origem === 'compra' ? 'compra' : 'estoque' })) }] });
     return;
   }
   const v = db.veiculos.find(x => x.placa === ag.placa);
@@ -1085,14 +1107,26 @@ async function resolverAgendamento(id) {
   }, 'Erro ao resolver');
 }
 
-function editarManutencao(id) { abrirModalManut(veiculoSel, db.manutencoes.find(m => m.id === id)); }
+/** Nome do serviço como a pessoa escreve/lê no campo. */
+function textoServico(m) { return m.tipo === 'outro' ? (m.descricao || '') : (TIPOS[m.tipo] || m.tipo || ''); }
+/** Agendamento: o valor previsto guarda a mão de obra + as peças que vêm na nota; aqui tira essas peças para não contar duas vezes. */
+function maoDeObraAg(ag) {
+  const pn = (ag.pecas || []).filter(p => p.origem === 'nota').reduce((t, p) => t + (Number(p.qtd) || 0) * (Number(p.valorUnit) || 0), 0), vl = Number(ag.valor) || 0;
+  return Math.round((vl >= pn - 0.005 ? Math.max(0, vl - pn) : vl) * 100) / 100;
+}
+/** Editar: a mesma janela do lançamento, com um serviço só. Abastecimento continua na tela dele (litros, sem peças). */
+function editarManutencao(id) {
+  const m = db.manutencoes.find(x => x.id === id); if (!m) return toast('Lançamento não encontrado. Atualize a tela.', true);
+  if (m.tipo === 'abastecimento' || m._abs) return abrirModalManut(veiculoSel, m);
+  const pecas = typeof Almox !== 'undefined' ? Almox.linhasDaManut(m.id) : [], texto = textoServico(m);
+  abrirNotaServicos({ placa: m.placa || veiculoSel, modo: 'realizada', data: m.data, km: Number(m.km) > 0 ? Number(m.km).toLocaleString('pt-BR') : '', oficina: m.oficina || '', notaNum: m.notaNum || '', obs: m.observacao || '',
+    editar: { modo: 'manut', reg: m, texto }, linhas: [{ texto, valor: pecas.length ? maoDeObraDe(m) : Number(m.valor) || 0, classe: classeDe(m), pecas }] });
+}
 function editarAgendamento(id) {
   const ag = db.agendamentos.find(a => a.id === id); if (!ag) return;
-  veiculoSel = ag.placa; manutEditId = ag.id; resolverAlertaId = null; resolverAgendamentoId = null;
-  document.getElementById('manutTitle').textContent = 'Editar agendamento — ' + ag.placa; document.getElementById('mModo').value = 'agendar'; document.getElementById('mModo').disabled = true; document.getElementById('mModo').title = 'Editando um agendamento: ele vira serviço feito quando for concluído.';
-  document.getElementById('mTipoInput').value = ag.tipo === 'outro' ? ag.descricao : TIPOS[ag.tipo]; document.getElementById('mKm').value = ''; document.getElementById('mData').value = hojeISO(); document.getElementById('mDataPrevista').value = ag.dataPrevista || ''; document.getElementById('mValor').value = ag.valor || ''; document.getElementById('mObs').value = ag.observacao || '';
-  manutAbast = false; montarEditorPecasManut(ag.pecas || []); manutAgResolvendo = null; document.getElementById('mVirarNota').hidden = true;
-  onModoChange(); const infoEdicao = document.getElementById('infoEdicao'); infoEdicao.textContent = "👤 Agendado por: " + (ag.nome || "Não identificado"); openModal('modalManut');
+  resolverAlertaId = null; resolverAgendamentoId = null; const texto = textoServico(ag);
+  abrirNotaServicos({ placa: ag.placa, modo: 'agendar', dataPrevista: ag.dataPrevista || '', criticidade: normCrit(ag.criticidade) || 'P3', obs: ag.observacao || '',
+    editar: { modo: 'agend', reg: ag, texto }, linhas: [{ texto, valor: maoDeObraAg(ag), classe: classeDe(ag), pecas: ag.pecas || [] }] });
 }
 async function excluirManutencao(id) {
   if (GF.perfil() === 'mecanico') return toast("Acesso negado: Apenas gestores podem excluir.", true);

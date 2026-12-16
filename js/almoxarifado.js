@@ -419,6 +419,9 @@ const Almox = {
     const plano = () => typeof op.planejar === 'function' ? !!op.planejar() : !!op.planejar;
     const caixa = h('div', { class: 'ax-ed' }), lista = h('div', { class: 'ax-ed-lista' }), rows = [];
     const mudou = () => { if (op.aoMudar) op.aoMudar(); };
+    // editando um lançamento: a peça que ele já tirou do estoque continua disponível para ele (o servidor devolve antes de lançar de novo)
+    const ja = {}; if (op.editando) (op.linhas || []).forEach(l => { if (l.origem === 'estoque') ja[l.pecaId] = (ja[l.pecaId] || 0) + (Number(l.qtd) || 0); });
+    const disp = p => this.qtd(p) + (ja[p.id] || 0);
     const ORIG = [['estoque', 'Do estoque', 'Do estoque'], ['compra', 'Comprei à parte', 'Vou comprar'], ['nota', 'Veio na nota', 'Vem na nota']];
     const add = (l) => {
       l = l || {};
@@ -453,7 +456,7 @@ const Almox = {
         if (origem === 'estoque') {
           if (!peca.value.trim()) info.textContent = 'Escolha a peça da lista do almoxarifado.';
           else if (!p) { info.textContent = 'Essa peça não está no almoxarifado. Se comprou agora, escolha "Comprei à parte".'; info.classList.add('ruim'); }
-          else { const tem = this.qtd(p); info.textContent = 'No estoque: ' + this.num(tem) + ' ' + this.un(p) + (Number(p.custoUnit) > 0 ? ' · custo ' + this.moeda(p.custoUnit) + ' cada' : '');
+          else { const tem = disp(p); info.textContent = 'No estoque: ' + this.num(tem) + ' ' + this.un(p) + (ja[p.id] ? ' (contando o que já está neste lançamento)' : '') + (Number(p.custoUnit) > 0 ? ' · custo ' + this.moeda(p.custoUnit) + ' cada' : '');
             if (q > tem) { if (pl) { info.textContent += ' — falta ' + this.num(q - Math.max(0, tem)) + ', precisa comprar.'; info.classList.add('falta'); } else { info.textContent += ' — não dá ' + this.num(q) + '.'; info.classList.add('ruim'); } }
             else if (pl) info.textContent += ' — dá para o serviço.'; }
           r.suspeito = false; this.mostrarAviso(aviso, null);
@@ -491,7 +494,7 @@ const Almox = {
           if (!(q > 0)) return { erro: 'Quantidade de "' + nome + '" inválida.', campo: r.qtd };
           if (o === 'estoque') {
             if (!p) return { erro: '"' + nome + '" não está no almoxarifado. Escolha da lista ou marque "Comprei à parte".', campo: r.peca };
-            if (!plano() && q > this.qtd(p)) return { erro: 'O estoque de ' + p.nome + ' tem só ' + this.num(this.qtd(p)) + ' ' + this.un(p) + '.', campo: r.qtd };
+            if (!plano() && q > disp(p)) return { erro: 'O estoque de ' + p.nome + ' tem só ' + this.num(disp(p)) + ' ' + this.un(p) + '.', campo: r.qtd };
             out.push({ pecaId: p.id, nome: p.nome, qtd: q, origem: o });
           } else {
             const v = r.v(), c = r.comp();
