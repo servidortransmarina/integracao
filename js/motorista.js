@@ -280,7 +280,10 @@ const Motorista = {
     const outroCx = h('div', { class: 'card ck-cat ck-outro' }, h('h3', { text: 'OUTRO PROBLEMA (OPCIONAL)' }), h('p', { class: 'hint', text: 'Viu algo que não está na lista? Escreva aqui.' }), outroTx, outroSeg);
     const fotosCx = this.cartaoFotos(mod, () => placa.value, () => mudou(), chave);
     const eq = h('div', { class: 'card ck-cat' }, h('h3', { text: 'QUANTIDADES' }));
-    mod.quantidades.forEach(n => { const i = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 999, placeholder: '0', oninput: e => { qtd[n] = e.target.value; mudou(); } }); ctl['qtd:' + n] = i; eq.append(h('div', { class: 'ck-lin' }, h('div', { class: 'ck-topo' }, h('span', { class: 'ck-nome', text: 'Quantidade de ' + n.toLowerCase().replace(/s$/, '') + 's' }), h('span', { class: 'ck-qtd' }, i)))); });
+    mod.quantidades.forEach(n => { const nao = h('button', { type: 'button', class: 'ck-qtd-nao', text: 'Não tem', onclick: () => { i.value = '0'; i.dispatchEvent(new Event('input', { bubbles: true })); } }), falta = h('small', { class: 'ck-qtd-falta', hidden: true, text: 'Vai como falta. A gestão é avisada.' });
+      const i = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: 999, placeholder: 'Quantas?', 'aria-label': 'Quantidade de ' + n.toLowerCase(), oninput: e => { qtd[n] = e.target.value; i._ver(); mudou(); } }); ctl['qtd:' + n] = i;
+      i._ver = () => { const z = i.value !== '' && Number(i.value) === 0; falta.hidden = !z; nao.classList.toggle('on', z); nao.setAttribute('aria-pressed', String(z)); }; i._ver();
+      eq.append(h('div', { class: 'ck-lin' }, h('div', { class: 'ck-topo' }, h('span', { class: 'ck-nome', text: 'Quantidade de ' + n.toLowerCase().replace(/s$/, '') + 's' }), h('span', { class: 'ck-qtd' }, nao, i)), falta)); });
     const msg = h('div', { class: 'msg' }), env = h('button', { class: 'btn', type: 'button', text: 'Enviar checklist' });
     // leva a pessoa até o que falta: rola a tela, o item treme e pisca em vermelho
     const alerta = el => { if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('ck-alerta');
@@ -292,7 +295,7 @@ const Motorista = {
       if (!(k > 0)) return pare(km.closest('.field') || km, 'Informe o KM atual.');
       const falta = Object.keys(linhas).filter(n => !linhas[n].hidden && !resp[n]); if (falta.length) { falta.forEach(n => linhas[n].classList.add('falta')); return pare(linhas[falta[0]], falta.length === 1 ? 'Falta responder: ' + falta[0] + '.' : 'Falta responder ' + falta.length + ' itens (marcados em vermelho). O primeiro é: ' + falta[0] + '.'); }
       const semDesc = Object.keys(resp).filter(n => resp[n] !== 'ok' && resp[n] !== 'na' && String(obs[n] || '').trim().length < 3); if (semDesc.length) return pare(linhas[semDesc[0]], 'Descreva o problema de: ' + semDesc[0] + '.');
-      for (const n of mod.quantidades) if (String(qtd[n] == null ? '' : qtd[n]) === '') return pare(ctl['qtd:' + n] && ctl['qtd:' + n].closest('.ck-lin'), 'Informe a quantidade de ' + n.toLowerCase() + '.');
+      for (const n of mod.quantidades) if (String(qtd[n] == null ? '' : qtd[n]) === '') return pare(ctl['qtd:' + n] && ctl['qtd:' + n].closest('.ck-lin'), 'Informe a quantidade de ' + n.toLowerCase() + '. Se não tiver nenhuma, toque em "Não tem".');
       const semFoto = fotosCx.falta(); if (semFoto) return pare(fotosCx.el, semFoto);
       const semObr = obrig.find(n => !fotoItem[n]); if (semObr) { linhas[semObr].classList.add('falta'); return pare(linhas[semObr], 'Tire a foto do ' + semObr.toLowerCase() + ' (obrigatória: mostre o reloginho e a validade).'); }
       return true;
@@ -346,7 +349,7 @@ const Motorista = {
       aplicarNA();
       Object.keys(rascunho.resp || {}).forEach(n => { const c = ctl[n]; if (!c || c.linha.hidden) return; if (rascunho.resp[n] === 'na') { if ($('.ck-na', c.linha)) marcarNA(n, c.linha, c.area, true); return; } const b = $('.ck-op.' + rascunho.resp[n], c.linha); if (b) b.click(); });
       Object.keys(rascunho.obs || {}).forEach(n => { const c = ctl[n]; if (!c) return; obs[n] = rascunho.obs[n]; c.area.querySelector('input').value = rascunho.obs[n]; });
-      Object.keys(rascunho.qtd || {}).forEach(n => { const i = ctl['qtd:' + n]; if (i) { i.value = rascunho.qtd[n]; qtd[n] = rascunho.qtd[n]; } });
+      Object.keys(rascunho.qtd || {}).forEach(n => { const i = ctl['qtd:' + n]; if (i) { i.value = rascunho.qtd[n]; qtd[n] = rascunho.qtd[n]; if (i._ver) i._ver(); } });
       if (rascunho.outro) outroTx.value = rascunho.outro; if (rascunho.outroSt === 'bad') { const b = $('.oc-op[data-v="bad"]', outroSeg); if (b) b.click(); }
       fotosCx.restaurar(f0);
       Object.keys(f0.i || {}).forEach(n => { if (!ctl['foto:' + n]) return; fotoItem[n] = { tipo: 'item', dados: urlFotoDrive(f0.i[n], 300), estado: 'ok', id: f0.i[n], pronta: Promise.resolve() }; ctl['foto:' + n](); });

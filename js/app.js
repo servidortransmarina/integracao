@@ -45,6 +45,8 @@ const ABAS = [
   { id: 'fin-comb-rel', sis: 'financeiro', nome: 'Relatório do pagamento', curto: 'Relatório', ic: '📄', perfis: GESTAO_P, visivel: () => Financeiro.area === 'comb', hub: () => Comb.tela('rel') },
   { id: 'fin-comb-etq', sis: 'financeiro', nome: 'Etiquetas', curto: 'Etiquetas', ic: '🏷️', perfis: GESTAO_P, visivel: () => Financeiro.area === 'comb', hub: () => Comb.tela('etq') },
   { id: 'fin-comb-cad', sis: 'financeiro', nome: 'Cadastro', curto: 'Cadastro', ic: '👥', perfis: GESTAO_P, visivel: () => Financeiro.area === 'comb', hub: () => Comb.tela('cad') },
+  { id: 'fin-gasto-res', sis: 'financeiro', nome: 'Resumo dos gastos', curto: 'Resumo', ic: '📊', perfis: GESTAO_P, visivel: () => Financeiro.area === 'gastos', hub: () => Gastos.telaResumo() },
+  { id: 'fin-gasto-multas', sis: 'financeiro', nome: 'Multas', curto: 'Multas', ic: '🚨', perfis: ['master'], visivel: () => Financeiro.area === 'gastos', hub: () => Gastos.telaMultas(), contador: () => Gastos.contar() },
   { id: 'esc-escala', sis: 'escalas', nome: 'Escala do dia', curto: 'Escala', ic: '📅', perfis: GESTAO_P, esc: 'scale' },
   { id: 'esc-cad', sis: 'escalas', nome: 'Cadastros', curto: 'Cadastros', ic: '👥', perfis: GESTAO_P, esc: 'catalog' },
   { id: 'esc-fin', sis: 'escalas', nome: 'Financeiro da escala', curto: 'Financeiro', ic: '💰', perfis: GESTAO_P, esc: 'finance', visivel: () => (App.sessao.sistemas || []).indexOf('financeiro') >= 0 },
@@ -545,7 +547,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '115',
+  VERSAO: '116',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

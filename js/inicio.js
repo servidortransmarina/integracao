@@ -52,7 +52,7 @@ const Inicio = {
     if (S.perfil === 'master' && d.pendenciasPlaca) add({ nivel: 'bad', sis: 'frota', ic: '🧾', t: d.pendenciasPlaca + (d.pendenciasPlaca > 1 ? ' cupons com placa não identificada' : ' cupom com placa não identificada'), k: 'pt:cupons', p: 'O posto leu uma placa que não existe na frota. Escolha a certa.', origem: 'Manutenção', acao: () => Pendencias.abrir(), ordem: 0, k: 'pendplaca' });
     if (S.perfil === 'master' && (d.problemas || []).length) { const ps = d.problemas, u = ps[ps.length - 1]; const na = ps.filter(x => String(x.status).toUpperCase() !== 'EM ANDAMENTO').length; add({ nivel: na ? 'warn' : 'info', sis: 'portal', ic: '💻', t: ps.length + (ps.length > 1 ? ' erros do sistema relatados' : ' erro do sistema relatado') + (ps.length - na ? ' (' + (ps.length - na) + ' em andamento)' : ''), p: nomeBonito(u.nome) + ': ' + String(u.descricao).slice(0, 100), origem: 'Relatos', quando: u.criadoEm, acao: () => Ajuda.problemas(), k: 'pr:problemas', ordem: 3 }); }
     if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) (d.resgates || []).filter(r => String(r.status).toUpperCase() === 'PENDENTE').forEach(r => { const m = (d.motoristas || []).find(x => String(x.id) === String(r.motoristaId)); add({ nivel: 'warn', sis: 'fleet', ic: '🎁', origem: 'Fleet', ordem: 2, k: 'rg:' + r.id, t: nomeBonito(m ? m.nome : 'Motorista') + ' quer resgatar uma folga', p: r.pontos + ' pontos — aguardando a sua decisão.', quando: r.dataHora, acao: () => Pontos.decidir(r) }); });
-    if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) { const np = (d.checklists || []).filter(c => c.aprovacao === 'PENDENTE'); if (np.length) add({ nivel: 'warn', sis: 'frota', ic: '✅', t: np.length + (np.length > 1 ? ' checklists aguardando aprovação' : ' checklist aguardando aprovação'), p: 'Os pontos do motorista só entram quando você aprova.', origem: 'Checklist', quando: Date.now(), ordem: 2, k: 'ck:pendentes', acao: () => App.abrirAba('checklists') }); }
+    if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) { const np = (d.checklists || []).filter(c => c.aprovacao === 'PENDENTE'); if (np.length) add({ nivel: 'warn', sis: 'frota', ic: '✅', t: np.length + (np.length > 1 ? ' checklists aguardando aprovação' : ' checklist aguardando aprovação'), p: 'Os pontos do motorista só entram quando você aprova.', origem: 'Checklist', quando: Date.now(), ordem: 2, k: 'ck:pendentes', acao: () => { if (np.length !== 1 || !this.abrirChecklist(np[0].id)) App.abrirAba('checklists'); } }); }
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('manutencao') >= 0) { const g = {}; (d.ocorrencias || []).filter(o => String(o.status).toUpperCase() === 'ABERTA').forEach(o => { (g[o.placa] = g[o.placa] || []).push(o); });
       Object.keys(g).forEach(pl => { const n = g[pl].length; add({ nivel: g[pl].some(o => o.prioridade === 'ALTA') ? 'bad' : 'warn', sis: 'frota', ic: '📣', t: pl + ': ' + n + (n > 1 ? ' ocorrências do motorista' : ' ocorrência do motorista'), p: g[pl].slice(0, 3).map(o => o.item).join(', ') + (n > 3 ? ' e mais ' + (n - 3) : '') + '.', origem: 'Ocorrência', quando: Date.now(), ordem: 3, k: 'oc:' + pl + ':' + n, acao: () => irParaVeiculo(pl) }); }); }
     if (S.pontoPerfil) { PontoPainel.garantir(); if (PontoPainel.item) add(Object.assign({}, PontoPainel.item)); }
@@ -95,7 +95,7 @@ const Inicio = {
   quando(ts) { if (!ts) return ''; const t = typeof ts === 'number' ? ts : Date.parse(ts); if (!t || t < 1.5e12 || t > Date.now() + 864e5) return ''; const m = Math.floor((Date.now() - t) / 60000);
     return m < 2 ? 'agora' : m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.floor(m / 60) + ' h' : 'há ' + Math.floor(m / 1440) + ' d'; },
 
-  icAviso(n) { return { escala: '📅', podio: '🏆', checklist: '✅', resgate: '🗓️', frota: '🚛', defeito: '🛠️' }[n.tipo] || '🔔'; },
+  icAviso(n) { return { escala: '📅', podio: '🏆', checklist: '✅', resgate: '🗓️', frota: '🚛', defeito: '🛠️', multa: '🚨' }[n.tipo] || '🔔'; },
   /** Abre o aviso inteiro; depois de visto ele some do Painel (no servidor também). */
   /** Avisos ainda não lidos. O que a pessoa acabou de abrir não volta, mesmo se os dados chegarem do servidor antes de ele anotar a leitura. */
   _lidos: {},
@@ -126,13 +126,23 @@ const Inicio = {
     }
     return false;
   },
+  /** Abre direto o checklist (a tela dele fica por trás). Devolve false se ele não está nos dados deste aparelho. */
+  abrirChecklist(id) {
+    const S = App.sessao, c = ((App.dados && App.dados.checklists) || []).find(x => String(x.id) === String(id)); if (!c || S.perfil === 'motorista' || (S.sistemas || []).indexOf('fleet') < 0) return false;
+    App.abrirAba('checklists'); Motorista.abrirCheckGestao(c, ['master', 'admin'].indexOf(S.perfil) >= 0 && !S.chefe); return true;
+  },
+  marcarLido(n) {
+    App.dados.notificacoes = (App.dados.notificacoes || []).filter(x => x !== n); if (n.id) this._lidos[n.id] = 1;
+    if (n.id) API.chamar('lerAviso', { id: n.id }, { fundo: true }).catch(() => {});
+  },
   abrirAviso(n) {
+    if (n.refTipo === 'checklist' && this.abrirChecklist(n.refId)) { this.marcarLido(n); return; }
     const corpo = h('div', { class: 'aviso-ab' }, h('p', { text: n.texto || '' }));
     if (n.tipo === 'escala' && App.sessao.perfil === 'motorista') corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Ver minha escala', onclick: () => { m.fechar(); App.abrirAba('escala'); } })));
     if (n.refTipo === 'veiculo' && n.refId && typeof irParaVeiculo === 'function' && (App.sessao.sistemas || []).indexOf('manutencao') >= 0) corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Abrir o caminhão', onclick: () => { m.fechar(); irParaVeiculo(n.refId); } })));
+    if (n.refTipo === 'multa' && App.sessao.perfil === 'master') corpo.append(h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', text: 'Abrir as multas', onclick: () => { m.fechar(); Financeiro.area = 'gastos'; App.abrirAba('fin-gasto-multas'); } })));
     const m = abrirModal(this.icAviso(n) + ' ' + n.titulo, corpo, { aoFechar: () => { if (App.aba === 'inicio') App.abrirAba('inicio'); } });
-    App.dados.notificacoes = (App.dados.notificacoes || []).filter(x => x !== n); if (n.id) this._lidos[n.id] = 1;
-    if (n.id) API.chamar('lerAviso', { id: n.id }, { fundo: true }).catch(() => {});
+    this.marcarLido(n);
   },
   linha(it) {
     const el = h('div', { class: 'item' + (it.acao ? ' click' : ''), role: it.acao ? 'button' : null, tabindex: it.acao ? '0' : null },
