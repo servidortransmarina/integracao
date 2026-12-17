@@ -1695,3 +1695,4 @@ p.hint,.card>p,.modal p{max-width:78ch}
 /* checklist: quantidade (cordas e cintas) com "Não tem" */
 .ck-qtd{display:inline-flex;align-items:center;gap:8px}.ck-qtd-nao{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ck-qtd-nao.on{background:#fff3df;border-color:#b86e0c;color:#7a4700}
 .ck-qtd-falta{display:block;margin-top:6px;color:#7a4700;font-size:13px}.ck-qtd-falta[hidden]{display:none}
+.gx-v.z{color:var(--dim);font-weight:500;font-size:13px}.gx-orig{margin:0 0 12px}

@@ -1,4 +1,4 @@
-/* Financeiro › Gastos. Resumo: soma do mês do que já foi lançado em cada lugar (o servidor só lê). Multas: lançar e acompanhar prazos (só o master; o chefe vê). */
+/* Financeiro › Gastos (resumo): soma do mês do que já foi lançado em cada lugar (o servidor só lê). Manutenção › Multas: lançar e acompanhar prazos (só o master; o chefe vê). */
 const Gastos = {
   TIPOS: [['manutencao', '🔧', 'Manutenção'], ['abastecimento', '⛽', 'Abastecimento'], ['multas', '🚨', 'Multas'], ['pecas', '📦', 'Peças avulsas']],
   ST: { AUTUACAO: 'Autuação', MULTA: 'Multa', EM_RECURSO: 'Em defesa ou recurso', PAGA: 'Paga', CANCELADA: 'Cancelada' },
@@ -61,20 +61,24 @@ const Gastos = {
     const F = { abertas: ['Em aberto', aberta], pagas: ['Pagas', x => x.status === 'PAGA'], todas: ['Todas', () => true] }, ab = l.filter(aberta), urg = l.filter(x => this.urgente(x));
     const lista = h('div', { class: 'gx-lista' }), k = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
     const pintar = () => {
-      const q = k(this.busca).trim(), v = l.filter(F[this.filtro][1]).filter(x => !q || k([x.placa, x.motoristaNome, x.infracao, x.auto, x.local, x.codigo, x.orgao].join(' ')).includes(q));
-      if (this.filtro === 'abertas') v.sort((a, b) => ((a.prazos[0] || {}).data || '9').localeCompare((b.prazos[0] || {}).data || '9'));
+      const q = k(this.busca).trim(), v = l.filter(F[this.filtro][1]).filter(x => !q || k([x.placa, this.naFrota(x.placa), x.motoristaNome, x.infracao, x.auto, x.local, x.codigo, x.orgao].join(' ')).includes(q));
+      if (this.filtro === 'abertas') { const o = x => { const p = x.prazos.find(y => y.dias >= 0 || y.k === 'pagar'); return p ? p.data : x.prazos.length ? '8' : '9'; }; v.sort((a, b) => o(a).localeCompare(o(b))); }      // primeiro o que ainda dá para resolver; prazo perdido fica embaixo
       limpar(lista).append(...(v.length ? v.map(x => this.linha(x)) : [h('p', { class: 'hint', text: q ? 'Nada encontrado.' : this.filtro === 'abertas' ? 'Nenhuma multa em aberto.' : 'Nenhuma multa aqui.' })]));
     };
     const busca = h('input', { type: 'search', placeholder: 'Placa, motorista, infração ou auto', 'aria-label': 'Procurar multa', value: this.busca, oninput: e => { this.busca = e.target.value; pintar(); } });
     const chips = h('div', { class: 'gx-filtros', role: 'group', 'aria-label': 'Mostrar' }, Object.keys(F).map(f => h('button', { type: 'button', class: 'btn small' + (this.filtro === f ? '' : ' secondary'), 'aria-pressed': String(this.filtro === f),
       text: F[f][0] + ' (' + l.filter(F[f][1]).length + ')', onclick: () => { this.filtro = f; this.pintarMultas(); } })));
-    const ano = this.m.hoje.slice(0, 4);
+    const ano = this.m.hoje.slice(0, 4), doAno = l.filter(x => x.data.slice(0, 4) === ano && x.status !== 'CANCELADA'), valores = a => { const s = a.filter(x => !this.custo(x)).length; return (s < a.length ? fmtMoeda(soma(a)) : '') + (s ? (s < a.length ? ' · ' + s : s === 1 ? '1' : s) + ' sem valor' : '') || 'nenhuma'; };
     limpar(raiz).append(
-      h('div', { class: 'kpis' }, h('div', { class: 'kpi' }, h('small', { text: 'Em aberto' }), h('b', { text: fmtMoeda(soma(ab)) }), h('span', { text: ab.length + (ab.length === 1 ? ' registro' : ' registros') + ', com as autuações' })),
+      h('div', { class: 'kpis' }, h('div', { class: 'kpi' }, h('small', { text: 'Em aberto' }), h('b', { text: String(ab.length) }), h('span', { text: valores(ab) })),
         h('div', { class: 'kpi' + (urg.length ? ' gx-alerta' : '') }, h('small', { text: 'Prazo em até 7 dias' }), h('b', { text: String(urg.length) }), h('span', { text: urg.length ? 'resolva primeiro' : 'nada urgente' })),
-        h('div', { class: 'kpi gx-ano' }, h('small', { text: 'Infrações de ' + ano }), h('b', { text: fmtMoeda(soma(l.filter(x => x.data.slice(0, 4) === ano))) }), h('span', { text: 'sem as canceladas' }))),
+        h('div', { class: 'kpi gx-ano' }, h('small', { text: 'Infrações de ' + ano }), h('b', { text: String(doAno.length) }), h('span', { text: valores(doAno) }))),
       h('div', { class: 'card' }, h('div', { class: 'gx-barra' }, chips, busca, this.edita ? h('button', { class: 'btn', type: 'button', text: '+ Lançar multa', onclick: () => this.form() }) : null), lista));
     pintar();
+  },
+  /** Placa que está na frota: a multa pode vir com a Mercosul e o cadastro com a antiga, ou o contrário (HAC3J00 = HAC3900). */
+  naFrota(p) {
+    const l = this.m.placas; if (p.length !== 7 || l.indexOf(p) >= 0) return p; const L = 'ABCDEFGHIJ', q = p.slice(0, 4) + (/\d/.test(p[4]) ? L[+p[4]] : L.indexOf(p[4])) + p.slice(5); return l.indexOf(q) >= 0 ? q : '';
   },
   custo(x) { return x.status === 'CANCELADA' ? 0 : x.status === 'PAGA' ? x.valorPago || x.valor : x.valor; },
   linha(x) {
@@ -84,7 +88,7 @@ const Gastos = {
       h('div', { class: 'gx-b' }, h('b', { text: x.infracao }), h('small', { text: (x.motoristaNome || 'Motorista não definido') + (x.anexos.length ? ' · 📎 ' + x.anexos.length : '') })),
       h('div', { class: 'gx-c' }, h('span', { class: 'gx-st s-' + x.status.toLowerCase(), text: this.ST[x.status] }),
         p ? h('small', { class: perdido || p.dias <= 2 ? 'mal' : p.dias <= 7 ? 'at' : '', text: p.rotulo + (perdido ? ': prazo era ' + this.dt(p.data) : p.dias === 0 ? ': é hoje' : ' até ' + this.dt(p.data)) }) : null),
-      h('div', { class: 'gx-v', text: fmtMoeda(this.custo(x)) }));
+      h('div', { class: 'gx-v' + (this.custo(x) || x.status === 'CANCELADA' ? '' : ' z'), text: this.custo(x) || x.status === 'CANCELADA' ? fmtMoeda(this.custo(x)) : 'sem valor' }));
   },
   ANEXOS: [['notificacao', 'Notificação'], ['escala', 'Escala do dia'], ['rastreador', 'Rastreador'], ['outro', 'Outra prova']],
   /** Foto, print ou PDF escolhido → texto pronto para enviar. */
@@ -104,16 +108,16 @@ const Gastos = {
       auto: inp('text', x.auto, { maxlength: '40' }), codigo: inp('text', x.codigo, { maxlength: '12' }), desdobramento: inp('text', x.desdobramento, { maxlength: '6' }), infracao: inp('text', x.infracao, { maxlength: '200' }), orgao: inp('text', x.orgao, { maxlength: '80' }),
       processamento: inp('text', x.processamento, { maxlength: '30' }), local: inp('text', x.local, { maxlength: '200' }), prazoDefesa: dia(x.prazoDefesa), prazoIndicacao: dia(x.prazoIndicacao), prazoRecurso: dia(x.prazoRecurso), vencimento: dia(x.vencimento),
       motoristaNome: inp('text', x.motoristaNome, { maxlength: '80' }), conferidoPor: inp('text', x.conferidoPor, { maxlength: '60' }), conferidoEm: dia(x.conferidoEm, 1), impressaEm: dia(x.impressaEm, 1), obs: h('textarea', { rows: '2', maxlength: '400', disabled: ro }, x.obs || ''),
-      indicadoEm: dia(x.indicadoEm, 1), recurso: lista(x.recurso, [['', 'Não apresentada'], ['EM_RECURSO', 'Em andamento'], ['DEFERIDO', 'Aceita (cancelada)'], ['INDEFERIDO', 'Negada']]), pagoEm: dia(x.pagoEm, 1), valorPago: din(x.valorPago)
+      indicadoEm: dia(x.indicadoEm, 1), recurso: lista(x.recurso, [['', 'Não apresentada'], ['EM_RECURSO', 'Em andamento'], ['DEFERIDO', 'Aceita (cancelada)'], ['INDEFERIDO', 'Negada']]), paga: lista(x.paga || (x.pagoEm ? 'SIM' : ''), [['', 'Não'], ['SIM', 'Sim']]), pagoEm: dia(x.pagoEm, 1), valorPago: din(x.valorPago)
     };
-    let situacao = x.situacao || '';
+    let situacao = x.situacao || ''; C.pagoEm.addEventListener('change', () => { if (C.pagoEm.value) C.paga.value = 'SIM'; }); C.paga.addEventListener('change', () => { if (!C.paga.value) { C.pagoEm.value = ''; C.valorPago.value = ''; } });
     const sug = h('div', { class: 'gx-sug' }), avisoP = h('div', { class: 'gx-sug gx-largo' }), msg = h('div', { class: 'msg' }), mot = C.motoristaNome;
     const K = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), N = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
 
     // ---- quem estava com o caminhão no dia ----
     let ult = '';
     const sugerir = () => {
-      const p = K(C.placa.value); avisoP.textContent = p.length === 7 && this.m.placas.map(K).indexOf(p) < 0 ? '⚠️ Essa placa não está na frota. Confira.' : '';
+      const p = K(C.placa.value); const fr = this.naFrota(p); avisoP.textContent = p.length !== 7 || fr === p ? '' : fr ? 'É o caminhão ' + fr + ' da frota (placa antiga e nova).' : '⚠️ Essa placa não está na frota. Confira.';
       const c = p + C.data.value + C.hora.value; if (ro || p.length !== 7 || !C.data.value || c === ult) return;
       ult = c; sug.textContent = 'Procurando quem estava com o caminhão…';
       API.chamar('multaSugerir', { placa: p, data: C.data.value, hora: C.hora.value.slice(0, 5) }, { mudo: true }).then(r => {
@@ -150,7 +154,7 @@ const Gastos = {
       if (lendo) return; lendo++; leitura.className = 'gx-leit lendo'; leitura.textContent = 'Lendo o print… leva alguns segundos.';
       try {
         const dados = await this.prepararArquivo(f), r = await API.chamar('multaLer', { arquivo: dados }, { mudo: true }), c = r.campos;
-        const igual = c.auto && this.m.multas.find(y => y.id !== x.id && K(y.auto) === K(c.auto));
+        const igual = c.auto && this.m.multas.find(y => y.id !== x.id && K(y.auto) === K(c.auto) && (!c.codigo || !y.codigo || y.codigo === c.codigo));
         if (igual) { limpar(leitura).append('O auto ' + c.auto + ' já está lançado. ', h('button', { type: 'button', class: 'btn secondary small', text: 'Abrir essa multa', onclick: () => { sujo = false; m.fechar(); this.form(igual); } })); leitura.className = 'gx-leit mal'; return; }
         DO_PRINT.forEach(k => { if (c[k]) C[k].value = c[k]; }); if (c.valor) C.valor.value = num2(c.valor); if (c.situacao) situacao = c.situacao;
         const falta = OBRIG.filter(k => !c[k]); Object.keys(C).forEach(k => C[k].classList.toggle('gx-falta', falta.indexOf(k) >= 0));
@@ -165,19 +169,19 @@ const Gastos = {
     // ---- salvar ----
     const ROT = { placa: 'Placa', data: 'Data', hora: 'Hora', valor: 'Valor (R$)', fase: 'Situação', auto: 'Nº AIT', codigo: 'Cód. infração', desdobramento: 'Desdobramento', infracao: 'Descrição da infração', orgao: 'Órgão emissor', processamento: 'Processamento', local: 'Local da infração',
       prazoDefesa: 'Limite para defesa', prazoIndicacao: 'Limite para indicar condutor', prazoRecurso: 'Limite para recurso', vencimento: 'Vencimento', motoristaNome: 'Motorista', conferidoPor: 'Conferido por', conferidoEm: 'Data da conferência', impressaEm: 'Impressa em', obs: 'Observação',
-      indicadoEm: 'Condutor indicado em', recurso: 'Defesa ou recurso', pagoEm: 'Pago em', valorPago: 'Valor pago (R$)' };
+      indicadoEm: 'Condutor indicado em', recurso: 'Defesa ou recurso', paga: 'Está paga?', pagoEm: 'Pago em', valorPago: 'Valor pago (R$)' };
     const salvar = h('button', { class: 'btn', type: 'submit', text: novo ? 'Lançar multa' : 'Salvar' });
     const enviar = async e => {
       e.preventDefault(); if (salvar.disabled) return;
       const v = Mei.lerValor(C.valor.value), vp = Mei.lerValor(C.valorPago.value), nome = mot.value.trim(), achado = this.m.motoristas.filter(y => N(y.nome) === N(nome));
-      const falta = lendo ? ['Espere o arquivo terminar de carregar.', salvar] : K(C.placa.value).length !== 7 ? ['Confira a placa (7 letras e números).', C.placa] : !C.data.value ? ['Informe a data da infração.', C.data] : !(v > 0) ? ['Informe o valor.', C.valor]
-        : C.infracao.value.trim().length < 3 ? ['Diga qual foi a infração.', C.infracao] : isNaN(vp) ? ['Confira o valor pago.', C.valorPago] : vp > 0 && !C.pagoEm.value ? ['Informe a data do pagamento.', C.pagoEm] : null;
+      const falta = lendo ? ['Espere o arquivo terminar de carregar.', salvar] : K(C.placa.value).length !== 7 ? ['Confira a placa (7 letras e números).', C.placa] : !C.data.value ? ['Informe a data da infração.', C.data] : !(v > 0) && (novo || x.valor || C.valor.value.trim()) ? ['Informe o valor.', C.valor]
+        : C.infracao.value.trim().length < 3 ? ['Diga qual foi a infração.', C.infracao] : isNaN(vp) ? ['Confira o valor pago.', C.valorPago] : vp > 0 && !C.paga.value ? ['Marque que a multa foi paga.', C.paga] : null;
       if (falta) { mensagem(msg, falta[0]); falta[1].focus(); return; }
       mensagem(msg, ''); salvar.disabled = true; salvar.textContent = 'Salvando…'; const eraNova = novo;
       const guardar = mu => { this.m.multas = [mu].concat(this.m.multas.filter(y => y.id !== mu.id)).sort((a, b) => (b.data + b.hora).localeCompare(a.data + a.hora)); };
       try {
         const d = { id: x.id || '', situacao }; Object.keys(C).forEach(k => { d[k] = C[k].value.trim(); });
-        Object.assign(d, { placa: K(C.placa.value), hora: C.hora.value.slice(0, 5), valor: v, valorPago: vp || '', motoristaId: escolhido || (achado.length === 1 ? achado[0].id : '') });
+        Object.assign(d, { placa: K(C.placa.value), hora: C.hora.value.slice(0, 5), valor: v || 0, valorPago: vp || '', motoristaId: escolhido || (achado.length === 1 ? achado[0].id : '') });
         const r = await API.chamar('multaSalvar', d); x = r.multa; novo = false; guardar(x);
         // os arquivos vão um por vez; se um falhar, a multa já está salva e o botão tenta só o que faltou
         for (let n = 1; novos.length; n++) { salvar.textContent = 'Enviando arquivo ' + n + '…'; const a = novos[0], ra = await API.chamar('multaAnexar', { id: x.id, tipo: a.tipo, arquivo: a.dados }); x.anexos = ra.anexos; novos.shift(); pintarAnexos(); }
@@ -190,12 +194,12 @@ const Gastos = {
       try { await API.chamar('multaExcluir', { id: x.id }); this.m.multas = this.m.multas.filter(y => y.id !== x.id); m.fechar(); this.depois(); toast('Multa excluída.'); } catch (err) { mensagem(msg, err.message); }
     };
     const c1 = k => campo(ROT[k], C[k]), cl = (k, cls) => { const c = c1(k); c.classList.add(cls || 'gx-largo'); return c; }, sec = (t, ...c) => h('fieldset', { class: 'gx-sec' }, h('legend', { text: t }), h('div', { class: 'gx-campos' }, ...c));
-    const f = h('form', { class: 'gx-form', novalidate: true, oninput: e => { sujo = true; e.target.classList.remove('gx-falta'); }, onsubmit: enviar }, zona,
+    const f = h('form', { class: 'gx-form', novalidate: true, oninput: e => { sujo = true; e.target.classList.remove('gx-falta'); }, onsubmit: enviar }, x.origem === 'planilha' ? h('p', { class: 'hint gx-orig', text: 'Importada da planilha. O motorista não recebe aviso desta multa.' }) : null, zona,
       sec('Infração', c1('placa'), c1('data'), c1('hora'), c1('valor'), avisoP, c1('fase'), c1('auto'), c1('codigo'), c1('desdobramento'), cl('infracao'), cl('orgao', 'gx-meio'), cl('processamento', 'gx-meio'), cl('local')),
       sec('Prazos', c1('prazoDefesa'), c1('prazoIndicacao'), c1('prazoRecurso'), c1('vencimento')),
       sec('Motorista e conferência', cl('motoristaNome'), h('div', { class: 'gx-largo' }, sug), cl('conferidoPor', 'gx-meio'), c1('conferidoEm'), c1('impressaEm'), cl('obs')),
       sec('Provas e arquivos', h('div', { class: 'gx-largo' }, anexos, ro ? null : h('div', { class: 'gx-mais' }, this.ANEXOS.map(([t, nome]) => botaoArq('+ ' + nome, 'btn secondary small', true, l => anexar(l, t)))))),
-      sec('Andamento', c1('indicadoEm'), c1('recurso'), c1('pagoEm'), c1('valorPago')),
+      sec('Andamento', cl('indicadoEm', 'gx-meio'), cl('recurso', 'gx-meio'), cl('paga', 'gx-meio'), c1('pagoEm'), c1('valorPago')),
       msg, ro ? null : h('div', { class: 'modal-actions gx-acoes' }, novo ? null : h('button', { class: 'btn danger', type: 'button', text: 'Excluir', onclick: excluir }), salvar));
     if (!ro) {
       sugestoes(mot, () => this.m.motoristas.filter(y => !y.inativo).map(y => ({ v: y.nome, id: y.id })), { aoEscolher: it => { escolhido = it.id; } });
@@ -209,7 +213,7 @@ const Gastos = {
       const it = Array.from((e.clipboardData && e.clipboardData.items) || []).find(i => i.kind === 'file' && /^image\//.test(i.type)); if (!it) return; e.preventDefault();
       if ($$('.overlay.show').pop() === m.overlay && self.m) lerPrint(it.getAsFile());
     }
-    pintarAnexos(); if (!novo && !x.motoristaNome) sugerir();
+    pintarAnexos(); if (!novo) sugerir();
   },
   depois() { this.res = {}; if (this.raizM && this.raizM.isConnected) this.pintarMultas(); App.montarNavegacao(); },
   async verArquivo(x, a, b) {

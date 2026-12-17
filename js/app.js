@@ -16,6 +16,7 @@ const ABAS = [
   { id: 'dashboard', sis: 'frota', nome: 'Dashboard', curto: 'Dashboard', ic: '📊', perfis: OFICINA_P, gf: 'dashboard' },
   { id: 'ordens', sis: 'frota', nome: 'Ordens de serviço', curto: 'OS', ic: '🧾', perfis: OFICINA_P, gf: 'ordens', contador: () => Hub.contarAtencao() + (typeof contarOSAtencao === 'function' ? contarOSAtencao() : 0) },      // a antiga aba Alertas está dentro do quadro de OS
   { id: 'pneus', sis: 'frota', nome: 'Pneus', curto: 'Pneus', ic: '🛞', perfis: GESTAO_P, gf: 'pneus' },
+  { id: 'multas', sis: 'frota', nome: 'Multas', curto: 'Multas', ic: '🚨', perfis: ['master'], hub: () => Gastos.telaMultas(), contador: () => Gastos.contar() },
   { id: 'checklists', sis: 'fleet', nome: 'Checklist', curto: 'Checklist', ic: '✅', perfis: TODOS_P, hub: () => App.sessao.perfil === 'motorista' ? Motorista.checklist() : Motorista.gestaoChecklists() },
   { id: 'abastecimento', sis: 'fleet', nome: 'Abastecimento', curto: 'Abastecer', ic: '⛽', perfis: ['motorista'], hub: () => Motorista.abastecer() },
   { id: 'defeito', sis: 'fleet', nome: 'Defeito no caminhão', curto: 'Defeito', ic: '🛠️', perfis: ['motorista'], hub: () => Motorista.defeito() },
@@ -46,7 +47,6 @@ const ABAS = [
   { id: 'fin-comb-etq', sis: 'financeiro', nome: 'Etiquetas', curto: 'Etiquetas', ic: '🏷️', perfis: GESTAO_P, visivel: () => Financeiro.area === 'comb', hub: () => Comb.tela('etq') },
   { id: 'fin-comb-cad', sis: 'financeiro', nome: 'Cadastro', curto: 'Cadastro', ic: '👥', perfis: GESTAO_P, visivel: () => Financeiro.area === 'comb', hub: () => Comb.tela('cad') },
   { id: 'fin-gasto-res', sis: 'financeiro', nome: 'Resumo dos gastos', curto: 'Resumo', ic: '📊', perfis: GESTAO_P, visivel: () => Financeiro.area === 'gastos', hub: () => Gastos.telaResumo() },
-  { id: 'fin-gasto-multas', sis: 'financeiro', nome: 'Multas', curto: 'Multas', ic: '🚨', perfis: ['master'], visivel: () => Financeiro.area === 'gastos', hub: () => Gastos.telaMultas(), contador: () => Gastos.contar() },
   { id: 'esc-escala', sis: 'escalas', nome: 'Escala do dia', curto: 'Escala', ic: '📅', perfis: GESTAO_P, esc: 'scale' },
   { id: 'esc-cad', sis: 'escalas', nome: 'Cadastros', curto: 'Cadastros', ic: '👥', perfis: GESTAO_P, esc: 'catalog' },
   { id: 'esc-fin', sis: 'escalas', nome: 'Financeiro da escala', curto: 'Financeiro', ic: '💰', perfis: GESTAO_P, esc: 'finance', visivel: () => (App.sessao.sistemas || []).indexOf('financeiro') >= 0 },
@@ -547,7 +547,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '116',
+  VERSAO: '117',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
