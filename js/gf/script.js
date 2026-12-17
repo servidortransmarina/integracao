@@ -1516,19 +1516,20 @@ function abrirResolverOcorrencia(o, depois) {
 function andamentoOcorrenciaGF(id, liga) {
   const o = ((App.dados || {}).ocorrencias || []).find(x => x.id === id); if (!o) return;
   const antes = o.status; o.status = liga ? 'EM_ANDAMENTO' : 'ABERTA'; renderTelaAtual(); toast(liga ? 'Ocorrência em andamento.' : 'Ocorrência voltou para aberta.');
-  execBackground(async () => { try { await apiPost('andamentoOcorrencia', { id, andamento: !!liga }); } catch (e) { o.status = antes; renderTelaAtual(); throw e; } }, 'Não foi possível mudar a ocorrência');
+  execBackground(async () => { try { await apiPost('andamentoOcorrencia', { id, andamento: !!liga }); renderTelaAtual(); } catch (e) { o.status = antes; renderTelaAtual(); throw e; } }, 'Não foi possível mudar a ocorrência');
 }
-/** Pendente com motivo: abre (ou usa) a OS do item e deixa ela na coluna Pendente — o prazo pausa. ref: alerta · agend · oc */
-async function itemPendente(ref, id) {
-  const ja = osDoItem(ref, id); if (ja) return osPendente(ja.id);
+/** Pendente com motivo. Item que já está numa OS: muda só a pendência dele; senão abre uma OS para ele, já na coluna Pendente. ref: alerta · agend · oc */
+function itemPendente(ref, id) {
+  const ja = osDoItem(ref, id), semAg = t => String(t).replace(/ \(agendado\)$/, ''), curto = t => semAg(t).replace(/^Ocorrência:\s*/, '') + '. Qual é a pendência?';
+  if (ja) { const l = osItensDe(ja), i = l.find(x => x.ref === ref && String(x.id) === String(id)); return l.length > 1 ? osItemPendente(ja, i) : osPendente(ja.id, curto(i.nome)); }
   const it = osItens().find(i => i.ref === ref && String(i.refId) === String(id)); if (!it) return toast('Item não encontrado. Atualize a tela.', true);
-  const t = await pedirTextoCustom('Marcar como pendente', it.placa + ' · ' + it.nome.replace(/ \(agendado\)$/, '') + '\nQual é a pendência? Ex.: aguardando peça, aguardando instalação, aguardando oficina externa.');
-  if (t === null) return; if (String(t).trim().length < 3) return toast('Diga o motivo da pendência.', true);
-  execBackground(async () => {
-    const r = await apiPost('criarOS', { ordens: [{ placa: it.placa, criticidade: it.crit, tipo: it.classe || 'CORR-PL', oficina: 'interna', pendente: String(t).trim(), itens: [{ ref, id: it.refId, nome: it.nome.replace(/ \(agendado\)$/, ''), crit: it.crit, classe: it.classe }] }] });
-    const o = r && r.os && r.os[0]; if (o) { const l = App.dados.os || (App.dados.os = []), k = l.findIndex(x => x.id === o.id); if (k >= 0) l[k] = o; else l.push(o); }
-    renderTelaAtual(); toast(o ? o.numero + ' criada como pendente.' : 'Pendência registrada.');
-  }, 'Não foi possível marcar como pendente');
+  pendenciaModal('Marcar como pendente · ' + it.placa, curto(it.nome), {}, async d => {
+    try {
+      const r = await apiPost('criarOS', { ordens: [Object.assign({ placa: it.placa, criticidade: it.crit, tipo: it.classe || 'CORR-PL', oficina: 'interna', itens: [{ ref, id: it.refId, nome: semAg(it.nome), crit: it.crit, classe: it.classe }] }, d.pecas ? { pecas: d.pecas } : { pendente: d.motivo })] });
+      const o = r && r.os && r.os[0]; if (o) { const l = App.dados.os || (App.dados.os = []), k = l.findIndex(x => x.id === o.id); if (k >= 0) l[k] = o; else l.push(o); }
+      renderTelaAtual(); toast(o ? o.numero + ' criada como pendente.' : 'Pendência registrada.'); return true;
+    } catch (e) { toast('Não foi possível marcar como pendente: ' + e.message, true); return false; }
+  });
 }
 /** O mesmo problema em outros caminhões: copia a ocorrência e registra quem relatou (motorista ganha pontos por caminhão). */
 function copiarOcorrenciaGF(id) {
@@ -1702,14 +1703,14 @@ function ocorrenciasAbertas() { const d = (typeof App !== 'undefined' && App.dad
 function ocorrenciaGrave(o) { return /alta|grave|urgente/i.test(o.prioridade || '') || /sim/i.test(o.restringeCirculacao || ''); }
 function montarCardOcorrencia(o, comPlaca) {
   const d = (typeof App !== 'undefined' && App.dados) || {}, m = (d.motoristas || []).find(x => x.id === o.motoristaId);
-  const origem = o.origem === 'relato' ? 'defeito relatado' : o.origem === 'copia' ? 'copiada de outro caminhão' : 'checklist', resolvida = String(o.status || '').toUpperCase() === 'RESOLVIDA', andando = String(o.status || '').toUpperCase() === 'EM_ANDAMENTO';
+  const origem = o.origem === 'relato' ? 'defeito relatado' : o.origem === 'copia' ? 'copiada de outro caminhão' : 'checklist', resolvida = String(o.status || '').toUpperCase() === 'RESOLVIDA', pend = resolvida ? null : osPendenteDaOc(o.id), andando = !pend && String(o.status || '').toUpperCase() === 'EM_ANDAMENTO';
   const quando = resolvida ? 'resolvida ' + fmtQuando(o.resolvidoEm) + (o.resolvidoPor ? ' por ' + escHtml(o.resolvidoPor) : '') : (o.dataAbertura ? fmtData(String(o.dataAbertura).slice(0, 10)) : '');
   const id = escAttr(o.id), bt = (t, f, cls) => `<button class="btn small ${cls || ''}" onclick="${f}">${t}</button>`;
   const botao = resolvida ? bt('Reabrir', `reabrirOcorrenciaGF('${id}')`, 'secondary')
     : (andando ? bt('Voltar', `andamentoOcorrenciaGF('${id}', false)`, 'secondary') : bt('Em andamento', `andamentoOcorrenciaGF('${id}', true)`, 'secondary'))
-      + bt('Resolvido', `resolverOcorrenciaGF('${id}')`) + bt('⏸️ Pendente', `itemPendente('oc', '${id}')`, 'secondary') + bt('📋 Copiar', `copiarOcorrenciaGF('${id}')`, 'secondary');
+      + bt('Resolvido', `resolverOcorrenciaGF('${id}')`) + bt(pend ? '✏️ Pendência' : '⏸️ Pendente', `itemPendente('oc', '${id}')`, 'secondary') + bt('📋 Copiar', `copiarOcorrenciaGF('${id}')`, 'secondary');
   const apagar = GF.perfil() !== 'mecanico' ? `<button class="btn small secondary oc-apagar" title="Apagar ocorrência" aria-label="Apagar ocorrência" onclick="apagarOcorrenciaGF('${id}')">🗑</button>` : '';
-  return `<div class="alert-card ${resolvida ? 'resolvido' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${seloRepeticao(o)}${escHtml(o.item || 'Ocorrência')}</div>
+  return `<div class="alert-card ${resolvida ? 'resolvido' : pend ? 'pendente' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${seloRepeticao(o)}${escHtml(o.item || 'Ocorrência')}</div>${pend ? `<div class="os-peca-mot">⏸️ ${escHtml(pend.motivo || 'Pendente')}</div>` : ''}
     <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' || (o.origem === 'relato' && !o.motoristaId) ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}</div>`}</div>
     <div class="alert-actions">${botao}${apagar}</div></div>`;
 }
@@ -1760,14 +1761,15 @@ function quadroAlertas(termoLimpo) {
   const resolvidos = db.manutencoes.filter(m => m.descricao !== 'Registro de KM' && m.tipo !== 'abastecimento' && !(m.ocorrenciaId && !m.valor))
     .map(m => ({ id: m.id, placa: m.placa, tipo: m.tipo === 'outro' ? m.descricao : m.tipo, status: 'resolvido', dataResolucao: m.data, nome: m.nome })).filter(a => bate(a.placa + ' ' + a.tipo));
   const todasOcs = ((typeof App !== 'undefined' && App.dados && App.dados.ocorrencias) || []).filter(o => bate(o.placa + ' ' + o.item + ' ' + o.descricao));
-  const st = o => String(o.status || '').toUpperCase(), ordOc = (a, b) => (CRITS[critDe('ocorrencia', a)].n - CRITS[critDe('ocorrencia', b)].n) || String(b.dataAbertura).localeCompare(String(a.dataAbertura));
+  const st = o => String(o.status || '').toUpperCase(), pend = o => osPendenteDaOc(o.id), ordOc = (a, b) => (CRITS[critDe('ocorrencia', a)].n - CRITS[critDe('ocorrencia', b)].n) || String(b.dataAbertura).localeCompare(String(a.dataAbertura));
   const hoje = hojeLocal(), agsAtrasados = baseAgs.filter(ag => ag.dataPrevista && ag.dataPrevista < hoje), agsPendentes = baseAgs.filter(ag => !(ag.dataPrevista && ag.dataPrevista < hoje));
   const atrasados = [...g.atrasado.map(a => ({ html: montarCardAlerta(a), ts: dataCriacaoAlertaTs(a), c: CRITS[critDe('alerta', a)].n })), ...agsAtrasados.map(ag => ({ html: montarCardAgAtrasado(ag), ts: new Date(ag.dataPrevista + 'T00:00:00').getTime(), c: CRITS[critDe('agend', ag)].n }))]
     .sort((a, b) => (a.c - b.c) || (a.ts - b.ts)).map(x => x.html);
   const pendentes = [...g.pendente.map(a => ({ c: CRITS[critDe('alerta', a)].n, html: montarCardAlerta(a) })), ...agsPendentes.map(ag => ({ c: CRITS[critDe('agend', ag)].n, html: montarCardAgPendente(ag) }))].sort((x, y) => x.c - y.c).map(x => x.html);
   const mms = manutMotoristaPendentes().filter(x => bate(x.placa + ' ' + x.servico));
-  return { aprovar: mms.map(montarCardManutMotorista), ocs: todasOcs.filter(o => st(o) === 'ABERTA').sort(ordOc).map(o => montarCardOcorrencia(o, true)),
-    ocsAnd: todasOcs.filter(o => st(o) === 'EM_ANDAMENTO').sort(ordOc).map(o => montarCardOcorrencia(o, true)), atrasados, pendentes, andamento: g.andamento.map(montarCardAlerta),
+  return { aprovar: mms.map(montarCardManutMotorista), ocs: todasOcs.filter(o => st(o) === 'ABERTA' && !pend(o)).sort(ordOc).map(o => montarCardOcorrencia(o, true)),
+    ocsAnd: todasOcs.filter(o => st(o) === 'EM_ANDAMENTO' && !pend(o)).sort(ordOc).map(o => montarCardOcorrencia(o, true)),
+    ocsPend: todasOcs.filter(o => ['ABERTA', 'EM_ANDAMENTO'].includes(st(o)) && pend(o)).sort(ordOc).map(o => montarCardOcorrencia(o, true)), atrasados, pendentes, andamento: g.andamento.map(montarCardAlerta),
     resolvidos: resolvidos.sort((a, b) => new Date(b.dataResolucao) - new Date(a.dataResolucao)), ocsRes: todasOcs.filter(o => st(o) === 'RESOLVIDA') };
 }
 function renderAlertas() { if (typeof renderOS === 'function') renderOS(); }

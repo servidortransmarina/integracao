@@ -1176,6 +1176,12 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .hist-acoes{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .hist-gestao .chips{margin-bottom:10px}
 @media (max-width:760px){.lanc-mot{width:100%;max-width:none}.hist-acoes{justify-content:flex-start}.hist-lin:has(.hist-acoes){flex-direction:column;align-items:stretch;gap:6px}}
+/* OS: marcar como pendente */
+.pd-ops{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+.pd-op{padding:9px 14px;border:1px solid var(--border);border-radius:999px;background:#fff;color:#1f2937;font:inherit;font-size:14px;cursor:pointer}
+.pd-op.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+.pd [hidden]{display:none}
+@media(max-width:700px){.pd-ops{flex-direction:column}.pd-op{width:100%;min-height:44px;text-align:left;border-radius:10px}}
 /* OS: peças em espera */
 .os-peca-mot{font-size:12px;color:#6b4a07;margin-top:3px}
 .osp-cab,.osp-lin{display:grid;grid-template-columns:minmax(0,1fr) 90px 34px;gap:8px;align-items:center}
