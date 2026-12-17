@@ -482,6 +482,7 @@ function renderDetalhe() {
         <div class="veiculo-acoes" style="display:flex; gap:8px; flex-wrap:wrap;">
           ${v.paradoDesde ? (v.paradoOrigem === 'checklist' && GF.perfil() !== 'mecanico' ? `<button class="btn success" onclick="revogarBloqueioGF('${placa}')">✅ Revogar bloqueio</button>` : `<button class="btn success" onclick="alternarParado('${placa}')">✅ Liberar caminhão</button>`) : `<button class="btn secondary btn-parar" onclick="alternarParado('${placa}')">🚫 Marcar como parado</button>`}
           ${isAdmin ? `<button class="btn secondary" onclick="abrirModalKm('${placa}')">Atualizar KM</button>` : ''}
+          ${App.sessao && App.sessao.chefe ? '' : `<button class="btn secondary" onclick="Motorista.lancarDefeitos({ placa: '${placa}', aoSalvar: renderTelaAtual })" title="Um ou vários defeitos: ficam como os relatados pelos motoristas">⚠️ Lançar defeito</button>`}
           <button class="btn" onclick="abrirLancarManut({ placa: '${placa}' })" title="Um ou vários serviços, com mão de obra, peças e a nota da oficina">🔧 Lançar manutenção</button>
         </div>
       </div>
@@ -1709,13 +1710,13 @@ function montarCardOcorrencia(o, comPlaca) {
       + bt('Resolvido', `resolverOcorrenciaGF('${id}')`) + bt('⏸️ Pendente', `itemPendente('oc', '${id}')`, 'secondary') + bt('📋 Copiar', `copiarOcorrenciaGF('${id}')`, 'secondary');
   const apagar = GF.perfil() !== 'mecanico' ? `<button class="btn small secondary oc-apagar" title="Apagar ocorrência" aria-label="Apagar ocorrência" onclick="apagarOcorrenciaGF('${id}')">🗑</button>` : '';
   return `<div class="alert-card ${resolvida ? 'resolvido' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${seloRepeticao(o)}${escHtml(o.item || 'Ocorrência')}</div>
-    <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}</div>`}</div>
+    <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' || (o.origem === 'relato' && !o.motoristaId) ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}</div>`}</div>
     <div class="alert-actions">${botao}${apagar}</div></div>`;
 }
 function montarCardOcorrencias(placa, soSeTiver) {
   const lista = ocorrenciasAbertas().filter(o => o.placa === placa).sort((a, b) => (ocorrenciaGrave(b) - ocorrenciaGrave(a)) || String(b.dataAbertura).localeCompare(String(a.dataAbertura)));
   if (!lista.length && soSeTiver) return '';
-  return `<div class="card"><h2>📣 Ocorrências dos motoristas</h2>${lista.map(o => montarCardOcorrencia(o, false)).join('') || '<p class="empty" style="padding:12px;">Nenhuma ocorrência aberta neste caminhão. ✅</p>'}</div>`;
+  return `<div class="card"><h2>📣 Ocorrências do caminhão</h2>${lista.map(o => montarCardOcorrencia(o, false)).join('') || '<p class="empty" style="padding:12px;">Nenhuma ocorrência aberta neste caminhão. ✅</p>'}</div>`;
 }
 
 function montarCardAlerta(a) {

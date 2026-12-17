@@ -1690,3 +1690,15 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .ck-qtd{display:inline-flex;align-items:center;gap:8px}.ck-qtd-nao{min-height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer}.ck-qtd-nao.on{background:#fff3df;border-color:#b86e0c;color:#7a4700}
 .ck-qtd-falta{display:block;margin-top:6px;color:#7a4700;font-size:13px}.ck-qtd-falta[hidden]{display:none}
 .gx-v.z{color:var(--dim);font-weight:500;font-size:13px}.gx-orig{margin:0 0 12px}
+
+/* ---------- Lançar defeitos (gestão/oficina) ---------- */
+.ld-topo{display:grid;margin-bottom:14px;grid-template-columns:1fr 1.4fr .8fr;gap:12px}
+.ld-item{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px}
+.ld-cab{display:flex;justify-content:space-between;align-items:center;min-height:24px;margin-bottom:8px;font-size:14px}
+.ld-x{border:0;background:none;color:#b91c1c;font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:4px 8px}
+.ld-campos{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;margin-bottom:10px}
+.ld-campos input{width:100%;margin:0}
+.ld-item .df-parado{margin:10px 0 0}
+.ld-mais{width:100%;margin-bottom:6px}
+.ld-barra{display:flex;margin:0 0 12px}
+@media (max-width:640px){.ld-topo{grid-template-columns:1fr 1fr}.ld-topo .field:first-child{grid-column:1/-1}.ld-campos{grid-template-columns:1fr}.ld-campos input{font-size:16px}.ld-x{min-height:40px}.ld-barra .btn{width:100%}}

@@ -448,10 +448,10 @@ const Motorista = {
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
   },
   /** Algo errado no caminhão fora do checklist: vai direto para a oficina como pendência (sem pontos). */
+  DEF_ITENS: ['Freio', 'Pneu', 'Motor', 'Elétrica / luzes', 'Suspensão', 'Câmbio / embreagem', 'Ar-condicionado', 'Vazamento', 'Baú / carroceria', 'Tacógrafo', 'Outro'],
   defeito() {
     const d = this.d(), esc = d.escalaHoje, placa = this.placaSel(esc ? esc.placa : '');
-    const ITENS = ['Freio', 'Pneu', 'Motor', 'Elétrica / luzes', 'Suspensão', 'Câmbio / embreagem', 'Ar-condicionado', 'Vazamento', 'Baú / carroceria', 'Tacógrafo', 'Outro'];
-    const item = h('select', {}, ...ITENS.map(x => h('option', { value: x, text: x }))), km = h('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: 'KM atual (opcional)' });
+    const item = h('select', {}, ...this.DEF_ITENS.map(x => h('option', { value: x, text: x }))), km = h('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: 'KM atual (opcional)' });
     const desc = h('textarea', { rows: 4, maxlength: 600, placeholder: 'O que está acontecendo? Quando começou? Faz algum barulho?' });
     const grav = { v: 'warn' }, parado = h('input', { type: 'checkbox' }), linhaParado = h('label', { class: 'df-parado', hidden: true }, parado, ' O caminhão não tem condição de rodar');
     const seg = h('div', { class: 'oc-seg df-seg' }); [['warn', '! Dá para rodar com cuidado'], ['bad', '✕ Grave']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op ' + (v === 'warn' ? 'pendente on' : 'ruim'), text: t }); b.onclick = () => { grav.v = v; linhaParado.hidden = v !== 'bad'; seg.querySelectorAll('.oc-op').forEach(x => x.classList.toggle('on', x === b)); }; seg.append(b); });
@@ -471,6 +471,44 @@ const Motorista = {
       h('div', { class: 'field' }, h('label', { text: 'Descreva' }), desc), h('div', { class: 'field' }, h('label', { text: 'Gravidade' }), seg), linhaParado, msg, h('div', { class: 'modal-actions' }, env));
     return h('div', {}, card,
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus relatos' }), ...meus.map(o => this.linhaOc(o))) : null);
+  },
+  /** Gestão/oficina lança um ou vários defeitos de um caminhão (ficou sabendo do problema): vão para a lista como os dos motoristas. */
+  lancarDefeitos(op) {
+    op = op || {}; const d = this.d(), linhas = [], lista = h('div', { class: 'ld-lista' }), msg = h('div', { class: 'msg' });
+    const placa = h('select', { 'aria-label': 'Caminhão' }, h('option', { value: '', text: 'Escolha…' }), (d.veiculos || []).filter(v => String(v.ativo || 'SIM').toUpperCase() !== 'NAO' || v.placa === op.placa).map(v => v.placa).sort().map(p => h('option', { value: p, text: p })));
+    placa.value = op.placa || '';
+    const mots = (d.motoristas || []).filter(m => String(m.status || 'Ativo').toLowerCase() !== 'inativo').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    const quem = h('select', { 'aria-label': 'Quem avisou' }, h('option', { value: '', text: 'Não informar' }), mots.map(m => h('option', { value: m.id, text: nomeBonito(m.nome) })));
+    const km = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Opcional', 'aria-label': 'KM' });
+    const itens = () => Array.from(new Set(this.DEF_ITENS.filter(x => x !== 'Outro').concat((d.ocorrencias || []).map(o => o.item).filter(x => x && !/^Outro/i.test(x) && x !== 'Defeito relatado'))));
+    const env = h('button', { class: 'btn', type: 'button' }), mais = h('button', { class: 'btn secondary ld-mais', type: 'button', text: '+ Outro defeito neste caminhão', onclick: () => { add(); linhas[linhas.length - 1].item.focus(); } });
+    const pinta = () => { env.textContent = linhas.length > 1 ? 'Lançar ' + linhas.length + ' defeitos' : 'Lançar defeito'; mais.hidden = linhas.length >= 15; linhas.forEach((l, i) => { l.tit.textContent = 'Defeito ' + (i + 1); l.x.hidden = linhas.length < 2; }); };
+    const add = () => {
+      const l = { grav: 'warn' };
+      l.item = h('input', { type: 'text', maxlength: 60, placeholder: 'Ex.: Freio, farol queimado…', 'aria-label': 'O que é' });
+      l.desc = h('input', { type: 'text', maxlength: 600, placeholder: 'Detalhe (opcional)', 'aria-label': 'Detalhe' });
+      l.parado = h('input', { type: 'checkbox' }); const lp = h('label', { class: 'df-parado', hidden: true }, l.parado, ' Sem condição de rodar (bloqueia o caminhão e abre OS)');
+      const seg = h('div', { class: 'oc-seg df-seg' }, [['warn', '! Dá para rodar com cuidado'], ['bad', '✕ Grave']].map(([v, t]) => h('button', { type: 'button', class: 'oc-op ' + (v === 'warn' ? 'pendente on' : 'ruim'), text: t, onclick: e => { l.grav = v; lp.hidden = v !== 'bad'; seg.querySelectorAll('.oc-op').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
+      l.tit = h('b'); l.x = h('button', { type: 'button', class: 'ld-x', text: 'Tirar', onclick: () => { linhas.splice(linhas.indexOf(l), 1); l.el.remove(); pinta(); } });
+      l.el = h('div', { class: 'ld-item' }, h('div', { class: 'ld-cab' }, l.tit, l.x), h('div', { class: 'ld-campos' }, sugestoes(l.item, itens) || l.item.parentNode, l.desc), seg, lp);
+      linhas.push(l); lista.append(l.el); pinta();
+    };
+    const campo = (rot, el) => h('div', { class: 'field' }, h('label', { text: rot }), el), temAlgo = () => linhas.some(l => l.item.value.trim() || l.desc.value.trim());
+    add();
+    const md = abrirModal('Lançar defeito no caminhão', h('div', {}, h('div', { class: 'ld-topo' }, campo('Caminhão', placa), campo('Quem avisou', quem), campo('KM', km)), lista, mais, msg,
+      h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn secondary', text: 'Cancelar', onclick: () => md.fechar() }), env)),
+      { largo: true, cabFixo: true, podeFechar: () => env.disabled ? false : !temAlgo() || confirmarCustom('Sair sem lançar', 'O que você preencheu será perdido. Sair mesmo assim?') });
+    env.onclick = async () => {
+      mensagem(msg, ''); if (!placa.value) { mensagem(msg, 'Escolha o caminhão.'); return placa.focus(); }
+      const falta = linhas.find(l => l.item.value.trim().length < 3); if (falta) { mensagem(msg, 'Diga o que é cada defeito.'); return falta.item.focus(); }
+      const rot = env.textContent; env.disabled = true; env.textContent = 'Lançando…';
+      try {
+        const r = await API.chamar('lancarDefeitos', { placa: placa.value, motoristaId: quem.value, km: this.numero(km.value) || '', defeitos: linhas.map(l => ({ item: l.item.value.trim(), descricao: l.desc.value.trim(), gravidade: l.grav, parado: l.grav === 'bad' && l.parado.checked ? 'SIM' : 'NAO' })) });
+        const n = (r.defeitos || []).length, rep = (r.defeitos || []).filter(x => x.vezes > 1).length; md.fechar();
+        toast((n > 1 ? n + ' defeitos lançados' : 'Defeito lançado') + ' no ' + placa.value + (rep ? ' · ' + rep + ' já estava' + (rep > 1 ? 'm' : '') + ' em aberto: somado' + (rep > 1 ? 's' : '') : '') + (r.bloqueado ? ' · caminhão bloqueado e OS aberta' : '') + '.');
+        App.recarregar(true); if (op.aoSalvar) op.aoSalvar();
+      } catch (e) { mensagem(msg, e.message); env.disabled = false; env.textContent = rot; }
+    };
   },
   /* ---------- MANUTENÇÃO feita pelo motorista (com foto da nota, opcional): só entra no histórico depois da aprovação ---------- */
   manutencao() {
@@ -883,8 +921,9 @@ const Motorista = {
       .map(([k, t]) => h('button', { type: 'button', class: 'oc-op' + (f.st === k ? ' on' : ''), text: t, onclick: () => { f.st = k; refaz(); } })));
     const selOrig = h('select', { class: 'lanc-mot', 'aria-label': 'De onde veio', onchange: e => { f.origem = e.target.value; refaz(); } }, [['', 'Checklist e defeitos relatados'], ['checklist', 'Só do checklist'], ['relato', 'Só defeitos relatados']].map(([v, t]) => h('option', { value: v, text: t, selected: (f.origem || '') === v ? true : null })));
     const l = todas.filter(o => (!f.placa || o.placa === f.placa) && ST[f.st](o) && (!f.origem || (f.origem === 'relato' ? o.origem === 'relato' : o.origem !== 'relato'))).slice(0, 150);
-    const cx = h('div', { class: 'card' }, h('h2', { text: (soRelato ? 'Defeitos relatados pelos motoristas' : 'Ocorrências') + (f.placa ? ' · ' + f.placa : '') }),
-      soRelato ? h('p', { class: 'hint', text: 'O que o motorista mandou pela tela "Defeito no caminhão" (fora do checklist). Também aparece no Painel e em Ocorrências.' }) : null, chipsPl, h('div', { class: 'lanc-barra' }, chipsSt, soRelato ? null : selOrig));
+    const cx = h('div', { class: 'card' }, h('h2', { text: (soRelato ? 'Defeitos relatados' : 'Ocorrências') + (f.placa ? ' · ' + f.placa : '') }),
+      pode && !App.sessao.chefe ? h('div', { class: 'ld-barra' }, h('button', { class: 'btn', type: 'button', text: '⚠️ Lançar defeito', onclick: () => this.lancarDefeitos({ placa: f.placa, aoSalvar: refaz }) })) : null,
+      soRelato ? h('p', { class: 'hint', text: 'Defeitos mandados pelos motoristas ou lançados pela gestão, fora do checklist. Também aparece no Painel e em Ocorrências.' }) : null, chipsPl, h('div', { class: 'lanc-barra' }, chipsSt, soRelato ? null : selOrig));
     if (!l.length) cx.append(h('div', { class: 'empty', text: f.st === 'pendentes' ? (soRelato ? 'Nenhum defeito relatado pendente' : 'Nenhuma ocorrência pendente') + (f.placa ? ' neste caminhão' : '') + '. ✅' : 'Nada por aqui.' }));
     const acao = async (nome, o, ok) => { try { await API.chamar(nome, { id: o.id }); toast(ok); App.recarregar(true); } catch (e) { toast(e.message, true); } };
     l.forEach(o => {
