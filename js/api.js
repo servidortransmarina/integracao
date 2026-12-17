@@ -52,7 +52,7 @@ const API = {
   /* Perfil CHEFE (só visualiza): o servidor já recusa qualquer gravação; aqui a gente nem envia e avisa na hora. Mesma lista do Api.gs. */
   CHEFE_LEITURA: ['ping', 'logout', 'me', 'alterarSenha', 'solicitarTrocaEmail', 'confirmarTrocaEmail', 'atualizarDados', 'getBootstrap', 'getHistorico', 'lerAviso', 'presenca', 'relatarProblema',
     'checklistDetalhe', 'rankingPontos', 'versaoPontos', 'listarUsuarios', 'listarPendenciasPlaca', 'getPrevisao', 'escCarregar', 'escHistorico', 'escDadosCarregar', 'escDadosVersoes', 'escVerificarLimpeza',
-    'financeiroRotaCarregar', 'financeiroRotaResumo', 'financeiroRotaVersoes', 'financeiroLojaCarregar', 'financeiroLojaVersao', 'financeiroLojaResumo', 'combCarregar', 'combResumo', 'meiCarregar', 'meiAlertas', 'gastosResumo', 'multasCarregar', 'multaArquivo'],
+    'financeiroRotaCarregar', 'financeiroRotaResumo', 'financeiroRotaVersoes', 'financeiroLojaCarregar', 'financeiroLojaVersao', 'financeiroLojaResumo', 'combCarregar', 'combResumo', 'meiCarregar', 'meiAlertas', 'multasCarregar', 'multaArquivo'],
   CHEFE_PONTO: ['getDadosADM', 'getPendentesADM', 'getAcoesCartasADM', 'getAssinaturasResponsaveisADM', 'getDadosEncarregado', 'getSaldoHoras', 'getBancoHorasHistorico', 'getBancoCompleto',
     'getOpcoesExtratoBanco', 'getExtratosBanco', 'relatorioBancoHoras', 'getFuncionarios', 'getFolgas', 'estadoSincronizacaoMob', 'getCartoes'],
   soLeitura(action, data) {

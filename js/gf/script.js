@@ -1267,6 +1267,7 @@ function renderDashboard() {
               gastoOfic += Number(m.valor) || 0;
           }
       });
+      gastoOfic += pecasAvulsas(v.placa, dtInicioStr, dtFimStr);
       let gastoTotalV = gastoComb + gastoOfic;
       let qtdeV = msV_Per.filter(m => m.descricao !== 'Registro de KM' && m.tipo !== 'abastecimento').length;
       
@@ -1317,7 +1318,7 @@ function renderDashboard() {
           <div class="bar-track">
             ${d.gastoTotal > 0 ? `<div class="bar-col-val" style="bottom: calc(${hTotal}\% + 5px)">${fmtMoeda(d.gastoTotal)}</div>` : ''}
             <div class="bar-col-fill fifa-fuel" style="height:${hComb}%; border-radius: 4px 4px 0 0;" title="Combustível: ${fmtMoeda(d.gastoComb)}"></div>
-            <div class="bar-col-fill fifa-office" style="height:${hOficina}%; border-radius: ${hComb === 0 ? '4px 4px 0 0' : '0'};" title="Oficina: ${fmtMoeda(d.gastoOfic)}"></div>
+            <div class="bar-col-fill fifa-office" style="height:${hOficina}%; border-radius: ${hComb === 0 ? '4px 4px 0 0' : '0'};" title="Oficina (mão de obra + peças): ${fmtMoeda(d.gastoOfic)}"></div>
           </div>
           <!-- COLUNA 2: RODAGEM AZUL -->
           <div class="bar-track">
@@ -1343,16 +1344,21 @@ function renderDashboard() {
 
   document.getElementById('dashKpis').innerHTML = `
     <div class="kpi"><div class="label">Média estimada diária</div><div class="value">${fmtKm(mediaKmDia)}</div></div>
-    <div class="kpi"><div class="label">Gasto Analisado (Comb. + Peças)</div><div class="value">${fmtMoeda(gastoGeral)}</div></div>
+    <div class="kpi"><div class="label">Gasto (combustível + mão de obra + peças)</div><div class="value">${fmtMoeda(gastoGeral)}</div></div>
     <div class="kpi"><div class="label">Visitas à Oficina</div><div class="value">${manutGeral}</div></div>
     <div class="kpi"><div class="label">Consumo de Combustível</div><div class="value" style="color:var(--warning)">${consumoMedio}</div></div>
-    <div class="kpi" title="Calculado dividindo o Custo Analisado (Comb. + Peças) pela Rodagem Real no período"><div class="label">Custo por Km Rodado</div><div class="value" style="color:var(--primary)">${custoKmGlobal}</div></div>
+    <div class="kpi" title="Combustível, mão de obra e peças, divididos pela Rodagem Real no período"><div class="label">Custo por Km Rodado</div><div class="value" style="color:var(--primary)">${custoKmGlobal}</div></div>
   `;
 
   renderDashboardCiclos();
 }
 
 /* ================= RELATÓRIO DE CUSTO (para imprimir/compartilhar com a equipe) ================= */
+/** Peças que saíram do estoque direto para um caminhão, sem manutenção lançada. As usadas numa manutenção já estão no valor dela. */
+function pecasAvulsas(placa, de, ate) {
+  if (typeof Almox === 'undefined') return 0;
+  return Math.round(Almox.movs().reduce((t, x) => { const d = String(x.data || '').slice(0, 10); return x.tipo === 'SAIDA' && !x.manutencaoId && x.placa === placa && (!de || d >= de) && (!ate || d <= ate) ? t + (Number(x.quantidade) || 0) * (Number(x.valorUnit) || 0) : t; }, 0) * 100) / 100;
+}
 /** Custos de cada caminhão no período: oficina (separada por classificação), combustível, km rodado e custo por km. */
 function dadosRelatorioCusto(de, ate) {
   const dentro = m => m.data >= de && m.data <= ate, linhas = [], servicos = {};
@@ -1366,6 +1372,7 @@ function dadosRelatorioCusto(de, ate) {
       ofic += val; nServ++; porClasse[classeDe(m)] += val;
       const nome = nomeManutencao(m); (servicos[nome] = servicos[nome] || { nome, valor: 0, vezes: 0 }); servicos[nome].valor += val; servicos[nome].vezes++;
     });
+    const av = pecasAvulsas(v.placa, de, ate); if (av) { ofic += av; const n = 'Peças do estoque, sem serviço'; (servicos[n] = servicos[n] || { nome: n, valor: 0, vezes: 0 }); servicos[n].valor += av; servicos[n].vezes++; }
     let km = 0; try { km = Number(estimarKmNoPeriodo(v, db.manutencoes, de, ate).km) || 0; } catch (e) { km = 0; }
     const cons = typeof consumoPares === 'function' ? consumoPares(todas, de, ate) : { km: 0, lit: 0 };
     const total = ofic + comb;
@@ -1458,7 +1465,7 @@ function imprimirRelatorioCusto(r, janela) {
     <div class="tot"><div>Total da frota<b>${brl(r.total)}</b></div><div>Oficina<b>${brl(r.ofic)}</b></div><div>Combustível<b>${brl(r.comb)}</b></div><div>Rodagem estimada<b>${fmtKm(r.km)}</b></div><div>Custo médio<b>${r.km ? brl(r.total / r.km) + ' / km' : '-'}</b></div></div>
     <table><thead><tr><th></th><th>Caminhão</th><th></th><th class="n">Total</th><th class="n">Oficina</th><th class="n">Combustível</th><th class="n">Km</th><th class="n">R$/km</th><th class="n">Km/L</th><th>Oficina<br>por tipo</th></tr></thead><tbody>${tabela}</tbody></table>
     ${usadas.length ? `<div class="leg">Oficina por tipo (% do gasto de oficina do caminhão):${usadas.map(k => `<b>${k}</b> ${CLASSE_CURTA[k]}`).join(' ·')}</div>` : ''}
-    <p class="nota">Km rodado estimado pelo histórico de KM do caminhão. Custo por km considera só caminhões com pelo menos 500 km no período. Combustível pelas faturas do posto e lançamentos.</p>
+    <p class="nota">Km rodado estimado pelo histórico de KM do caminhão. Custo por km considera só caminhões com pelo menos 500 km no período. Oficina soma mão de obra e peças. Combustível pelas faturas do posto e lançamentos.</p>
     ${r.servicos.length ? `<h2>Onde mais se gastou na oficina</h2><ul class="serv">${r.servicos.map(x => `<li><span>${e(x.nome)} <small>(${x.vezes}x)</small></span><b>${brl(x.valor)}</b></li>`).join('')}</ul>` : ''}
 `;
   const w = janela || window.open('', '_blank', 'width=960,height=700'); if (!w) { toast('O navegador bloqueou a janela do relatório. Libere pop-ups para este site.', true); return; }

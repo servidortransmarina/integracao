@@ -1,47 +1,11 @@
-/* Financeiro › Gastos (resumo): soma do mês do que já foi lançado em cada lugar (o servidor só lê). Manutenção › Multas: lançar e acompanhar prazos (só o master; o chefe vê). */
-const Gastos = {
-  TIPOS: [['manutencao', '🔧', 'Manutenção'], ['abastecimento', '⛽', 'Abastecimento'], ['multas', '🚨', 'Multas'], ['pecas', '📦', 'Peças avulsas']],
+/* Manutenção › Multas: lançar e acompanhar prazos (só o master; o chefe vê). */
+const Multas = {
   ST: { AUTUACAO: 'Autuação', MULTA: 'Multa', EM_RECURSO: 'Em defesa ou recurso', PAGA: 'Paga', CANCELADA: 'Cancelada' },
-  res: {}, mes: '', m: null, filtro: 'abertas', busca: '',
-  reiniciar() { this.res = {}; this.mes = ''; this.m = null; this.filtro = 'abertas'; this.busca = ''; },
+  m: null, filtro: 'abertas', busca: '',
+  reiniciar() { this.m = null; this.filtro = 'abertas'; this.busca = ''; },
   dt: iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—',
-  mesNome(m, curto) { const t = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: curto ? 'short' : 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); },
-  somaMes(m, n) { const p = m.split('-').map(Number), t = p[0] * 12 + p[1] - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); },
-  resumo(mes) {
-    const k = mes || '', c = this.res[k]; if (c && Date.now() - c.t < 60000) return Promise.resolve(c.r);
-    return API.chamar('gastosResumo', mes ? { mes } : {}, { mudo: true }).then(r => { this.res[k] = this.res[r.mes] = { t: Date.now(), r }; return r; });
-  },
   erro(raiz, e, denovo) {
-    limpar(raiz).append(h('div', { class: 'card' }, h('b', { text: 'Não consegui abrir os Gastos.' }), h('p', { text: (e && e.message) || String(e) }), h('button', { class: 'btn', type: 'button', text: 'Tentar de novo', onclick: denovo })));
-  },
-
-  // ---------- Resumo ----------
-  telaResumo() {
-    const raiz = h('div', { class: 'gx' }, h('div', { class: 'cb-carr', text: 'Carregando…' }));
-    this.pintarResumo(raiz); return raiz;
-  },
-  pintarResumo(raiz) {
-    const pedido = this.mes; raiz.classList.add('gx-lendo');
-    this.resumo(pedido).then(r => {
-      if (this.mes !== pedido) return;
-      this.mes = r.mes; raiz.classList.remove('gx-lendo');
-      const at = r.meses[r.meses.length - 1], ant = r.meses[r.meses.length - 2], parcial = r.mes === r.mesAtual, ir = n => { this.mes = this.somaMes(r.mes, n); this.pintarResumo(raiz); };
-      const comp = (v, a) => parcial ? 'mês passado: ' + fmtMoeda(a) : !a ? 'nada no mês anterior' : (v >= a ? '▲ ' : '▼ ') + Math.abs(Math.round((v - a) / a * 100)) + '% sobre o mês anterior';
-      const vale = this.TIPOS.filter(([k]) => k !== 'pecas' || r.meses.some(m => m.pecas));
-      const cel = (v, c) => h('td', { class: 'n' + (v ? '' : ' z') + (c || ''), text: v ? fmtMoeda(v) : '—' });
-      const cab = p => h('thead', {}, h('tr', {}, h('th', { text: p }), vale.map(t => h('th', { class: 'n', text: t[2] })), h('th', { class: 'n', text: 'Total' })));
-      limpar(raiz).append(
-        h('div', { class: 'gx-mes' }, h('button', { class: 'btn secondary small', type: 'button', 'aria-label': 'Mês anterior', text: '‹', onclick: () => ir(-1) }), h('b', { text: this.mesNome(r.mes) + (parcial ? ' (até hoje)' : '') }),
-          h('button', { class: 'btn secondary small', type: 'button', 'aria-label': 'Próximo mês', text: '›', disabled: parcial, onclick: () => ir(1) })),
-        h('div', { class: 'kpis' }, h('div', { class: 'kpi gx-tot' }, h('small', { text: 'Total do mês' }), h('b', { text: fmtMoeda(at.total) }), h('span', { text: comp(at.total, ant.total) })),
-          vale.map(([k, ic, nome]) => h('div', { class: 'kpi' }, h('small', { text: ic + ' ' + nome }), h('b', { text: fmtMoeda(at[k]) }), h('span', { text: comp(at[k], ant[k]) })))),
-        h('div', { class: 'card' }, h('h2', { text: 'Por caminhão' }), r.caminhoes.length
-          ? h('div', { class: 'cb-tab' }, h('table', {}, cab('Placa'), h('tbody', {}, r.caminhoes.map(c => h('tr', {}, h('td', { class: 'pl t', text: c.placa }), vale.map(t => cel(c[t[0]])), cel(c.total, ' t'))))))
-          : h('p', { class: 'hint', text: 'Nenhum gasto neste mês.' })),
-        h('div', { class: 'card' }, h('h2', { text: 'Últimos 6 meses' }), h('div', { class: 'cb-tab' }, h('table', {}, cab('Mês'),
-          h('tbody', {}, r.meses.slice().reverse().map(m => h('tr', {}, h('td', { class: 'pl' + (m.mes === r.mes ? ' t' : ''), text: this.mesNome(m.mes, true) }), vale.map(t => cel(m[t[0]])), cel(m.total, ' t'))))))),
-        h('p', { class: 'hint gx-nota', text: 'Cada gasto entra no mês em que aconteceu, não no mês do pagamento. O abastecimento é o da fatura do posto, só da frota própria: o que ainda não veio na fatura não aparece. Autuação só entra quando vira multa.' + (r.estoque ? ' Peças paradas no estoque hoje: ' + fmtMoeda(r.estoque) + ' (entram aqui quando forem usadas).' : '') }));
-    }).catch(e => { if (this.mes === pedido) { raiz.classList.remove('gx-lendo'); this.erro(raiz, e, () => this.pintarResumo(raiz)); } });
+    limpar(raiz).append(h('div', { class: 'card' }, h('b', { text: 'Não consegui abrir as Multas.' }), h('p', { text: (e && e.message) || String(e) }), h('button', { class: 'btn', type: 'button', text: 'Tentar de novo', onclick: denovo })));
   },
 
   // ---------- Multas ----------
@@ -215,7 +179,7 @@ const Gastos = {
     }
     pintarAnexos(); if (!novo) sugerir();
   },
-  depois() { this.res = {}; if (this.raizM && this.raizM.isConnected) this.pintarMultas(); App.montarNavegacao(); },
+  depois() { if (this.raizM && this.raizM.isConnected) this.pintarMultas(); App.montarNavegacao(); },
   async verArquivo(x, a, b) {
     const t = b.textContent; b.disabled = true; b.textContent = 'Abrindo…';
     try {

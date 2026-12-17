@@ -1,7 +1,7 @@
 /* Financeiro dentro do Hub. Primeiro a pessoa escolhe Rota ou Loja; a Rota (fechamento de fretes e ticket médio) roda num iframe da mesma origem (site/financeiro/).
    Sessão e chamadas ao servidor vêm do Hub (window.HubFin). */
 const Financeiro = {
-  area: null,                 // null = tela de escolha | 'rota' | 'loja' | 'comb' | 'gastos'
+  area: null,                 // null = tela de escolha | 'rota' | 'loja' | 'comb'
   resumoCache: null,
   resumoCombCache: null,
   resumoComb() {
@@ -48,18 +48,9 @@ const Financeiro = {
     }).catch(() => { cv.textContent = 'Indisponível'; cn.textContent = 'Não consegui ler os números agora. Você ainda pode abrir o Combustível.'; });
     const comb = h('section', { class: 'fo-painel fo-comb' }, h('h2', { text: 'Combustível' }), h('p', { class: 'fo-sub', text: 'Faturas do posto com desconto: agregados a descontar, frota própria comparada com o robô e etiquetas.' }),
       h('div', { class: 'fo-num' }, cv, cn), cs, cp, h('button', { class: 'fo-abrir', type: 'button', text: 'Abrir Combustível', onclick: () => this.entrar('comb') }));
-    const gv = h('div', { class: 'fo-saldo', text: '…' }), gn = h('div', { class: 'fo-nota', text: 'Gasto no mês' }), gs = h('div', { class: 'fo-stats' }), gp = h('div', { class: 'fo-pe' });
-    Gastos.resumo('').then(r => {
-      const a = r.meses[r.meses.length - 1], b = r.meses[r.meses.length - 2];
-      gv.textContent = fmtMoeda(a.total); gn.textContent = 'Gasto em ' + new Date().toLocaleDateString('pt-BR', { month: 'long' }) + ', até hoje';
-      gs.append(stat('Manutenção', fmtMoeda(a.manutencao)), stat('Abastecimento', fmtMoeda(a.abastecimento)), stat('Multas', fmtMoeda(a.multas)));
-      gp.textContent = 'Mês passado inteiro: ' + fmtMoeda(b.total) + '.';
-    }).catch(() => { gv.textContent = 'Indisponível'; gn.textContent = 'Não consegui ler os números agora. Você ainda pode abrir os Gastos.'; });
-    const gastos = h('section', { class: 'fo-painel fo-gastos' }, h('h2', { text: 'Gastos' }), h('p', { class: 'fo-sub', text: 'Manutenção, abastecimento e multas somados por mês e por caminhão.' }),
-      h('div', { class: 'fo-num' }, gv, gn), gs, gp, h('button', { class: 'fo-abrir', type: 'button', text: 'Abrir Gastos', onclick: () => this.entrar('gastos') }));
-    return h('div', { class: 'fo' }, h('div', { class: 'fo-grade quatro' }, rota, loja, comb, gastos));
+    return h('div', { class: 'fo' }, h('div', { class: 'fo-grade tres' }, rota, loja, comb));
   },
-  entrar(area) { this.area = area; App.abrirAba(area === 'rota' ? 'fin-rota-lanc' : area === 'comb' ? 'fin-comb-lanc' : area === 'gastos' ? 'fin-gasto-res' : 'fin-loja-op'); },
+  entrar(area) { this.area = area; App.abrirAba(area === 'rota' ? 'fin-rota-lanc' : area === 'comb' ? 'fin-comb-lanc' : 'fin-loja-op'); },
   voltar() { this.area = null; App.abrirAba('fin-escolha'); }
 };
 const FinHub = {
@@ -94,7 +85,7 @@ const FinHub = {
     Object.keys(this.frames).forEach(k => this.frames[k].remove());
     if (this._aj) window.removeEventListener('resize', this._aj);
     this._aj = null; this.frames = {}; this.pronto = {}; this.pendente = {}; this.aba = null; this.area = null;
-    Financeiro.area = null; Financeiro.resumoCache = null; Financeiro.resumoLojaCache = null; Financeiro.resumoCombCache = null; if (typeof Comb !== 'undefined') Comb.reiniciar(); if (typeof Gastos !== 'undefined') Gastos.reiniciar(); this.esconder();
+    Financeiro.area = null; Financeiro.resumoCache = null; Financeiro.resumoLojaCache = null; Financeiro.resumoCombCache = null; if (typeof Comb !== 'undefined') Comb.reiniciar(); if (typeof Multas !== 'undefined') Multas.reiniciar(); this.esconder();
   }
 };
 window.addEventListener('message', e => {
