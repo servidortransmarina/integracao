@@ -1946,7 +1946,13 @@ function imprimirOS(itens, tipo, prestador, obs, nums, janela) {
   .crit{display:inline-block;font-size:12px;font-weight:bold;border:2px solid #000;border-radius:4px;padding:1px 6px;letter-spacing:.03em}.crit.p1{background:#000;color:#fff}.crit.p2{border-style:solid}.crit.p3{border-style:dashed}.crit.p4{border-style:dotted;color:#444}
   .cls{font-size:12px;color:#333;text-transform:uppercase;letter-spacing:.04em}.osn{display:inline-block;border:2px solid #000;border-radius:4px;padding:0 6px;font-size:16px;margin-right:4px}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  @media print{@page{margin:1cm}}`;
+  /* OS interna: uma tabela por caminhão. O cabeçalho (placa) se repete em cada folha, o rodapé fecha o quadro e nenhum serviço é cortado no meio. */
+  .cam{width:100%;border-collapse:separate;border-spacing:0;margin-bottom:16px}.cam th{text-align:left;font-weight:normal;border:2px solid #000;border-bottom-width:1px;border-radius:8px 8px 0 0;padding:10px 14px}.cam .placa{margin:0}
+  .cam td{border:solid #000;border-width:0 2px;padding:0 14px}.cam tr{break-inside:avoid;page-break-inside:avoid}.cam tbody tr:first-child .serv{border-top:0}.cam tfoot td{border-width:0 2px 2px;border-radius:0 0 8px 8px;height:6px;padding:0}
+  .cam .serv{padding:8px 0}.cam .serv-nome{font-size:16px}.cam .info{font-size:13px;line-height:1.4}
+  .pagina .item{padding:10px 14px;margin-bottom:10px}.pagina .servico{font-size:18px;flex-wrap:wrap;margin-bottom:4px}.pagina .servico strong{max-width:calc(100% - 50px)}.pagina .def{font-size:14px;line-height:1.4}.crit{white-space:nowrap}
+  .veiculo,.obs,.campos,.ass,h1{break-inside:avoid;page-break-inside:avoid}h1,.emissao,.titulo{break-after:avoid;page-break-after:avoid}
+  @media print{@page{size:A4;margin:1cm}body{padding:0;margin:0}h1{margin-top:0}}`;
   let corpo = '';
   const critTxt = i => `<span class="crit ${CRITS[i.crit].cls}">${i.crit} · ${CRITS[i.crit].c.toUpperCase()}</span> <span class="cls">${esc(i.classe || '')}${i.classe ? ' · ' + esc(CLASSE_CURTA[i.classe] || '') : ''}</span>`;
   const placas = Array.from(new Set(itens.map(i => i.placa)));          // já vêm na ordem de criticidade (osItens)
@@ -1954,17 +1960,17 @@ function imprimirOS(itens, tipo, prestador, obs, nums, janela) {
     // um bloco por caminhão, com todos os serviços dele juntos, do mais crítico para o menos
     corpo = `<h1>🔧 Ordem de Serviço - Oficina</h1><div class="emissao">Impresso em: ${hoje} · ${itens.length} serviço(s) em ${placas.length} caminhão(ões) · ordem: o mais crítico primeiro</div>` + placas.map(pl => {
       const v = db.veiculos.find(x => x.placa === pl) || {}, doVeic = itens.filter(i => i.placa === pl), parado = statusVeiculoOp(pl).st === 'BLOQUEADO';
-      return `<div class="item"><div class="placa">${nums[pl] ? '<span class="osn">' + esc(nums[pl]) + '</span> ' : ''}🚛 ${esc(pl)}${v.modelo ? ' <small>· ' + esc(v.modelo) + '</small>' : ''} <small>· Km ${fmtKm(v.kmAtual || 0)}</small>${parado ? ' <span class="crit p1">🔴 BLOQUEADO</span>' : ''}</div>
-        ${doVeic.map(i => `<div class="serv"><div class="cb"></div><div class="serv-tx"><div class="serv-nome"><strong>${esc(i.nome.toUpperCase())}</strong> ${critTxt(i)}</div>
-          <div class="info">${i.detalhe ? `<span class="lb">Relato:</span> <span class="vl">${esc(i.detalhe)}</span><br>` : ''}${i.ultima && i.ultima !== '-' ? `<span class="lb">Última troca:</span> <span class="vl">${esc(i.ultima)}</span><br>` : ''}<span class="lb">Situação:</span> <span class="vl">${esc(i.sit)}</span></div></div></div>`).join('')}
-        <div class="campos"><span>Mecânico: <span class="linha"></span></span><span>Concluído em: ___/___/______</span></div></div>`;
+      return `<table class="cam"><thead><tr><th><div class="placa">${nums[pl] ? '<span class="osn">' + esc(nums[pl]) + '</span> ' : ''}🚛 ${esc(pl)}${v.modelo ? ' <small>· ' + esc(v.modelo) + '</small>' : ''} <small>· ${fmtKm(v.kmAtual || 0)}</small>${parado ? ' <span class="crit p1">🔴 BLOQUEADO</span>' : ''}</div></th></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody>
+        ${doVeic.map(i => `<tr><td><div class="serv"><div class="cb"></div><div class="serv-tx"><div class="serv-nome"><strong>${esc(i.nome.toUpperCase())}</strong> ${critTxt(i)}</div>
+          <div class="info">${i.detalhe ? `<span class="lb">Relato:</span> <span class="vl">${esc(i.detalhe)}</span><br>` : ''}${i.ultima && i.ultima !== '-' ? `<span class="lb">Última troca:</span> <span class="vl">${esc(i.ultima)}</span><br>` : ''}<span class="lb">Situação:</span> <span class="vl">${esc(i.sit)}</span></div></div></div></td></tr>`).join('')}
+        <tr><td><div class="campos"><span>Mecânico: <span class="linha"></span></span><span>Concluído em: ___/___/______</span></div></td></tr></tbody></table>`;
     }).join('') + `<div class="ass"><div>Visto da Oficina</div><div>Gestão</div></div>`;
   } else {
     corpo = placas.map(pl => {
       const v = db.veiculos.find(x => x.placa === pl) || {}, doVeic = itens.filter(i => i.placa === pl);
       return `<div class="pagina"><h1>Ordem de Serviço Externa${nums[pl] ? ' · ' + esc(nums[pl]) : ''}</h1><div class="emissao">Emitida em: ${hoje} · Transmarina</div>
         <div class="veiculo"><b>Veículo:</b> ${esc(pl)}${v.modelo ? ' · ' + esc(v.modelo) : ''}${v.ano ? ' · ' + esc(String(v.ano)) : ''}<br><b>Km atual:</b> ${fmtKm(v.kmAtual || 0)}<br><b>Prestador / local:</b> ${prestador ? esc(prestador) : '<span class="linha"></span>'}</div>
-        <div style="font-size:18px;font-weight:bold;margin-bottom:6px">O que precisa ser feito</div>
+        <div class="titulo" style="font-size:18px;font-weight:bold;margin-bottom:6px">O que precisa ser feito</div>
         ${doVeic.map(i => `<div class="item"><div class="servico"><div class="cb"></div><strong>${esc(i.nome)}</strong> ${critTxt(i)}</div><div class="def">${i.detalhe ? `<b>Defeito / relato:</b> ${esc(i.detalhe)}<br>` : ''}<b>Situação:</b> ${esc(i.sit)}${i.ultima && i.ultima !== '-' ? `<br><b>Última vez feito:</b> ${esc(i.ultima)}` : ''}</div></div>`).join('')}
         ${obs ? `<div class="obs"><b>Observações:</b> ${esc(obs)}</div>` : ''}
         <div class="campos"><span>Orçamento: R$ <span class="linha"></span></span><span>Prazo: <span class="linha"></span></span></div>
