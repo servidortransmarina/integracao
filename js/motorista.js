@@ -478,7 +478,9 @@ const Motorista = {
     const placa = h('select', { 'aria-label': 'Caminhão' }, h('option', { value: '', text: 'Escolha…' }), (d.veiculos || []).filter(v => String(v.ativo || 'SIM').toUpperCase() !== 'NAO' || v.placa === op.placa).map(v => v.placa).sort().map(p => h('option', { value: p, text: p })));
     placa.value = op.placa || '';
     const mots = (d.motoristas || []).filter(m => String(m.status || 'Ativo').toLowerCase() !== 'inativo').sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
-    const quem = h('select', { 'aria-label': 'Quem avisou' }, h('option', { value: '', text: 'Não informar' }), mots.map(m => h('option', { value: m.id, text: nomeBonito(m.nome) })));
+    // quem avisou: texto livre; os motoristas são só sugestão. Se o nome for de um motorista cadastrado, o defeito fica no nome dele.
+    const quem = h('input', { type: 'text', maxlength: 60, placeholder: 'Opcional', 'aria-label': 'Quem avisou' }), chave = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    const campoQuem = sugestoes(quem, () => mots.map(m => ({ v: nomeBonito(m.nome), d: 'motorista' }))), motDe = () => { const k = chave(quem.value), l = k ? mots.filter(m => chave(m.nome) === k) : []; return l.length === 1 ? l[0].id : ''; };
     const km = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Opcional', 'aria-label': 'KM' });
     const itens = () => Array.from(new Set(this.DEF_ITENS.filter(x => x !== 'Outro').concat((d.ocorrencias || []).map(o => o.item).filter(x => x && !/^Outro/i.test(x) && x !== 'Defeito relatado'))));
     const env = h('button', { class: 'btn', type: 'button' }), mais = h('button', { class: 'btn secondary ld-mais', type: 'button', text: '+ Outro defeito neste caminhão', onclick: () => { add(); linhas[linhas.length - 1].item.focus(); } });
@@ -490,12 +492,12 @@ const Motorista = {
       l.parado = h('input', { type: 'checkbox' }); const lp = h('label', { class: 'df-parado', hidden: true }, l.parado, ' Sem condição de rodar (bloqueia o caminhão e abre OS)');
       const seg = h('div', { class: 'oc-seg df-seg' }, [['warn', '! Dá para rodar com cuidado'], ['bad', '✕ Grave']].map(([v, t]) => h('button', { type: 'button', class: 'oc-op ' + (v === 'warn' ? 'pendente on' : 'ruim'), text: t, onclick: e => { l.grav = v; lp.hidden = v !== 'bad'; seg.querySelectorAll('.oc-op').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
       l.tit = h('b'); l.x = h('button', { type: 'button', class: 'ld-x', text: 'Tirar', onclick: () => { linhas.splice(linhas.indexOf(l), 1); l.el.remove(); pinta(); } });
-      l.el = h('div', { class: 'ld-item' }, h('div', { class: 'ld-cab' }, l.tit, l.x), h('div', { class: 'ld-campos' }, sugestoes(l.item, itens) || l.item.parentNode, l.desc), seg, lp);
+      l.el = h('div', { class: 'ld-item' }, h('div', { class: 'ld-cab' }, l.tit, l.x), h('div', { class: 'ld-campos' }, sugestoes(l.item, itens), l.desc), seg, lp);
       linhas.push(l); lista.append(l.el); pinta();
     };
     const campo = (rot, el) => h('div', { class: 'field' }, h('label', { text: rot }), el), temAlgo = () => linhas.some(l => l.item.value.trim() || l.desc.value.trim());
     add();
-    const md = abrirModal('Lançar defeito no caminhão', h('div', {}, h('div', { class: 'ld-topo' }, campo('Caminhão', placa), campo('Quem avisou', quem), campo('KM', km)), lista, mais, msg,
+    const md = abrirModal('Lançar defeito no caminhão', h('div', {}, h('div', { class: 'ld-topo' }, campo('Caminhão', placa), campo('Quem avisou', campoQuem), campo('KM', km)), lista, mais, msg,
       h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn secondary', text: 'Cancelar', onclick: () => md.fechar() }), env)),
       { largo: true, cabFixo: true, podeFechar: () => env.disabled ? false : !temAlgo() || confirmarCustom('Sair sem lançar', 'O que você preencheu será perdido. Sair mesmo assim?') });
     env.onclick = async () => {
@@ -503,7 +505,7 @@ const Motorista = {
       const falta = linhas.find(l => l.item.value.trim().length < 3); if (falta) { mensagem(msg, 'Diga o que é cada defeito.'); return falta.item.focus(); }
       const rot = env.textContent; env.disabled = true; env.textContent = 'Lançando…';
       try {
-        const r = await API.chamar('lancarDefeitos', { placa: placa.value, motoristaId: quem.value, km: this.numero(km.value) || '', defeitos: linhas.map(l => ({ item: l.item.value.trim(), descricao: l.desc.value.trim(), gravidade: l.grav, parado: l.grav === 'bad' && l.parado.checked ? 'SIM' : 'NAO' })) });
+        const r = await API.chamar('lancarDefeitos', { placa: placa.value, motoristaId: motDe(), relator: motDe() ? '' : quem.value.trim(), km: this.numero(km.value) || '', defeitos: linhas.map(l => ({ item: l.item.value.trim(), descricao: l.desc.value.trim(), gravidade: l.grav, parado: l.grav === 'bad' && l.parado.checked ? 'SIM' : 'NAO' })) });
         const n = (r.defeitos || []).length, rep = (r.defeitos || []).filter(x => x.vezes > 1).length; md.fechar();
         toast((n > 1 ? n + ' defeitos lançados' : 'Defeito lançado') + ' no ' + placa.value + (rep ? ' · ' + rep + ' já estava' + (rep > 1 ? 'm' : '') + ' em aberto: somado' + (rep > 1 ? 's' : '') : '') + (r.bloqueado ? ' · caminhão bloqueado e OS aberta' : '') + '.');
         App.recarregar(true); if (op.aoSalvar) op.aoSalvar();
