@@ -58,6 +58,38 @@ const ABAS = [
   { id: 'podio', sis: 'fleet', nome: 'Pódio', curto: 'Pódio', ic: '🏆', perfis: GESTAO_P, hub: () => Podio.tela() }
 ];
 
+/* Módulos que só parte das pessoas usa: baixados depois do login, conforme o perfil e os sistemas.
+   O motorista não baixa a oficina nem a gestão (no 4G a primeira abertura e cada versão nova ficam bem mais leves).
+   Quem pode entrar no modo motorista é gestor: baixa tudo, para voltar ao modo normal sem faltar nada. */
+const Modulos = {
+  OFICINA: ["js/gf/pneus.js","js/gf/os.js","js/gf/fleet.js","js/almoxarifado.js"],
+  GESTAO: ["js/motoristas.js","js/financeiro-comb.js","js/multas.js","js/usuarios.js","js/pendencias.js"],
+  MEI: ["js/mei.js"],
+  _ok: {}, _vindo: {},
+  lista(s, me) {
+    const gestor = GESTAO_P.indexOf(s.perfil) >= 0 || !!(me && me.podeMotorista), oficina = gestor || s.perfil !== 'motorista';
+    return [].concat(oficina ? this.OFICINA : [], gestor ? this.GESTAO : [], oficina && (s.sistemas || []).indexOf('mei') >= 0 ? this.MEI : []);
+  },
+  /** Baixa (uma vez) os módulos desta pessoa, na ordem, e espera todos. Se faltar internet, avisa e tenta de novo na próxima vez. */
+  async garantir() {
+    const s = App.sessao; if (!s) return;
+    const v = '?v=' + Online.VERSAO, l = this.lista(s, App._me).filter(a => !this._ok[a]); if (!l.length) return;
+    const um = a => this._vindo[a] || (this._vindo[a] = new Promise(ok => {
+      const el = document.createElement('script'); el.src = a + v; el.async = false;
+      el.onload = () => { this._ok[a] = 1; delete this._vindo[a]; ok(true); };
+      el.onerror = () => { el.remove(); delete this._vindo[a]; ok(false); };
+      document.head.appendChild(el);
+    }));
+    const r = await Promise.all(l.map(um));
+    if (r.indexOf(false) >= 0) toast('Parte do painel não carregou. Confira a internet e abra de novo.', true);
+    if (this._ok['js/gf/pneus.js']) pintarEscalaPneus();
+  }
+};
+/** Faixa de cores do desgaste dos pneus (precisa do módulo de pneus). */
+function pintarEscalaPneus() {
+  if (typeof ESCALA_DESGASTE !== 'undefined' && $('#pneusEscala')) $('#pneusEscala').style.background = 'linear-gradient(90deg, ' + ESCALA_DESGASTE.map(e => rgbCss(e[1]) + ' ' + Math.round(e[0] * 100) + '%').join(', ') + ')';
+}
+
 /** Se o servidor ainda for a versão antiga (sem "sistemas"), usa o padrão do perfil para nada sumir. */
 function sistemasPadrao(perfil) {
   const p = { manutencao: ['master', 'admin', 'mecanico'], fleet: TODOS_P, escalas: GESTAO_P, almoxarifado: OFICINA_P, ponto: GESTAO_P, financeiro: ['master'], mei: ['master'] };
@@ -98,7 +130,7 @@ const App = {
       const d = await API.chamar('getBootstrap', { comMe: true });
       me = d.me || await API.chamar('me'); delete d.me; if (d.sucesso) login.dados = d;
     }
-    this.aplicarMe(me);
+    this.aplicarMe(me); await Modulos.garantir();
     $('#auth').hidden = true; $('#app').hidden = false; corBarra('#f3f4f6');
     this.montarUsuario(); this.montarNavegacao();
     if (login.trocarSenha) { exigirTrocaSenha(() => this.recarregar()); return; }
@@ -239,6 +271,7 @@ const App = {
   },
   async aplicarDados() {
     this.sessao.perfil = this.dados.perfil || this.sessao.perfil;
+    await Modulos.garantir();      // o servidor pode ter mudado o perfil ou os sistemas
     this.juntarHistorico();
     Hub.aposDados(); this.montarUsuario(); this.montarNavegacao();
     if (this.sessao.perfil === 'master') { if (typeof this.dados.usuariosPendentes === 'number') Usuarios.contarPendentes(this.dados.usuariosPendentes); else await Usuarios.contarPendentes(); }
@@ -516,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let _ultVis = Date.now();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { _ultVis = Date.now(); return; } if (App.sessao && !$('.overlay.show') && Date.now() - _ultVis > 1800000) App.recarregar(true); });   // até 30 min fora: o aviso de online (abaixo) já confere a versão e só baixa tudo se algo mudou
   $$('.logo-img').forEach(lg => { const sem = () => { lg.style.display = 'none'; const t = $('.logo-txt', lg.parentNode); if (t) t.hidden = false; }; lg.addEventListener('error', sem); if (lg.complete && lg.naturalWidth === 0) sem(); });
-  if (typeof ESCALA_DESGASTE !== 'undefined' && $('#pneusEscala')) $('#pneusEscala').style.background = 'linear-gradient(90deg, ' + ESCALA_DESGASTE.map(e => rgbCss(e[1]) + ' ' + Math.round(e[0] * 100) + '%').join(', ') + ')';
+  pintarEscalaPneus();
   App.retomar();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });
@@ -546,7 +579,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '122',
+  VERSAO: '123',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
