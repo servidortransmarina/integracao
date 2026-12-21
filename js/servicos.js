@@ -15,7 +15,7 @@ var Servicos = (function () {
       A MESMA regra existe em backend/Util.gs (_chaveProblema_) e site/js/servicos.js (Servicos.chave): se mudar uma, mude a outra (o teste confere). */
   var NOMES_IGUAIS = [['Freio de mão (estacionamento)', 'Freio de mão', 'Freio de estacionamento', 'Freio estacionário'], ['Limpadores e esguicho', 'Limpadores', 'Limpador de para-brisa'],
     ['Mangueiras de ar (cavalo/carreta)', 'Mangueira de ar', 'Mangueiras de ar e cabos elétricos (cavalo/carreta)'], ['Cabos elétricos (cavalo/carreta)', 'Cabos elétricos'],
-    ['Tacógrafo (disco/fita e certificado)', 'Tacógrafo'], ['Caixa de marcha', 'Câmbio', 'Caixa de câmbio'], ['Baú', 'Baú / carroceria'], ['Carrinho de transporte', 'Carrinho']], iguais = null;
+    ['Tacógrafo (disco/fita e certificado)', 'Tacógrafo', 'Cronotacógrafo'], ['Caixa de marcha', 'Câmbio', 'Caixa de câmbio'], ['Baú', 'Baú / carroceria'], ['Carrinho de transporte', 'Carrinho']], iguais = null;
   function chaveCrua(t) {
     var s = String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*outro:\s*/, '')
       .replace(/\bd['\u2019\u00b4`"\u201d]\s*/g, '').replace(/\bpara[\s-]?(brisa|choque|barro|lama)/g, 'para$1').replace(/[^a-z0-9_]+/g, ' ').trim();
@@ -72,9 +72,9 @@ var Servicos = (function () {
     if (/\balinha/.test(n)) return { tipo: 'alinhamento', descricao: '' };
     if (/\bbalancea/.test(n)) return { tipo: 'outro', descricao: 'Balanceamento' };
     if (/engrax|\bgraxa\b|lubrificacao (do |de )?chassi/.test(n)) return { tipo: 'engraxamento', descricao: '' };
-    if (/\btacografo/.test(n)) {
+    if (/\b(crono)?tacografo/.test(n)) {      // no papel do Inmetro vem "Ensaio Cronotacógrafo"
       if (/aferi|certific|verifica|inspe|inmetro|ensaio|metrolog/.test(n)) return { tipo: 'afericao_tacografo', descricao: '' };
-      if (/^(o |do )?tacografos?$/.test(n)) return { erro: PERGUNTA_TACO };
+      if (/^(o |do )?(crono)?tacografos?$/.test(n)) return { erro: PERGUNTA_TACO };
     }
     if (/\bfiltros? (de |do )?particulas?\b|\bdpf\b/.test(n)) return { tipo: 'outro', descricao: bonito(parte) };      // limpeza, regeneração ou troca: fica como foi escrito
     if (/\bfiltros?\b/.test(n)) {
@@ -124,7 +124,7 @@ var Servicos = (function () {
     ['Para-brisa', /\bpara ?brisas?\b/g], ['Limpadores', /\blimpador\w*|\bpalhetas?\b|\besguicho\b/g], ['Retrovisor', /\bretrovisor\w*|\bespelhos?\b/g], ['Para-choque', /\bpara ?choques?\b/g], ['Para-barro', /\bpara ?(barros?|lamas?)\b/g],
     ['Pneu', /\bpneus?\b|\bestepe\b/g], ['Roda', /\brodas?\b/g], ['Embreagem', /\bembreagem\b/g], ['Câmbio', /\bcambio\b|\bcaixa (de |da )?marchas?\b|\bmarchas?\b/g], ['Motor de partida', /\bmotor (de |do )?(partida|arranque)\b|\barranque\b/g],
     ['Turbina', /\bturbinas?\b/g], ['Radiador', /\bradiador\b/g], ['Correia', /\bcorreias?\b/g], ['Bateria', /\bbaterias?\b/g], ['Alternador', /\balternador\b/g], ['Motor', /\bmotor\b|\bsuperaquec\w*/g], ['Arla', /\barla\b/g],
-    ['Freios', /\bfreios?\b|\blonas? (de |do )?freio\b|\bpastilhas?\b|\bcuicas?\b/g], ['Baú', /\bbau\b|\bcarroceria\b/g], ['Porta', /\bportas?\b/g], ['Tacógrafo', /\btacografos?\b/g], ['Mangueira', /\bmangueiras?\b/g], ['Escapamento', /\bescapamento\b/g], ['Tanque', /\btanques?\b/g],
+    ['Freios', /\bfreios?\b|\blonas? (de |do )?freio\b|\bpastilhas?\b|\bcuicas?\b/g], ['Baú', /\bbau\b|\bcarroceria\b/g], ['Porta', /\bportas?\b/g], ['Tacógrafo', /\b(crono)?tacografos?\b/g], ['Mangueira', /\bmangueiras?\b/g], ['Escapamento', /\bescapamento\b/g], ['Tanque', /\btanques?\b/g],
     ['Cadeado', /\bcadeados?\b/g], ['Extintor', /\bextintor\w*/g], ['Triângulo', /\btriangulos?\b/g], ['Buzina', /\bbuzinas?\b/g], ['Cinto', /\bcintos?\b/g], ['Alçapão', /\balcapao\b/g], ['Teto solar', /\bteto solar\b/g], ['Carrinho', /\bcarrinhos?\b/g], ['Vidro', /\bvidros?\b/g],
     ['Elétrica', /\beletric[ao]s?\b|\bfusive(l|is)\b|\bcurto\b|\bfiacao\b/g]];
   /** Partes do caminhão citadas no texto, na ordem em que aparecem: ["Suspensão", "Vazamento"]. */
