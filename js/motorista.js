@@ -746,7 +746,7 @@ const Motorista = {
     let det; try { det = await API.chamar('checklistDetalhe', { id: c.id }, { mudo: true }); } catch (e) { corpo.textContent = e.message; return; }
     corpo.textContent = '';
     // cada ocorrência: Pendente (vai para a oficina no GF) ou Resolvido (já foi resolvido, não vira pendência)
-    const escolha = {}, todas = det.ocorrencias || [], decide = c.aprovacao === 'PENDENTE' && gestor;
+    const todas = det.ocorrencias || [], decide = c.aprovacao === 'PENDENTE' && gestor;
     // ✕ em item impeditivo: já virou OS P1 e bloqueou o caminhão. A gestão confere e pode revogar.
     const imp = todas.filter(o => String(o.criticidade).toUpperCase() === 'P1' && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')), ocs = todas.filter(o => imp.indexOf(o) < 0);
     if (imp.length) {
@@ -757,13 +757,39 @@ const Motorista = {
       corpo.append(h('div', { class: 'ck-bloq gestao' }, h('div', {}, h('b', { text: bloq ? '🔴 Caminhão bloqueado automaticamente' : 'Bloqueio automático (já liberado)' }),
         h('span', { text: ' Item impeditivo marcado como ruim: ' + imp.map(o => o.item + (o.descricao ? ' (' + o.descricao + ')' : '')).join(', ') + '. Já está na oficina como OS P1.' })), rev));
     }
-    ocs.forEach(o => {
-      escolha[o.id] = 'pendente';
-      const seg = h('div', { class: 'oc-seg', role: 'radiogroup', 'aria-label': 'Situação de ' + o.item });
+    // o que já está aberto neste caminhão: se o relato parece com algum, a gestão diz se é o mesmo (junta) ou se é outro
+    const jaAbertas = (this.d().ocorrencias || []).filter(x => x.placa === c.placa && String(x.checklistId) !== String(c.id) && ['ABERTA', 'EM_ANDAMENTO'].indexOf(String(x.status).toUpperCase()) >= 0);
+    const dma = x => this.dia(x.dataAbertura), estado = {};
+    const linhaOc = e => {
+      const seg = h('div', { class: 'oc-seg', role: 'radiogroup', 'aria-label': 'Situação de ' + e.item }), par = h('div', { class: 'oc-par' });
       [['pendente', 'Pendente'], ['visto', 'Ok, visto'], ['resolvido', 'Resolvido']].forEach(([v, t]) => { const b = h('button', { type: 'button', class: 'oc-op ' + v + (v === 'pendente' ? ' on' : ''), role: 'radio', 'aria-checked': v === 'pendente' ? 'true' : 'false', text: t });
-        b.onclick = () => { escolha[o.id] = v; seg.querySelectorAll('.oc-op').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); }); }; seg.append(b); });
-      corpo.append(h('div', { class: 'hist-lin oc-lin' }, h('div', {}, h('b', { text: '⚠️ ' + o.item }), h('small', { text: o.descricao })), decide ? seg : h('span', { class: 'badge ' + (o.prioridade === 'ALTA' ? 'red' : 'amber'), text: o.prioridade === 'ALTA' ? 'ruim' : 'atenção' })));
+        b.onclick = () => { e.sit = v; par.hidden = v !== 'pendente'; seg.querySelectorAll('.oc-op').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); }); }; seg.append(b); });
+      const igual = !e.parte && jaAbertas.find(x => Servicos.chave(x.item) === Servicos.chave(e.item)), cand = igual ? [] : Servicos.parecidas(e.parte ? e.item + ' , ' + e.descricao : (/^Outro/i.test(e.item) ? '' : e.item + ' , ') + e.descricao, jaAbertas).slice(0, 3);
+      if (igual) par.append(h('small', { text: '🔁 Já está aberta desde ' + dma(igual) + ': vai contar como ' + ((Number(igual.vezes) || 1) + 1) + 'ª vez.' }));
+      cand.forEach(x => {
+        e.falta = true;
+        par.append(h('div', { class: 'oc-par-tx' }, h('b', { text: '🔁 Parece com "' + x.item + '", aberta em ' + dma(x) }), x.descricao ? h('small', { text: x.descricao }) : null));
+        par.append(h('button', { type: 'button', class: 'oc-par-bt', 'aria-pressed': 'false', dataset: { v: x.id }, text: 'É a mesma: juntar' }));
+      });
+      if (cand.length) {
+        par.append(h('button', { type: 'button', class: 'oc-par-bt', 'aria-pressed': 'false', dataset: { v: 'nao' }, text: 'É outra: deixar separada' }));
+        $$('.oc-par-bt', par).forEach(b => { b.onclick = () => { e.juntar = b.dataset.v; e.falta = false; par.classList.remove('falta'); $$('.oc-par-bt', par).forEach(y => { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); }; });
+      } else if (!igual) par.hidden = true;
+      e.par = par;
+      return h('div', { class: 'oc-bloco' }, h('div', { class: 'hist-lin oc-lin' }, h('div', {}, h('b', { text: '⚠️ ' + e.item }), h('small', { text: e.descricao })), seg), par);
+    };
+    ocs.forEach(o => {
+      if (!decide) return corpo.append(h('div', { class: 'hist-lin oc-lin' }, h('div', {}, h('b', { text: '⚠️ ' + o.item }), h('small', { text: o.descricao })), h('span', { class: 'badge ' + (o.prioridade === 'ALTA' ? 'red' : 'amber'), text: o.prioridade === 'ALTA' ? 'ruim' : 'atenção' })));
+      const cx = h('div', { class: 'oc-grupo' }), inteiro = () => [{ item: o.item, descricao: o.descricao, sit: 'pendente', juntar: '' }], ps = /^Outro/i.test(o.item) ? Servicos.problemas(o.descricao) : [];
+      const pinta = separar => {
+        limpar(cx); cx.classList.toggle('sep', separar); const l = estado[o.id] = separar ? ps.map(p => ({ item: p.item, descricao: p.descricao, sit: 'pendente', juntar: '', parte: true })) : inteiro();
+        if (ps.length > 1) cx.append(h('div', { class: 'oc-sep' }, h('div', {}, h('b', { text: separar ? '✂️ Separei em ' + ps.length + ' problemas' : 'Um relato com mais de um problema' }), h('small', { text: 'O motorista escreveu: "' + o.descricao + '"' })),
+          h('button', { type: 'button', class: 'btn small secondary', text: separar ? 'Não separar' : 'Separar em ' + ps.length, onclick: () => pinta(!separar) })));
+        l.forEach(e => cx.append(linhaOc(e)));
+      };
+      pinta(ps.length > 1); corpo.append(cx);
     });
+    const estados = () => [].concat(...Object.keys(estado).map(k => estado[k]));
     if (ocs.length && decide) corpo.append(h('small', { class: 'hint', text: 'Pendente vai para a oficina (GF). Ok, visto: a gestão viu e não precisa de reparo. Resolvido: já foi consertado.' }));
     if (!ocs.length && !imp.length) corpo.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' }));
     // ---- itens que o caminhão não tem: o motorista marca "não tem", a gestão confirma (some dos próximos checklists) ----
@@ -788,9 +814,14 @@ const Motorista = {
       const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', id: 'ckMotivo', placeholder: 'Ex.: foto do pneu traseiro cortada', maxlength: 200 });
       const ok = h('button', { class: 'btn', type: 'button', text: 'Aprovar e liberar pontos' }), no = h('button', { class: 'btn sec', type: 'button', text: 'Devolver' });
       const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, falsoEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
-      const enviar = async (decisao) => { ok.disabled = no.disabled = true;
+      const enviar = async (decisao) => {
+        const falta = decisao === 'aprovar' ? estados().find(e => e.falta && e.sit === 'pendente') : null;
+        if (falta) { falta.par.classList.add('falta'); falta.par.scrollIntoView({ block: 'center', behavior: 'smooth' }); return mensagem(msg, 'Diga se "' + falta.item.replace(/^Outro:\s*/i, '') + '" é a mesma ocorrência que já está aberta ou se é outra.'); }
+        mensagem(msg, ''); ok.disabled = no.disabled = true;
+        const so = o => estado[o.id].length === 1 ? estado[o.id][0] : {}, juntar = {}, partes = {};
+        ocs.forEach(o => { const l = estado[o.id]; if (l.length > 1) partes[o.id] = l.map(e => ({ item: e.item, descricao: e.descricao, sit: e.sit, juntar: e.juntar })); else if (l[0].juntar) juntar[o.id] = l[0].juntar; });
         try {
-          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, resolvidas: ocs.filter(o => escolha[o.id] === 'resolvido').map(o => o.id), descartar: ocs.filter(o => escolha[o.id] === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
+          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, juntar, partes, resolvidas: ocs.filter(o => so(o).sit === 'resolvido').map(o => o.id), descartar: ocs.filter(o => so(o).sit === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
           // a tela muda na hora; os dados completos chegam em segundo plano
           c.aprovacao = decisao === 'aprovar' ? 'APROVADO' : 'REJEITADO'; c.aprovadoPor = (App.sessao && App.sessao.nome) || ''; c.obsAprov = mot.value; if (r && r.calculo) c.pontos = r.calculo.total;
           m.fechar(); toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.abrirAba(App.aba); App.recarregar(true);

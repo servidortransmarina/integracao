@@ -1708,3 +1708,18 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .ld-mais{width:100%;margin-bottom:6px}
 .ld-barra{display:flex;margin:0 0 12px}
 @media (max-width:640px){.ld-topo{grid-template-columns:1fr 1fr}.ld-topo .field:first-child{grid-column:1/-1}.ld-campos{grid-template-columns:1fr}.ld-campos input{font-size:16px}.ld-x{min-height:40px}.ld-barra .btn{width:100%}}
+
+/* aprovação do checklist: relato separado em problemas e "parece com uma que já está aberta" */
+.oc-grupo .oc-lin{flex-wrap:wrap}.oc-grupo .oc-lin>div:first-child{flex:1 1 190px}
+.oc-grupo.sep{border:1px solid var(--border);border-radius:12px;padding:4px 12px 8px;margin:8px 0}
+.oc-sep{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)}
+.oc-sep small{display:block;color:var(--dim);margin-top:2px;overflow-wrap:anywhere}.oc-sep .btn{flex:0 0 auto}
+.oc-par{display:flex;flex-wrap:wrap;gap:8px;background:#eef6ff;border:1px solid #bcd7f5;color:#1e3a5f;border-radius:10px;padding:9px 11px;margin:4px 0 10px;font-size:13px}
+.oc-par[hidden]{display:none}.oc-par.falta{border-color:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.18)}
+.oc-par-tx{flex:1 1 100%}.oc-par-tx small{display:block;color:#46617d;overflow-wrap:anywhere}
+.oc-par-bt{border:1px solid #bcd7f5;background:#fff;color:#1e3a5f;border-radius:9px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;min-height:36px}
+.oc-par-bt.on{background:var(--primary);border-color:var(--primary);color:#fff}
+/* lançar manutenção: "é esta ocorrência?" */
+.ab-oc{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.4;overflow-wrap:anywhere}
+.ab-oc input{width:20px;height:20px;flex:0 0 auto;margin:1px 0 0}.ab-oc small{display:block;color:var(--dim);margin-top:3px}label.ab-oc{cursor:pointer}
+@media (max-width:640px){.oc-sep{flex-direction:column}.oc-par-bt{flex:1 1 100%;min-height:44px}}

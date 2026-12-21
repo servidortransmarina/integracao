@@ -76,6 +76,7 @@ var Servicos = (function () {
       if (/aferi|certific|verifica|inspe|inmetro|ensaio|metrolog/.test(n)) return { tipo: 'afericao_tacografo', descricao: '' };
       if (/^(o |do )?tacografos?$/.test(n)) return { erro: PERGUNTA_TACO };
     }
+    if (/\bfiltros? (de |do )?particulas?\b|\bdpf\b/.test(n)) return { tipo: 'outro', descricao: bonito(parte) };      // limpeza, regeneração ou troca: fica como foi escrito
     if (/\bfiltros?\b/.test(n)) {
       var f = qualFiltro(n);
       if (f) return { tipo: 'outro', descricao: f };
@@ -112,5 +113,57 @@ var Servicos = (function () {
     var vistos = {}; itens = itens.filter(function (x) { var k = x.tipo + '|' + norm(x.descricao); if (vistos[k]) return false; vistos[k] = 1; return true; });
     return { itens: itens };
   }
-  return { ler: ler, partes: partes, norm: norm, chave: chave, NOMES: NOMES };
+
+  /* ---------- problemas escritos com palavras diferentes ----------
+     Reconhece de que parte do caminhão o texto fala. Serve só para PERGUNTAR ("parece com a Suspensão aberta em 14/12, é a mesma?"):
+     quem decide se é o mesmo problema é a pessoa. A ordem importa: "luz de freio" sai antes de "freio", "motor de partida" antes de "motor". */
+  var TEMAS = [['Filtro de partículas', /\b(luz (do |de |no )?)?filtros? (de |do )?particulas?\b|\bdpf\b|\bregeneracao\b|\bnivel (de |do )?enchimento\b/g], ['Ar-condicionado', /\bar ?condicionado\b|\bclimatizador\b/g],
+    ['Luz de freio', /\b(luz|luzes|lampadas?|lanternas?) (de |do )?freio\b/g], ['Luz de ré', /\b(luz|luzes|lampadas?|lanternas?) (de |da )?re\b/g], ['Freio de mão', /\bfreio (de )?(mao|estacionamento|estacionario)\b/g], ['Freio motor', /\bfreio motor\b/g],
+    ['Vazamento', /\bvaza(m\w*|nd\w*|r)?\b|\bvazou\b/g], ['Farol', /\bfar(ol|ois|oes)\b/g], ['Setas', /\bsetas?\b|\bpisca\b/g], ['Lanternas', /\blanternas?\b/g],
+    ['Suspensão', /\bsuspens\w*|\b(buchas? (da )?)?(barra )?estabilizador\w*|\bamortecedor\w*|\bfeixe\b|\bmolas?\b|\bmolejo\b|\bbolsas? (de ar|da suspensao)\b|\bjumelos?\b/g], ['Alinhamento', /\balinha\w*|\bpuxando\b/g], ['Direção', /\bdirecao\b|\bvolante\b/g],
+    ['Para-brisa', /\bpara ?brisas?\b/g], ['Limpadores', /\blimpador\w*|\bpalhetas?\b|\besguicho\b/g], ['Retrovisor', /\bretrovisor\w*|\bespelhos?\b/g], ['Para-choque', /\bpara ?choques?\b/g], ['Para-barro', /\bpara ?(barros?|lamas?)\b/g],
+    ['Pneu', /\bpneus?\b|\bestepe\b/g], ['Roda', /\brodas?\b/g], ['Embreagem', /\bembreagem\b/g], ['Câmbio', /\bcambio\b|\bcaixa (de |da )?marchas?\b|\bmarchas?\b/g], ['Motor de partida', /\bmotor (de |do )?(partida|arranque)\b|\barranque\b/g],
+    ['Turbina', /\bturbinas?\b/g], ['Radiador', /\bradiador\b/g], ['Correia', /\bcorreias?\b/g], ['Bateria', /\bbaterias?\b/g], ['Alternador', /\balternador\b/g], ['Motor', /\bmotor\b|\bsuperaquec\w*/g], ['Arla', /\barla\b/g],
+    ['Freios', /\bfreios?\b|\blonas? (de |do )?freio\b|\bpastilhas?\b|\bcuicas?\b/g], ['Baú', /\bbau\b|\bcarroceria\b/g], ['Porta', /\bportas?\b/g], ['Tacógrafo', /\btacografos?\b/g], ['Mangueira', /\bmangueiras?\b/g], ['Escapamento', /\bescapamento\b/g], ['Tanque', /\btanques?\b/g],
+    ['Cadeado', /\bcadeados?\b/g], ['Extintor', /\bextintor\w*/g], ['Triângulo', /\btriangulos?\b/g], ['Buzina', /\bbuzinas?\b/g], ['Cinto', /\bcintos?\b/g], ['Alçapão', /\balcapao\b/g], ['Teto solar', /\bteto solar\b/g], ['Carrinho', /\bcarrinhos?\b/g], ['Vidro', /\bvidros?\b/g],
+    ['Elétrica', /\beletric[ao]s?\b|\bfusive(l|is)\b|\bcurto\b|\bfiacao\b/g]];
+  /** Partes do caminhão citadas no texto, na ordem em que aparecem: ["Suspensão", "Vazamento"]. */
+  function temas(texto) {
+    var s = norm(texto), ach = [];
+    TEMAS.forEach(function (t) { var pos = -1; s = s.replace(t[1], function (m) { var p = arguments[arguments.length - 2]; if (pos < 0) pos = p; return m.replace(/[a-z0-9]/g, '#'); }); if (pos >= 0) ach.push([pos, t[0]]); });
+    return ach.sort(function (a, b) { return a[0] - b[0]; }).map(function (a) { return a[1]; });
+  }
+  function fluido(n) { return ['oleo', 'agua', 'ar', 'combustivel', 'diesel', 'arla'].filter(function (f) { return new RegExp('\\b' + f + '\\b').test(n.replace(/\bar ?condicionado\b/g, '')); }).map(function (f) { return f === 'diesel' ? 'combustivel' : f; }); }
+  /** O motorista escreveu vários problemas de uma vez ("suspensão com barulho, vazamento de ar, ar-condicionado não gela"):
+      devolve um por parte do caminhão, [{item, descricao}]. Pedaço que não diz a parte fica junto do anterior. */
+  function problemas(texto) {
+    var peds = String(texto || '').replace(/\s+(?=(?:luz (?:d[oe] )?)?filtro (?:d[oe] )?part[ií]cula)/i, ', ').split(/\s*(?:[,;\n]+|\.(?!\d)|\+|\s[eE](?=\s))\s*/).map(function (p) { return p.trim(); }).filter(Boolean), saida = [], solto = [], ult = null;
+    peds.forEach(function (p) {
+      var t = temas(p)[0];
+      if (!t) { if (ult) ult.t.push(p); else solto.push(p); return; }
+      var ja = saida.filter(function (x) { return x.tema === t; })[0];
+      if (!ja) { ja = { tema: t, t: solto }; solto = []; saida.push(ja); }
+      ja.t.push(p); ult = ja;
+    });
+    return saida.map(function (x) {
+      var d = bonito(x.t.join(', ')), f = x.tema === 'Vazamento' ? fluido(norm(d)) : [], nomes = { oleo: 'óleo', agua: 'água', ar: 'ar', combustivel: 'combustível', arla: 'arla' };
+      return { item: x.tema + (f.length === 1 ? ' de ' + nomes[f[0]] : ''), descricao: d };
+    });
+  }
+  var OPOSTOS = [[/\b(lado )?(do )?motorista\b|\besquerd[ao]\b|\ble\b/, /\bpassageiro\b|\bcarona\b|\bdireit[ao]\b|\bld\b/], [/\bdianteir[ao]s?\b/, /\btraseir[ao]s?\b/], [/\balto\b/, /\bbaixo\b/]];
+  /** Ocorrências da lista que parecem falar do mesmo problema que o texto (as mais parecidas primeiro). */
+  function parecidas(texto, lista) {
+    var n = norm(texto), tx = temas(texto), k = chave(texto), fx = fluido(n);
+    return (lista || []).map(function (o) {
+      var item = String(o.item || '').replace(/^\s*outro:\s*/i, ''), tudo = item + ' , ' + String(o.descricao || ''), m = norm(tudo), pts = k && chave(item) === k ? 5 : 0, ti = temas(item), to = temas(tudo);
+      if (OPOSTOS.some(function (p) { var a0 = p[0].test(n), a1 = p[1].test(n), b0 = p[0].test(m), b1 = p[1].test(m); return (a0 && !a1 && b1 && !b0) || (a1 && !a0 && b0 && !b1); })) return { o: o, p: 0 };
+      tx.forEach(function (t) {
+        if (to.indexOf(t) < 0) return;
+        if (t === 'Vazamento') { var fo = fluido(m); if (fx.length && fo.length && !fx.some(function (f) { return fo.indexOf(f) >= 0; })) return; }
+        pts += ti.indexOf(t) >= 0 ? 3 : 2;
+      });
+      return { o: o, p: pts };
+    }).filter(function (x) { return x.p > 0; }).sort(function (a, b) { return b.p - a.p; }).map(function (x) { return x.o; });
+  }
+  return { ler: ler, partes: partes, norm: norm, chave: chave, temas: temas, problemas: problemas, parecidas: parecidas, NOMES: NOMES };
 })();

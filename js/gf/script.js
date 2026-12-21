@@ -614,11 +614,13 @@ function abrirAprovarManut(id) {
         if (Math.abs(soma - vt) > 0.005) return toast('Os valores somam ' + fmtMoeda(soma) + ', mas o total é ' + fmtMoeda(vt) + '. Divida certinho.', true);
         dados.itens = t.varios.map((i, n) => ({ tipo: i.tipo, descricao: i.descricao, valor: vals[n], classe: TIPOS_RASTREADOS.includes(i.tipo) ? 'PREV' : classe.value }));
       }
+      const ls = (dados.itens || [dados]).map(i => { const nome = i.tipo === 'outro' ? i.descricao : nomeTipo(i.tipo); return { tipo: i.tipo, nome, texto: nome }; }), ab = await perguntarAbate(x.placa, String(x.data).slice(0, 10), ls); if (!ab) return;
+      const abater = [].concat(...ab); if (abater.length) dados.abater = abater;
     } else if (motivo.value.trim().length < 3) { motivo.focus(); return toast('Escreva o motivo da recusa.', true); }
     else dados.motivo = motivo.value.trim();
     ok.disabled = nao.disabled = true;
     try {
-      await apiPost('decidirManutMotorista', dados); m.fechar();
+      await apiPost('decidirManutMotorista', dados); if (dados.abater) marcarAbatidas(dados.abater); m.fechar();
       x.status = aprovar ? 'APROVADA' : 'RECUSADA'; toast(aprovar ? 'Aprovada: já está no histórico do caminhão.' : 'Recusada. O motorista foi avisado.');
       if (aprovar) App.recarregar(true); renderTelaAtual();
     } catch (e) { ok.disabled = nao.disabled = false; toast(e.message, true); }
@@ -891,6 +893,7 @@ function abrirNotaServicos(op) {
   setTimeout(() => { if (edt) { if (edt.modo === 'concluir') km.focus(); return; }      // editando: não abre o teclado em cima do que a pessoa veio conferir
     const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
+  const abateDos = l => perguntarAbate(placa, data.value, l.map(it => { const nome = it.tipo === 'outro' ? it.descricao : nomeTipo(it.tipo); return { tipo: it.tipo, nome, texto: [nome].concat((it.pecas || []).map(p => p.nome || '')).join(' , ') }; }));
   salvar.onclick = async () => {
     mensagem(msg, '');
     const ag = ehAg(), itens = [], usadas = rows.filter(r => r.serv.value.trim() || r.valor.value.trim() || (r.ed && r.ed.quantas()));
@@ -935,17 +938,18 @@ function abrirNotaServicos(op) {
     }
     if (rows.some(r => r.ed && r.ed.precoSuspeito()) && !(await confirmarCustom('Preço de peça fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
     if (edt) {      // grava como a edição sempre gravou: aparece na hora e vai em segundo plano
-      const it = itens[0], ed = usadas[0].ed; md.fechar();
-      return gravarManutencao({ editId: edt.modo === 'concluir' ? null : edt.reg.id, agResolvendo: edt.modo === 'concluir' ? edt.reg.id : null, modo: ag ? 'agendar' : 'realizada', placa, tipo: it.tipo, descricao: it.descricao, km: kmN, data: data.value, dataPrevista: dataPrev.value,
+      const it = itens[0], ed = usadas[0].ed, ab = edt.modo === 'concluir' ? await abateDos(itens) : [[]]; if (!ab) return; md.fechar();
+      return gravarManutencao({ abater: ab[0], editId: edt.modo === 'concluir' ? null : edt.reg.id, agResolvendo: edt.modo === 'concluir' ? edt.reg.id : null, modo: ag ? 'agendar' : 'realizada', placa, tipo: it.tipo, descricao: it.descricao, km: kmN, data: data.value, dataPrevista: dataPrev.value,
         valor: it.valor, observacao: obs.value.trim(), loja: oficina.value.trim(), notaNum: notaNum.value.trim(), classe: it.classe, criticidade: crit.value, pecas: ed ? it.pecas || [] : null, custoPecas: ed ? Math.round((ed.custo() + ed.custoNota()) * 100) / 100 : 0 });
     }
+    if (!ag && !oc) { const ab = await abateDos(itens); if (!ab) return; itens.forEach((it, i) => { if (ab[i].length) it.abater = ab[i]; }); }
     const dados = { id: gerarId(), placa, modo: ag ? 'agendar' : 'realizada', data: data.value, dataPrevista: dataPrev.value, km: kmN, oficina: oficina.value.trim(), notaNum: notaNum.value.trim(), total: ag ? soma : Math.round((soma + pecasNota()) * 100) / 100, criticidade: crit.value, observacao: obs.value.trim(), itens };
     salvar.disabled = true; const t0 = salvar.textContent; salvar.textContent = 'Salvando…';
     try {
       if (!ag) dados.maoDeObra = true;
       if (oc && !ag) dados.ocorrenciaId = oc.id;
-      await apiPost('addNotaServicos', dados);
-      md.fechar(); toast(oc && !ag ? 'Ocorrência resolvida e lançada no histórico do ' + placa + '.' : ag ? itens.length + ' serviço(s) agendado(s).' : itens.length + (itens.length > 1 ? ' manutenções salvas.' : ' manutenção salva.'));
+      const rs = await apiPost('addNotaServicos', dados), abt = (rs && rs.abatidas) || []; if (abt.length) { marcarAbatidas(abt); renderTelaAtual(); App.recarregar(true); }
+      md.fechar(); toast(abt.length ? 'Salvo no histórico e ' + (abt.length > 1 ? abt.length + ' ocorrências resolvidas' : 'ocorrência resolvida') + (rs.liberou ? ' · ' + placa + ' liberado' : '') + '.' : oc && !ag ? 'Ocorrência resolvida e lançada no histórico do ' + placa + '.' : ag ? itens.length + ' serviço(s) agendado(s).' : itens.length + (itens.length > 1 ? ' manutenções salvas.' : ' manutenção salva.'));
       if (!ag) { const pcs = [].concat(...itens.map(i => i.pecas || [])); if (pcs.length) setTimeout(() => pneusDaManutencao(pcs, { placa, km: kmN, data: data.value, oficina: oficina.value.trim(), observacao: obs.value.trim() }), 600); }
       if (oc && !ag) { oc.status = 'RESOLVIDA'; oc.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); oc.resolvidoPor = GF.nome(); if (op.depois) op.depois(); }
       if (!ag) execBackground(async () => {      // o que foi feito resolve o agendamento e o aviso daquele serviço
@@ -1027,14 +1031,38 @@ async function salvarManutencao() {
     kmDia = await kmDoDiaSascar(placa, data);
     if (bt) { bt.disabled = false; bt.textContent = t0; }
   }
+  let abater = [];
+  if (!editando && modo !== 'agendar' && !isAbastecimento) { const nome = tipoFinal === 'outro' ? descricaoFinal : nomeTipo(tipoFinal), ab = await perguntarAbate(placa, data, [{ tipo: tipoFinal, nome, texto: [nome].concat((pecas || []).map(p => p.nome || '')).join(' , ') }]); if (!ab) return; abater = ab[0]; }
   closeModal('modalManut');
   // Se for abastecimento sem KM informado (ou 0), mantém 0 e NUNCA puxa o kmAtual do caminhão
   const km = kmInput !== '' ? kmParsed : (isAbastecimento ? (manutOriginal ? manutOriginal.km : 0) : kmDia ? kmDia.km : (v ? v.kmAtual : 0));
   if (kmDia) setTimeout(() => toast('KM de ' + fmtData(data) + ' pela Sascar: ' + fmtKm(kmDia.km) + (kmDia.exato ? '' : ' (leitura de ' + fmtData(kmDia.data) + ')')), 900);
   else if (kmInput === '' && !isAbastecimento && modo !== 'agendar' && data && data < hojeISO()) setTimeout(() => toast('Sem leitura da Sascar perto de ' + fmtData(data) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 900);
-  return gravarManutencao({ editId: manutEditId, modo, placa, tipo: tipoFinal, descricao: descricaoFinal, km, kmDigitado: kmInput !== '', data, dataPrevista, valor, observacao, loja, notaNum: manutOriginal ? manutOriginal.notaNum || '' : '',
+  return gravarManutencao({ abater, editId: manutEditId, modo, placa, tipo: tipoFinal, descricao: descricaoFinal, km, kmDigitado: kmInput !== '', data, dataPrevista, valor, observacao, loja, notaNum: manutOriginal ? manutOriginal.notaNum || '' : '',
     classe: document.getElementById('mClasse').value, criticidade: document.getElementById('mCrit').value, pecas, custoPecas, agResolvendo: manutAgResolvendo });
 }
+/** Antes de salvar uma manutenção já feita: se o serviço parece com ocorrência aberta do caminhão, pergunta se é ela (e aí resolve junto).
+    servicos: [{texto}] · devolve uma lista de ids para cada serviço, ou null se a pessoa fechou sem responder (não salva ainda).
+    Troca de óleo e engraxamento são de rotina, não consertam ocorrência; e o serviço feito antes do problema aparecer também não conta. */
+function perguntarAbate(placa, data, servicos) {
+  const abertas = ocorrenciasAbertas().filter(o => o.placa === placa && String(o.dataAbertura || '').slice(0, 10) <= data), achadas = [];
+  servicos.forEach((s, i) => { if (/^(oleo|oleo_caixa|oleo_diferencial|engraxamento|abastecimento)$/.test(s.tipo)) return;
+    Servicos.parecidas(s.texto, abertas).forEach(o => { if (!achadas.some(a => a.o === o)) achadas.push({ o, i, serv: s.nome }); }); });
+  const saida = servicos.map(() => []); if (!achadas.length) return Promise.resolve(saida);
+  return new Promise(ok => {
+    let feito = false; const uma = achadas.length === 1, marc = new Set(), fim = v => { if (feito) return; feito = true; m.fechar(); ok(v); };
+    const responder = l => { l.forEach(a => saida[a.i].push(a.o.id)); fim(saida); };
+    const sim = h('button', { type: 'button', class: 'btn', text: uma ? 'Sim, abater' : 'Abater as marcadas', disabled: !uma, onclick: () => responder(uma ? achadas : achadas.filter(a => marc.has(a))) });
+    const nao = h('button', { type: 'button', class: 'btn secondary', text: uma ? 'Não, é outra' : 'Nenhuma delas', onclick: () => responder([]) });
+    const card = a => { const tx = h('div', {}, h('b', { text: a.o.item }), a.o.descricao ? h('div', { text: a.o.descricao }) : null,
+      h('small', { text: 'Aberta em ' + fmtData(String(a.o.dataAbertura).slice(0, 10)) + (Number(a.o.vezes) > 1 ? ' · relatada ' + a.o.vezes + ' vezes' : '') + (servicos.length > 1 ? ' · parece com "' + a.serv + '"' : '') }));
+      return uma ? h('div', { class: 'ab-oc' }, tx) : h('label', { class: 'ab-oc' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? marc.add(a) : marc.delete(a); sim.disabled = !marc.size; } }), tx); };
+    const m = abrirModal(uma ? 'É esta ocorrência?' : 'É alguma destas ocorrências?', h('div', {}, h('p', { text: uma ? 'O que você está lançando no ' + placa + ' parece com uma ocorrência que está aberta:' : 'O que você está lançando no ' + placa + ' parece com ocorrências que estão abertas. Marque as que foram consertadas:' }),
+      ...achadas.map(card), h('p', { class: 'hint', text: 'Abatendo, a ocorrência fica resolvida junto com esta manutenção. Se for outra, ela continua aberta.' }), h('div', { class: 'modal-actions' }, nao, sim)), { aoFechar: () => { if (!feito) { feito = true; ok(null); } } });
+  });
+}
+/** Depois de gravar: a ocorrência abatida sai da lista na hora. */
+function marcarAbatidas(ids) { const agora = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); ((App.dados || {}).ocorrencias || []).forEach(o => { if (ids.indexOf(o.id) >= 0) { o.status = 'RESOLVIDA'; o.resolvidoEm = agora; o.resolvidoPor = GF.nome(); } }); }
 /** Grava uma manutenção (nova, editada ou agendamento concluído) ou um agendamento: mostra na hora e envia em segundo plano.
     valor = só a mão de obra quando há lista de peças (f.pecas); o servidor soma as peças. */
 function gravarManutencao(f) {
@@ -1055,7 +1083,7 @@ function gravarManutencao(f) {
 
   const registro = { id: editando ? editId : gerarId(), placa, tipo, descricao, km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : f.classe, nota: manutOriginal ? manutOriginal.nota || '' : '',
     lote: manutOriginal ? manutOriginal.lote || '' : '', oficina: isAbastecimento ? (manutOriginal ? manutOriginal.oficina || '' : '') : f.loja, notaNum: f.notaNum || '' };
-  const envio = pecas ? Object.assign({}, registro, { valor, pecas, maoDeObra: true }) : registro;      // com peças, vai a mão de obra e o servidor soma o custo de todas
+  const envio = Object.assign({}, registro, pecas ? { valor, pecas, maoDeObra: true } : {}, f.abater && f.abater.length ? { abater: f.abater } : {}); if (f.abater && f.abater.length) marcarAbatidas(f.abater);     // com peças, vai a mão de obra e o servidor soma o custo de todas
   const agCumpridos = db.agendamentos.filter(a => a.placa === placa && (a.id === f.agResolvendo || normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === chave));
   if (editando) { const idx = db.manutencoes.findIndex(m => m.id === editId); if (idx >= 0) db.manutencoes[idx] = registro; } else { db.manutencoes.push(registro); }
   db.agendamentos = db.agendamentos.filter(a => !agCumpridos.includes(a));
@@ -1067,7 +1095,7 @@ function gravarManutencao(f) {
   execBackground(async () => {
     await apiLote([acaoLote(editando ? 'updateManutencao' : 'addManutencao', envio)].concat(agCumpridos.map(ag => acaoLote('deleteAgendamento', { id: ag.id })),
       [alertaAtivo ? acaoLote('deleteAlerta', { id: alertaAtivo.id }) : null, kmSubiu ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null]));
-    sincronizarAlertas(true);
+    sincronizarAlertas(true); if (f.abater && f.abater.length) App.recarregar(true);
   }, 'Erro manutenção');
 }
 
@@ -1090,6 +1118,7 @@ async function resolverAgendamento(id) {
      if (validacao.erro) return toast(validacao.msg, true);
      if (validacao.alerta) { const quer = await confirmarCustom('Aviso de KM', validacao.msg); if (!quer) return; }
   }
+  const ab = await perguntarAbate(ag.placa, hojeISO(), [{ tipo: ag.tipo, nome: textoServico(ag), texto: textoServico(ag) }]); if (!ab) return;
   if (v && kmParsed > v.kmAtual) v.kmAtual = kmParsed; 
   const nomeUsuario = (GF.nome()) + " (em " + dataHoraAtual() + ")";
   const registro = { id: gerarId(), placa: ag.placa, tipo: ag.tipo, descricao: String(ag.descricao || '').trim(), km: kmParsed, data: ag.dataPrevista || hojeISO(), valor: Number(ag.valor) || 0, observacao: ag.observacao || '', nome: nomeUsuario };
@@ -1100,6 +1129,7 @@ async function resolverAgendamento(id) {
   const ex = db.alertas.find(a => a.placa === ag.placa && normPeca(a.tipo) === normPeca(tipoA) && a.status !== 'resolvido');
   if (ex) db.alertas = db.alertas.filter(x => x.id !== ex.id); 
   
+  if (ab[0].length) { registro.abater = ab[0]; marcarAbatidas(ab[0]); }
   salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Resolvido e salvo no histórico!');
   execBackground(async () => {
     await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAgendamento', { id: ag.id }), acaoLote('updateKmVeiculo', { placa: ag.placa, kmAtual: kmParsed }), ex ? acaoLote('deleteAlerta', { id: ex.id }) : null]);
