@@ -34,6 +34,18 @@ function abrirModal(titulo, conteudo, op) {
   document.body.append(ov);
   return { el: caixa, fechar, overlay: ov };
 }
+/** Salvar sem fazer esperar: o modal some na hora e a gravação segue por trás. Deu erro, ele volta como estava (nada se perde).
+    m = modal; gravar = função que devolve a promessa; deuCerto(resposta); deuErro(erro) roda com o modal já de volta na tela. */
+const Atras = {
+  n: 0,
+  async gravar(m, gravar, deuCerto, deuErro) {
+    m.overlay.classList.remove('show'); this.n++; let r;
+    try { r = await gravar(); }
+    catch (e) { this.n--; if (m.overlay.isConnected) { document.body.append(m.overlay); m.overlay.classList.add('show'); } deuErro(e); toast('Não salvou: ' + e.message, true); return; }
+    this.n--; m.fechar(); deuCerto(r);
+  }
+};
+window.addEventListener('beforeunload', e => { if (Atras.n > 0) { e.preventDefault(); e.returnValue = ''; } });      // ainda gravando: o navegador pergunta antes de sair
 function mensagem(el, texto, tipo) { el.textContent = texto || ''; el.className = 'msg' + (texto ? ' show ' + (tipo || 'err') : ''); }
 /** Campo de senha com o olhinho para mostrar/ocultar. */
 const OLHO_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';

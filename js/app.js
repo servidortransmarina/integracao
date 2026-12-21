@@ -183,6 +183,8 @@ const App = {
     setTimeout(() => (window.requestIdleCallback || setTimeout)(vai, { timeout: 4000 }), 2500);
   },
 
+  /** Checklists esperando aprovação: já busca o conteúdo por trás, para a tela de aprovar abrir na hora. */
+  adiantarChecks() { clearTimeout(this._tCk); this._tCk = setTimeout(() => { if (this.sessao && typeof Motorista !== 'undefined') Motorista.adiantarDetalhes(); }, 800); },
   async recarregar(silencioso, extra) {
     if (!silencioso) setLoading(true);
     // Atualização silenciosa vai para o segundo plano; se a pessoa lançar algo enquanto ela corre, a resposta (que pode
@@ -195,7 +197,7 @@ const App = {
         if (!this.sessao) return;
         if (d.me) { const antes = JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]); this.aplicarMe(d.me); delete d.me;
           if (JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]) !== antes) { this.montarUsuario(); this.montarNavegacao(); } }
-        this.dados = d; this._local = false; this.guardarLocal();
+        this.dados = d; this._local = false; this.guardarLocal(); this.adiantarChecks();
         // Pessoa preenchendo algo: atualiza números e menus, mas não redesenha a tela por baixo dela.
         if (ocupado()) {
           this.sessao.perfil = d.perfil || this.sessao.perfil; this.juntarHistorico(); Hub.aposDados(); this.montarNavegacao(); Online.atualizar(d);
@@ -269,7 +271,7 @@ const App = {
       vez(0);
     }, 30);
   },
-  async aplicarDados() {
+  async aplicarDados() { this.adiantarChecks();
     this.sessao.perfil = this.dados.perfil || this.sessao.perfil;
     await Modulos.garantir();      // o servidor pode ter mudado o perfil ou os sistemas
     this.juntarHistorico();
@@ -488,7 +490,7 @@ const App = {
   limparSessao() {
     this._ver = ''; this._ordemUso = null; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
     clearTimeout(this._tLocal); this._me = null; this._local = false;
-    API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
+    API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; if (typeof Motorista !== 'undefined') Motorista._dets = {}; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
     $$('.overlay.show').forEach(o => { if (!o.id) o.remove(); else o.classList.remove('show'); });
     const p = $('#perfilPop'); if (p) p.remove();
     $('#app').hidden = true; $('#auth').hidden = false; corBarra('#140405'); Auth.mostrar('entrar');
@@ -579,7 +581,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '125',
+  VERSAO: '126',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

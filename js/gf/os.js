@@ -70,6 +70,11 @@ function renderOS() {
   if (foco !== null) { b.focus(); try { b.setSelectionRange(foco, foco); } catch (e) {} }
 }
 
+/** Ocorrência dentro da OS: o que o motorista relatou (o cartão dela não aparece mais repetido embaixo). */
+function osOcRelato(i) {
+  if (i.ref !== 'oc') return ''; const x = (App.dados.ocorrencias || []).find(q => String(q.id) === String(i.id)); if (!x) return '';
+  return `<div class="os-relato">${seloRepeticao(x)}${x.descricao ? escHtml(x.descricao) + ' · ' : ''}${fmtData(String(x.dataAbertura || '').slice(0, 10))}</div>`;
+}
 function cartaoOS(o) {
   const c = normCrit(o.criticidade) || 'P3', cr = CRITS[c], p = osPrazos(o), aberta = ['ABERTA', 'EM_ATENDIMENTO', 'AGUARDANDO_PECA'].includes(o.status), itens = osItensDe(o);
   let prazo = '';
@@ -89,10 +94,11 @@ function cartaoOS(o) {
   else if (o.status === 'AGUARDANDO_PECA') acoes = (comPecas ? b('✏️ Editar peças', 'osEditarPeca', 'secondary') + b('📦 Peça chegou', 'osPecaChegou', 'secondary')
     : b('✏️ Motivo', 'osPendente', 'secondary') + b('▶️ Retomar', 'osRetomar', 'secondary')) + b('✅ Concluir', 'osConcluir');
   if (aberta && o.status !== 'ABERTA') acoes = b('Classificar', 'osClassificar', 'secondary') + acoes;
+  if (aberta && itens.length === 1 && itens[0].ref === 'oc') acoes += `<button type="button" class="btn small secondary" title="O mesmo problema em outros caminhões" onclick="copiarOcorrenciaGF('${escAttr(itens[0].id)}')">📋 Copiar</button>`;
   acoes += b('🖨️', 'osImprimirUma', 'secondary os-imp') + (aberta && gest ? b('Cancelar', 'osCancelar', 'secondary os-canc') : '');
   return `<div class="os-card ${cr.cls}${aberta ? '' : ' fechada'}">
     <div class="os-card-top"><span class="os-num">${escHtml(o.numero || '')}</span>${placaClicavel(o.placa)}<span class="crit-chip ${cr.cls}">${cr.ic} ${c}</span>${tagClasse(normClasse(o.tipo) || 'CORR-PL')}${o.status !== 'CONCLUIDA' && o.status !== 'CANCELADA' ? '' : ''}</div>
-    <ul class="os-itens">${itens.map(i => `<li>${escHtml(i.nome)}${i.crit && i.crit !== c ? ` <small>(${escHtml(i.crit)})</small>` : ''}${o.status === 'AGUARDANDO_PECA' && i.pend ? `<div class="os-peca-mot">⏸️ ${escHtml(i.pend)}</div>` : ''}</li>`).join('')}</ul>
+    <ul class="os-itens">${itens.map(i => `<li>${escHtml(i.nome)}${i.crit && i.crit !== c ? ` <small>(${escHtml(i.crit)})</small>` : ''}${aberta ? osOcRelato(i) : ''}${o.status === 'AGUARDANDO_PECA' && i.pend ? `<div class="os-peca-mot">⏸️ ${escHtml(i.pend)}</div>` : ''}</li>`).join('')}</ul>
     ${o.status === 'AGUARDANDO_PECA' ? osPecaHtml(o) : ''}
     ${op.length ? `<div class="oport-faixa mini">♻️ Aproveite a parada: ${op.length} item(ns) P4 deste caminhão. <button type="button" class="btn-link" onclick="osAdicionarP4('${id}')">Incluir nesta OS</button></div>` : ''}
     ${prazo}

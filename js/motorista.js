@@ -655,7 +655,7 @@ const Motorista = {
   },
   linhaCheck(c) {
     const s = this.statusCheck(c), itens = (this.d().checklistItens || []).filter(i => String(i.checklistId) === String(c.id));
-    return h('div', { class: 'hist-lin click', onclick: () => this.detalheCheck(c, itens) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo + (c.aprovacao === 'REJEITADO' && c.obsAprov ? ' · ' + c.obsAprov : '') })), h('span', { class: 'badge ' + s[1], text: s[0] }));
+    return h('div', { class: 'hist-lin click', onclick: () => this.detalheCheck(c, itens) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo + ((c.aprovacao === 'REJEITADO' || c.aprovacao === 'APROVADO') && c.obsAprov ? ' · Recado: ' + c.obsAprov : '') })), h('span', { class: 'badge ' + s[1], text: s[0] }));
   },
   detalheCheck(c, itens) {
     const ruins = itens.filter(i => i.status !== 'ok' && i.status), cx = h('div', {}, h('p', {}, h('b', { text: c.protocolo }), ' · ' + c.placa + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + Number(c.km).toLocaleString('pt-BR') + ' km'),
@@ -738,12 +738,22 @@ const Motorista = {
       cx.append(h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: c.placa + ' · ' + this.nomeMot(c.motoristaId) }), h('small', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' })), h('span', { class: 'badge ' + s[1], text: s[0] }))); });
     return cx;
   },
+  /* Detalhes dos checklists pendentes já buscados: {id: {det, marca}}. A marca muda quando as ocorrências dele mudam (aí busca de novo). */
+  _dets: {},
+  marcaDet(c) { return c.aprovacao + '|' + (this.d().ocorrencias || []).filter(o => String(o.checklistId) === String(c.id)).map(o => o.id + o.status).sort().join(); },
+  detGuardado(c) { const g = this._dets[c.id]; return g && g.marca === this.marcaDet(c) && Date.now() - g.em < 2 * 36e5 ? g.det : null; },
+  adiantarDetalhes() {
+    const d = this.d(); if (!d || ['master', 'admin'].indexOf(d.perfil) < 0 || (App.sessao && App.sessao.chefe)) return;
+    const l = (d.checklists || []).filter(c => c.aprovacao === 'PENDENTE' && !this.detGuardado(c)).slice(-10); if (!l.length || this._adiantando) return;
+    const marcas = {}; l.forEach(c => { marcas[c.id] = this.marcaDet(c); }); this._adiantando = true;
+    API.chamar('checklistDetalhe', { ids: l.map(c => c.id) }, { fundo: true }).then(r => { const x = r.detalhes || {}; Object.keys(x).forEach(id => { this._dets[id] = { det: x[id], marca: marcas[id], em: Date.now() }; }); }).catch(() => {}).finally(() => { this._adiantando = false; });
+  },
   /** Abre o checklist com itens, ocorrências e fotos; admin/master aprovam ou devolvem. */
   async abrirCheckGestao(c, gestor) {
     const st = this.statusCheck(c), cx = h('div', {}, h('p', {}, h('b', { text: c.protocolo }), ' · ' + this.nomeMot(c.motoristaId) + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + Number(c.km).toLocaleString('pt-BR') + ' km'),
       h('p', {}, h('span', { class: 'badge tipo', text: c.tipo === 'DIARIO' ? 'Diário' : 'Semanal' }), ' ', h('span', { class: 'badge ' + st[1], text: st[0] }), ' ' + c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' + (c.pontos !== '' && c.pontos != null && c.aprovacao === 'APROVADO' ? ' · ' + this.fmtPts(c.pontos) + '\u00a0pts' : '')));
     const m = abrirModal('Checklist · ' + c.placa, cx), corpo = h('div', {}, h('div', { class: 'hint', text: 'Carregando…' })); cx.append(corpo);
-    let det; try { det = await API.chamar('checklistDetalhe', { id: c.id }, { mudo: true }); } catch (e) { corpo.textContent = e.message; return; }
+    let det = c.aprovacao === 'PENDENTE' ? this.detGuardado(c) : null; if (!det) try { det = await API.chamar('checklistDetalhe', { id: c.id }, { mudo: true }); if (c.aprovacao === 'PENDENTE') this._dets[c.id] = { det, marca: this.marcaDet(c), em: Date.now() }; } catch (e) { corpo.textContent = e.message; return; }
     corpo.textContent = '';
     // cada ocorrência: Pendente (vai para a oficina no GF) ou Resolvido (já foi resolvido, não vira pendência)
     const todas = det.ocorrencias || [], decide = c.aprovacao === 'PENDENTE' && gestor;
@@ -811,7 +821,7 @@ const Motorista = {
     corpo.append(decide ? this.galeriaAvaliar(c, aval, recalc, det, ia) : this.galeria(c, c.avaliacao, det));
     if (c.aprovacao === 'APROVADO' || c.aprovacao === 'REJEITADO') corpo.append(h('p', { class: 'hint', text: (c.aprovacao === 'APROVADO' ? 'Aprovado' : 'Devolvido') + ' por ' + c.aprovadoPor + (c.aprovadoEm ? ' em ' + String(c.aprovadoEm).slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().join('/')).join(' ') : '') + (c.obsAprov ? ' · ' + c.obsAprov : '') }));
     if (decide) {
-      const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', id: 'ckMotivo', placeholder: 'Ex.: foto do pneu traseiro cortada', maxlength: 200 });
+      const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', id: 'ckMotivo', placeholder: 'Ex.: em "Outros", diga onde é o problema', maxlength: 200 });
       const ok = h('button', { class: 'btn', type: 'button', text: 'Aprovar e liberar pontos' }), no = h('button', { class: 'btn sec', type: 'button', text: 'Devolver' });
       const resumo = h('div', { class: 'pts-prev' }, h('span', { text: 'O motorista vai ganhar ' }), ptsEl, falsoEl, det.recorrente ? h('small', { text: ' · meia boca recorrente: fotos meia boca valem 0' }) : null); recalc();
       const enviar = async (decisao) => {
@@ -820,14 +830,20 @@ const Motorista = {
         mensagem(msg, ''); ok.disabled = no.disabled = true;
         const so = o => estado[o.id].length === 1 ? estado[o.id][0] : {}, juntar = {}, partes = {};
         ocs.forEach(o => { const l = estado[o.id]; if (l.length > 1) partes[o.id] = l.map(e => ({ item: e.item, descricao: e.descricao, sit: e.sit, juntar: e.juntar })); else if (l[0].juntar) juntar[o.id] = l[0].juntar; });
-        try {
-          const r = await API.chamar('decidirChecklist', { id: c.id, decisao, motivo: mot.value, juntar, partes, resolvidas: ocs.filter(o => so(o).sit === 'resolvido').map(o => o.id), descartar: ocs.filter(o => so(o).sit === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza });
-          // a tela muda na hora; os dados completos chegam em segundo plano
-          c.aprovacao = decisao === 'aprovar' ? 'APROVADO' : 'REJEITADO'; c.aprovadoPor = (App.sessao && App.sessao.nome) || ''; c.obsAprov = mot.value; if (r && r.calculo) c.pontos = r.calculo.total;
-          m.fechar(); toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.abrirAba(App.aba); App.recarregar(true);
-        } catch (e) { mensagem(msg, e.message); ok.disabled = no.disabled = false; } };
+        if (decisao === 'devolver' && !mot.value.trim()) { ok.disabled = no.disabled = false; mot.focus(); return mensagem(msg, 'Explique o motivo para o motorista.'); }
+        // some da tela na hora; a gravação segue por trás e, se der erro, o checklist volta como estava
+        const dados = { id: c.id, decisao, motivo: mot.value, juntar, partes, resolvidas: ocs.filter(o => so(o).sit === 'resolvido').map(o => o.id), descartar: ocs.filter(o => so(o).sit === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza }, antes = { aprovacao: c.aprovacao, aprovadoPor: c.aprovadoPor, obsAprov: c.obsAprov };
+        Object.assign(c, { aprovacao: decisao === 'aprovar' ? 'APROVADO' : 'REJEITADO', aprovadoPor: (App.sessao && App.sessao.nome) || '', obsAprov: mot.value });
+        const quem = (App.dados.checklists || []).find(x => x.id === c.id); if (quem && quem !== c) Object.assign(quem, { aprovacao: c.aprovacao, aprovadoPor: c.aprovadoPor, obsAprov: c.obsAprov });
+        const redesenha = () => { if (!$('.overlay.show')) App.abrirAba(App.aba); };
+        Atras.gravar(m, () => { redesenha(); toast(decisao === 'aprovar' ? 'Aprovando o checklist do ' + c.placa + '…' : 'Devolvendo o checklist do ' + c.placa + '…'); return API.chamar('decidirChecklist', dados, { mudo: true, manter: true }); }, r => {
+          const at = (App.dados.checklists || []).find(x => x.id === c.id); [c, at].forEach(x => { if (x && r && r.calculo) x.pontos = r.calculo.total; });
+          (App.dados.checklists || []).forEach(x => { if (x.placa === c.placa || x.motoristaId === c.motoristaId) delete this._dets[x.id]; });
+          toast(decisao === 'aprovar' ? 'Checklist aprovado' + (r && r.pontos ? ' · +' + this.fmtPts(r.pontos) + ' pts para o motorista' : r && r.motivoZero ? '. Sem pontos: ' + r.motivoZero : '') : 'Checklist devolvido ao motorista'); App.recarregar(true);
+        }, e => { const at = (App.dados.checklists || []).find(x => x.id === c.id); [c, at].forEach(x => { if (x) Object.assign(x, antes); }); ok.disabled = no.disabled = false; mensagem(msg, e.message); App.recarregar(true); });
+      };
       ok.onclick = () => enviar('aprovar'); no.onclick = () => enviar('devolver');
-      corpo.append(resumo, h('label', { class: 'hint', for: 'ckMotivo', text: 'Motivo — só se for devolver (o motorista vai ver)' }), mot, msg, h('div', { class: 'modal-actions' }, no, ok));
+      corpo.append(resumo, h('label', { class: 'hint', for: 'ckMotivo', text: 'Recado para o motorista (obrigatório se devolver)' }), mot, msg, h('div', { class: 'modal-actions' }, no, ok));
     }
   },
   /** Fotos para avaliar, em duas coisas: a FOTO (boa, meia, ruim: está nítida e certa?) e o ITEM que ela mostra (o motorista marcou Ok:

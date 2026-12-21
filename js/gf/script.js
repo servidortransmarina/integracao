@@ -63,11 +63,11 @@ function execBackground(asyncFn, failMsg) { asyncFn().catch(e => { console.error
 
 /* Comunicação: tudo passa pelo servidor com o token da sessão. Reenvia só em falha de rede (as gravações são idempotentes). */
 async function apiGet() { return enfileirar(() => API.chamar('getBootstrap')); }
-async function apiPost(action, data) {
+async function apiPost(action, data, opc) {
   return enfileirar(async () => {
     let ultimo;
     for (let i = 0; i < 3; i++) {
-      try { return await API.chamar(action, data || {}); }
+      try { return await API.chamar(action, data || {}, opc); }
       catch (e) { ultimo = e; if (!/^Sem conexão/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }
     }
     throw ultimo;
@@ -618,12 +618,10 @@ function abrirAprovarManut(id) {
       const abater = [].concat(...ab); if (abater.length) dados.abater = abater;
     } else if (motivo.value.trim().length < 3) { motivo.focus(); return toast('Escreva o motivo da recusa.', true); }
     else dados.motivo = motivo.value.trim();
-    ok.disabled = nao.disabled = true;
-    try {
-      await apiPost('decidirManutMotorista', dados); if (dados.abater) marcarAbatidas(dados.abater); m.fechar();
-      x.status = aprovar ? 'APROVADA' : 'RECUSADA'; toast(aprovar ? 'Aprovada: já está no histórico do caminhão.' : 'Recusada. O motorista foi avisado.');
-      if (aprovar) App.recarregar(true); renderTelaAtual();
-    } catch (e) { ok.disabled = nao.disabled = false; toast(e.message, true); }
+    const volta = resolverNaTela(dados.abater || []), nasTelas = st => { x.status = st; const y = ((App.dados || {}).manutMotorista || []).find(z => z.id === id); if (y) y.status = st; renderTelaAtual(); };
+    Atras.gravar(m, () => { nasTelas(aprovar ? 'APROVADA' : 'RECUSADA'); toast(aprovar ? 'Aprovando…' : 'Recusando…'); return apiPost('decidirManutMotorista', dados, { mudo: true, manter: true }); },
+      () => { nasTelas(aprovar ? 'APROVADA' : 'RECUSADA'); toast(aprovar ? 'Aprovada: já está no histórico do caminhão.' : 'Recusada. O motorista foi avisado.'); if (aprovar) App.recarregar(true); },
+      () => { volta(); nasTelas('PENDENTE'); });
   };
   ok.onclick = () => decidir(true); nao.onclick = () => decidir(false);
 }
@@ -678,7 +676,7 @@ function fonteLojas() {
   return out.sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 /** KM do caminhão num dia passado, pela Sascar (servidor). null se não tiver leitura perto daquele dia. */
-async function kmDoDiaSascar(placa, data) { try { const r = await apiPost('kmNoDia', { placa, data }); return r && Number(r.km) > 0 ? r : null; } catch (e) { return null; } }
+async function kmDoDiaSascar(placa, data, opc) { try { const r = await apiPost('kmNoDia', { placa, data }, opc); return r && Number(r.km) > 0 ? r : null; } catch (e) { return null; } }
 /** Serviços já usados (a lista que o GF monta) para as sugestões ao digitar. */
 function fonteServicos() { return Array.from(document.querySelectorAll('#listaServicos option')).map(o => o.value).filter(Boolean); }
 function abrirModalManut(placa, manut, modo) {
@@ -884,15 +882,15 @@ function abrirNotaServicos(op) {
   if (soResolver) soResolver.onclick = async () => {
     const feito = rows.map(r => r.serv.value.trim()).filter(Boolean).join(', ');
     if (rows.some(r => parse(r.valor.value) > 0 || (r.ed && r.ed.quantas())) && !(await confirmarCustom('Só marcar como resolvida?', 'Você preencheu valor ou peças. Marcando só como resolvida, vai para o histórico do caminhão SEM valor e sem as peças. Continuar?'))) return;
-    soResolver.disabled = true;
-    try { await apiPost('resolverOcorrencia', { id: oc.id, resolucao: feito }); md.fechar(); oc.status = 'RESOLVIDA'; oc.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); oc.resolvidoPor = GF.nome();
-      toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }
-    catch (e) { soResolver.disabled = false; mensagem(msg, e.message); }
+    const volta = resolverNaTela([oc.id]);
+    Atras.gravar(md, () => { renderTelaAtual(); toast('Resolvendo a ocorrência do ' + placa + '…'); return apiPost('resolverOcorrencia', { id: oc.id, resolucao: feito }, { mudo: true, manter: true }); },
+      () => { marcarAbatidas([oc.id]); oc.status = 'RESOLVIDA'; toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }, e => { volta(); renderTelaAtual(); mensagem(msg, e.message); });
   };
   atualizar(); const antes = retratoCampos(corpo), sujo = () => (!edt && !!((op.linhas && op.linhas.length) || op.total || op.obs)) || retratoCampos(corpo) !== antes;
   setTimeout(() => { if (edt) { if (edt.modo === 'concluir') km.focus(); return; }      // editando: não abre o teclado em cima do que a pessoa veio conferir
     const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
+  const idNota = gerarId();      // o mesmo em toda tentativa: se a resposta se perdeu e a pessoa salvar de novo, não duplica
   const abateDos = l => perguntarAbate(placa, data.value, l.map(it => { const nome = it.tipo === 'outro' ? it.descricao : nomeTipo(it.tipo); return { tipo: it.tipo, nome, texto: [nome].concat((it.pecas || []).map(p => p.nome || '')).join(' , ') }; }));
   salvar.onclick = async () => {
     mensagem(msg, '');
@@ -927,11 +925,12 @@ function abrirNotaServicos(op) {
     if (ag) { if (conta.separadas || !total.value.trim()) usadas.forEach((r, i) => { const pn = r.ed ? r.ed.custoNota() : 0; if (pn && itens[i]) itens[i].valor = Math.round((itens[i].valor + pn) * 100) / 100; }); }
     else if (total.value.trim() && !conta.separadas) usadas.forEach((r, i) => { const pn = r.ed ? r.ed.custoNota() : 0; if (pn && itens[i]) itens[i].valor = Math.max(0, Math.round((itens[i].valor - pn) * 100) / 100); });
     const soma = Math.round(itens.reduce((t, i) => t + i.valor, 0) * 100) / 100;
-    let kmN = 0;
+    let kmN = 0, kmBuscar = false;
     if (!ag) {
       if (!data.value) { mensagem(msg, 'Preencha a data.'); return data.focus(); }
       if (km.value.trim()) { kmN = parseNumeroBR(km.value); if (isNaN(kmN) || kmN <= 0) { mensagem(msg, 'KM inválido.'); return km.focus(); }
         const val = validarSaltoKm(placa, kmN, data.value, false); if (val) { if (val.erro) { mensagem(msg, val.msg); return km.focus(); } if (val.alerta && !(await confirmarCustom('Aviso de KM', val.msg))) return; } }
+      else if (!edt && data.value < hojeISO()) { kmBuscar = true; kmN = v ? v.kmAtual : 0; }      // dia passado sem KM: busca o KM daquele dia por trás, ao gravar
       else if (!ag && data.value && data.value < hojeISO()) { const kd = await kmDoDiaSascar(placa, data.value); kmN = kd ? kd.km : (v ? v.kmAtual : 0);      // nota de dia passado sem KM: o KM daquele dia pela Sascar
         setTimeout(() => kd ? toast('KM de ' + fmtData(data.value) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(data.value) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 900); }
       else kmN = v ? v.kmAtual : 0;
@@ -943,15 +942,21 @@ function abrirNotaServicos(op) {
         valor: it.valor, observacao: obs.value.trim(), loja: oficina.value.trim(), notaNum: notaNum.value.trim(), classe: it.classe, criticidade: crit.value, pecas: ed ? it.pecas || [] : null, custoPecas: ed ? Math.round((ed.custo() + ed.custoNota()) * 100) / 100 : 0 });
     }
     if (!ag && !oc) { const ab = await abateDos(itens); if (!ab) return; itens.forEach((it, i) => { if (ab[i].length) it.abater = ab[i]; }); }
-    const dados = { id: gerarId(), placa, modo: ag ? 'agendar' : 'realizada', data: data.value, dataPrevista: dataPrev.value, km: kmN, oficina: oficina.value.trim(), notaNum: notaNum.value.trim(), total: ag ? soma : Math.round((soma + pecasNota()) * 100) / 100, criticidade: crit.value, observacao: obs.value.trim(), itens };
-    salvar.disabled = true; const t0 = salvar.textContent; salvar.textContent = 'Salvando…';
-    try {
-      if (!ag) dados.maoDeObra = true;
-      if (oc && !ag) dados.ocorrenciaId = oc.id;
-      const rs = await apiPost('addNotaServicos', dados), abt = (rs && rs.abatidas) || []; if (abt.length) { marcarAbatidas(abt); renderTelaAtual(); App.recarregar(true); }
-      md.fechar(); toast(abt.length ? 'Salvo no histórico e ' + (abt.length > 1 ? abt.length + ' ocorrências resolvidas' : 'ocorrência resolvida') + (rs.liberou ? ' · ' + placa + ' liberado' : '') + '.' : oc && !ag ? 'Ocorrência resolvida e lançada no histórico do ' + placa + '.' : ag ? itens.length + ' serviço(s) agendado(s).' : itens.length + (itens.length > 1 ? ' manutenções salvas.' : ' manutenção salva.'));
-      if (!ag) { const pcs = [].concat(...itens.map(i => i.pecas || [])); if (pcs.length) setTimeout(() => pneusDaManutencao(pcs, { placa, km: kmN, data: data.value, oficina: oficina.value.trim(), observacao: obs.value.trim() }), 600); }
-      if (oc && !ag) { oc.status = 'RESOLVIDA'; oc.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); oc.resolvidoPor = GF.nome(); if (op.depois) op.depois(); }
+    const dados = { id: idNota, placa, modo: ag ? 'agendar' : 'realizada', data: data.value, dataPrevista: dataPrev.value, km: kmN, oficina: oficina.value.trim(), notaNum: notaNum.value.trim(), total: ag ? soma : Math.round((soma + pecasNota()) * 100) / 100, criticidade: crit.value, observacao: obs.value.trim(), itens };
+    // some da tela na hora; grava por trás e, se der erro, volta com tudo preenchido
+    if (!ag) dados.maoDeObra = true;
+    if (oc && !ag) dados.ocorrenciaId = oc.id;
+    const resolve = ag ? [] : oc ? [oc.id] : [].concat(...itens.map(i => i.abater || [])), volta = resolverNaTela(resolve);
+    Atras.gravar(md, async () => {
+      renderTelaAtual(); toast(ag ? 'Agendando no ' + placa + '…' : 'Salvando no histórico do ' + placa + '…');
+      if (kmBuscar) { const kd = await kmDoDiaSascar(placa, dados.data, { mudo: true }); if (kd) dados.km = kd.km;
+        setTimeout(() => kd ? toast('KM de ' + fmtData(dados.data) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(dados.data) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 4500); }
+      return apiPost('addNotaServicos', dados, { mudo: true, manter: JSON.stringify(dados).length < 30000 });
+    }, rs => {
+      const abt = (rs && rs.abatidas) || []; if (abt.length) { marcarAbatidas(abt); App.recarregar(true); }
+      renderTelaAtual(); toast(abt.length ? 'Salvo no histórico e ' + (abt.length > 1 ? abt.length + ' ocorrências resolvidas' : 'ocorrência resolvida') + (rs.liberou ? ' · ' + placa + ' liberado' : '') + '.' : oc && !ag ? 'Ocorrência resolvida e lançada no histórico do ' + placa + '.' : ag ? itens.length + ' serviço(s) agendado(s).' : itens.length + (itens.length > 1 ? ' manutenções salvas.' : ' manutenção salva.'));
+      if (!ag) { const pcs = [].concat(...itens.map(i => i.pecas || [])); if (pcs.length) setTimeout(() => pneusDaManutencao(pcs, { placa, km: dados.km, data: dados.data, oficina: dados.oficina, observacao: dados.observacao }), 600); }
+      if (oc && !ag) { marcarAbatidas([oc.id]); oc.status = 'RESOLVIDA'; if (op.depois) op.depois(); }
       if (!ag) execBackground(async () => {      // o que foi feito resolve o agendamento e o aviso daquele serviço
         const lote = [];
         for (const it of itens) {
@@ -962,7 +967,7 @@ function abrirNotaServicos(op) {
         for (let i = 0; i < lote.length; i += 20) await apiLote(lote.slice(i, i + 20));
         sincronizarAlertas(true);
       }, 'Erro ao atualizar os avisos');
-    } catch (e) { salvar.disabled = false; salvar.textContent = t0; mensagem(msg, e.message); }
+    }, e => { volta(); renderTelaAtual(); mensagem(msg, e.message); });
   };
 }
 
@@ -1061,6 +1066,9 @@ function perguntarAbate(placa, data, servicos) {
       ...achadas.map(card), h('p', { class: 'hint', text: 'Abatendo, a ocorrência fica resolvida junto com esta manutenção. Se for outra, ela continua aberta.' }), h('div', { class: 'modal-actions' }, nao, sim)), { aoFechar: () => { if (!feito) { feito = true; ok(null); } } });
   });
 }
+/** Já mostra como resolvidas, antes de o servidor responder. Devolve a função que desfaz (se a gravação falhar). */
+function resolverNaTela(ids) { const l = ((App.dados || {}).ocorrencias || []).filter(o => ids.indexOf(o.id) >= 0).map(o => [o.id, { status: o.status, resolvidoEm: o.resolvidoEm, resolvidoPor: o.resolvidoPor }]); marcarAbatidas(ids);
+  return () => l.forEach(([id, a]) => { const o = ((App.dados || {}).ocorrencias || []).find(x => x.id === id); if (o) Object.assign(o, a); }); }
 /** Depois de gravar: a ocorrência abatida sai da lista na hora. */
 function marcarAbatidas(ids) { const agora = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); ((App.dados || {}).ocorrencias || []).forEach(o => { if (ids.indexOf(o.id) >= 0) { o.status = 'RESOLVIDA'; o.resolvidoEm = agora; o.resolvidoPor = GF.nome(); } }); }
 /** Grava uma manutenção (nova, editada ou agendamento concluído) ou um agendamento: mostra na hora e envia em segundo plano.
@@ -1802,17 +1810,19 @@ function montarCardAgPendente(ag) {
 
 /* A antiga aba Alertas agora vive dentro do quadro de Ordens de serviço (renderOS): esta função só separa o que vai em cada coluna.
    termo = filtro por placa/serviço (já em maiúsculas e sem acento). */
+/** Está numa OS aberta que só tem este item: o cartão da OS já mostra tudo, não repete embaixo. */
+function soNaOS(ref, id) { const o = osDoItem(ref, id); return !!o && osItensDe(o).length === 1; }
 function quadroAlertas(termoLimpo) {
   const bate = t => !termoLimpo || String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(termoLimpo);
   const baseAgs = db.agendamentos.filter(ag => { const tipoMapeado = ag.tipo === 'outro' ? (ag.descricao || 'outro') : ag.tipo; return !db.alertas.some(a => a.placa === ag.placa && normPeca(a.tipo) === normPeca(tipoMapeado) && a.status !== 'resolvido'); })
-    .filter(ag => bate(ag.placa + ' ' + ((ag.tipo === 'outro' && ag.descricao) ? ag.descricao : nomeTipo(ag.tipo))));
-  const baseAlertas = db.alertas.filter(a => a.tipo !== 'Registro de KM' && bate(a.placa + ' ' + nomeTipo(a.tipo)));
+    .filter(ag => !soNaOS('agend', ag.id)).filter(ag => bate(ag.placa + ' ' + ((ag.tipo === 'outro' && ag.descricao) ? ag.descricao : nomeTipo(ag.tipo))));
+  const baseAlertas = db.alertas.filter(a => a.tipo !== 'Registro de KM' && !soNaOS('alerta', a.id) && bate(a.placa + ' ' + nomeTipo(a.tipo)));
   const g = { atrasado: [], pendente: [], andamento: [], resolvido: [] };
   baseAlertas.forEach(a => g[grupoAlerta(a)].push(a));
   // ocorrência marcada como resolvida sem valor: o card dela (com Reabrir) já está na lista; o registro R$ 0 do histórico não repete
   const resolvidos = db.manutencoes.filter(m => m.descricao !== 'Registro de KM' && m.tipo !== 'abastecimento' && !(m.ocorrenciaId && !m.valor))
     .map(m => ({ id: m.id, placa: m.placa, tipo: m.tipo === 'outro' ? m.descricao : m.tipo, status: 'resolvido', dataResolucao: m.data, nome: m.nome })).filter(a => bate(a.placa + ' ' + a.tipo));
-  const todasOcs = ((typeof App !== 'undefined' && App.dados && App.dados.ocorrencias) || []).filter(o => bate(o.placa + ' ' + o.item + ' ' + o.descricao));
+  const todasOcs = ((typeof App !== 'undefined' && App.dados && App.dados.ocorrencias) || []).filter(o => !soNaOS('oc', o.id) && bate(o.placa + ' ' + o.item + ' ' + o.descricao));
   const st = o => String(o.status || '').toUpperCase(), pend = o => osPendenteDaOc(o.id), ordOc = (a, b) => (CRITS[critDe('ocorrencia', a)].n - CRITS[critDe('ocorrencia', b)].n) || String(b.dataAbertura).localeCompare(String(a.dataAbertura));
   const hoje = hojeLocal(), agsAtrasados = baseAgs.filter(ag => ag.dataPrevista && ag.dataPrevista < hoje), agsPendentes = baseAgs.filter(ag => !(ag.dataPrevista && ag.dataPrevista < hoje));
   const atrasados = [...g.atrasado.map(a => ({ html: montarCardAlerta(a), ts: dataCriacaoAlertaTs(a), c: CRITS[critDe('alerta', a)].n })), ...agsAtrasados.map(ag => ({ html: montarCardAgAtrasado(ag), ts: new Date(ag.dataPrevista + 'T00:00:00').getTime(), c: CRITS[critDe('agend', ag)].n }))]
