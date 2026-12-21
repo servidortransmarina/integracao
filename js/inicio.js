@@ -70,11 +70,14 @@ const Inicio = {
         const pc = osAbertas().filter(o => o.status === 'AGUARDANDO_PECA'); if (pc.length && ['master', 'admin'].indexOf(S.perfil) >= 0) add({ nivel: 'warn', sis: 'frota', ic: '🛒', t: pc.length + (pc.length > 1 ? ' OS aguardando peça' : ' OS aguardando peça'), p: pc.slice(0, 3).map(o => o.placa + ': ' + (o.peca || '')).join(' · '), origem: 'Compras', quando: Date.now(), ordem: 2, k: 'os:peca', acao: () => App.abrirAba('ordens') }); }
       { const mm = (d.manutMotorista || []).filter(x => x.status === 'PENDENTE'); if (mm.length) add({ nivel: 'warn', sis: 'frota', ic: '🧾', t: mm.length + (mm.length > 1 ? ' manutenções lançadas por motoristas' : ' manutenção lançada por motorista'), p: 'Confira a nota e aprove para entrar no histórico do caminhão.', origem: 'Manutenção', quando: Date.now(), ordem: 1, k: 'mm:pendentes', acao: () => App.abrirAba('alertas') }); }
       // Alertas agrupados por caminhão e situação (um caminhão com 6 serviços vencidos vira uma linha só)
-      const grupos = {};
+      const grupos = {}, tacSem = [];
       db.alertas.filter(a => a.status !== 'resolvido' && a.tipo !== 'Registro de KM').forEach(a => {
+        const tac = tacografoAviso(a); if (tac && tac.semData) { tacSem.push(a.placa); return; }
+        if (tac) { add({ sis: 'frota', origem: 'Manutenção', nivel: 'warn', ic: '⏱️', t: 'Tacógrafo do ' + a.placa + ' vence em ' + tac.dias + (tac.dias === 1 ? ' dia' : ' dias'), p: 'Marque a aferição antes de ' + fmtData(tac.vence) + '.', quando: dataCriacaoAlertaTs(a), ordem: 2, k: 'tac:' + a.placa, acao: () => irParaAlertas(a.placa) }); return; }
         const g = grupoAlerta(a), k = g + '|' + a.placa; (grupos[k] = grupos[k] || { g, placa: a.placa, nomes: [], ts: 0 });
         grupos[k].nomes.push(nomeTipo(a.tipo)); grupos[k].ts = Math.max(grupos[k].ts, dataCriacaoAlertaTs(a));
       });
+      if (tacSem.length) add({ sis: 'frota', origem: 'Manutenção', nivel: 'warn', ic: '⏱️', t: 'Informe a última aferição do tacógrafo', p: (tacSem.length > 1 ? tacSem.length + ' caminhões sem a data: ' : 'Sem a data: ') + tacSem.slice(0, 4).join(', ') + (tacSem.length > 4 ? '…' : '.'), quando: Date.now(), ordem: 7, k: 'tac:semdata', acao: () => irParaAlertas('tacógrafo') });
       Object.keys(grupos).forEach(k => {
         const x = grupos[k], n = x.nomes.length, lista = x.nomes.slice(0, 3).join(', ') + (n > 3 ? ' e mais ' + (n - 3) : '');
         const base = { sis: 'frota', origem: 'Manutenção', quando: x.ts, acao: () => irParaAlertas(x.placa), k: 'al:' + x.g + ':' + x.placa };

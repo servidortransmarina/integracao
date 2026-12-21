@@ -1,12 +1,34 @@
 /* Leitor de serviços: transforma o que a pessoa digitou ("troca de óleo e filtro", "oleo mot", "alinhamento + balanceamento")
    em uma ou mais manutenções com o tipo certo. O MESMO arquivo roda no site (js/servicos.js) e no Apps Script (Servicos.gs):
    se mudar um, copie para o outro (o teste automático confere que são iguais).
-   Tipos rastreados (zeram o contador de troca): oleo, oleo_caixa, oleo_diferencial, alinhamento, engraxamento. O resto é "outro" + descrição. */
+   Tipos rastreados (zeram o contador de troca): oleo, oleo_caixa, oleo_diferencial, alinhamento, engraxamento, afericao_tacografo. O resto é "outro" + descrição. */
 var Servicos = (function () {
-  var NOMES = { oleo: 'Troca de óleo do motor', oleo_caixa: 'Troca de óleo da caixa', oleo_diferencial: 'Troca de óleo do diferencial', alinhamento: 'Alinhamento', engraxamento: 'Engraxamento' };
+  var NOMES = { oleo: 'Troca de óleo do motor', oleo_caixa: 'Troca de óleo da caixa', oleo_diferencial: 'Troca de óleo do diferencial', alinhamento: 'Alinhamento', engraxamento: 'Engraxamento', afericao_tacografo: 'Aferição do tacógrafo' };
   var PERGUNTA_OLEO = 'Qual óleo? Escreva motor, caixa, diferencial, freio, direção ou embreagem (ex.: "óleo do motor").';
   var PERGUNTA_FILTRO = 'Qual filtro? Escreva de óleo, de combustível, de ar ou separador de água (ex.: "filtro de ar").';
   var PERGUNTA_FILTROS = 'Quais filtros? Escreva cada um, separado por vírgula: filtro de óleo, de combustível, de ar ou separador de água.';
+
+  var PERGUNTA_TACO = 'O que foi feito no tacógrafo? Escreva "aferição do tacógrafo" (a de 2 em 2 anos), "conserto do tacógrafo" ou "disco do tacógrafo".';
+
+  /** O mesmo problema ou serviço escrito de outro jeito dá a mesma chave: "Vazamento" = "Vazamentos", "Freio de mão" = "Freio de estacionamento".
+      Só junta quando as palavras são as mesmas (sem acento, plural, "de/da", ordem) ou o par está em NOMES_IGUAIS: lado, eixo e "de quê" continuam separando.
+      A MESMA regra existe em backend/Util.gs (_chaveProblema_) e site/js/servicos.js (Servicos.chave): se mudar uma, mude a outra (o teste confere). */
+  var NOMES_IGUAIS = [['Freio de mão (estacionamento)', 'Freio de mão', 'Freio de estacionamento', 'Freio estacionário'], ['Limpadores e esguicho', 'Limpadores', 'Limpador de para-brisa'],
+    ['Mangueiras de ar (cavalo/carreta)', 'Mangueira de ar', 'Mangueiras de ar e cabos elétricos (cavalo/carreta)'], ['Cabos elétricos (cavalo/carreta)', 'Cabos elétricos'],
+    ['Tacógrafo (disco/fita e certificado)', 'Tacógrafo'], ['Caixa de marcha', 'Câmbio', 'Caixa de câmbio'], ['Baú', 'Baú / carroceria'], ['Carrinho de transporte', 'Carrinho']], iguais = null;
+  function chaveCrua(t) {
+    var s = String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*outro:\s*/, '')
+      .replace(/\bd['\u2019\u00b4`"\u201d]\s*/g, '').replace(/\bpara[\s-]?(brisa|choque|barro|lama)/g, 'para$1').replace(/[^a-z0-9_]+/g, ' ').trim();
+    var ps = s.split(' ').filter(function (p) { return p && !/^(a|o|as|os|e|de|da|do|das|dos|no|na|nos|nas|em|com|para|p|c|troca|trocar)$/.test(p); }).map(function (p) {
+      if (p.length < 4 || !/s$/.test(p)) return p;
+      return p.replace(/oes$/, 'ao').replace(/([ae])is$/, '$1l').replace(/ois$/, 'ol').replace(/ens$/, 'em').replace(/([rz])es$/, '$1').replace(/([^s])s$/, '$1');
+    });
+    return ps.filter(function (p, i) { return ps.indexOf(p) === i; }).sort().join(' ') || s;
+  }
+  function chave(t) {
+    if (!iguais) { iguais = {}; NOMES_IGUAIS.forEach(function (g) { g.forEach(function (n) { iguais[chaveCrua(n)] = chaveCrua(g[0]); }); }); }
+    var k = chaveCrua(t); return iguais[k] || k;
+  }
 
   function norm(t) {
     return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -50,6 +72,10 @@ var Servicos = (function () {
     if (/\balinha/.test(n)) return { tipo: 'alinhamento', descricao: '' };
     if (/\bbalancea/.test(n)) return { tipo: 'outro', descricao: 'Balanceamento' };
     if (/engrax|\bgraxa\b|lubrificacao (do |de )?chassi/.test(n)) return { tipo: 'engraxamento', descricao: '' };
+    if (/\btacografo/.test(n)) {
+      if (/aferi|certific|verifica|inspe|inmetro|ensaio|metrolog/.test(n)) return { tipo: 'afericao_tacografo', descricao: '' };
+      if (/^(o |do )?tacografos?$/.test(n)) return { erro: PERGUNTA_TACO };
+    }
     if (/\bfiltros?\b/.test(n)) {
       var f = qualFiltro(n);
       if (f) return { tipo: 'outro', descricao: f };
@@ -86,5 +112,5 @@ var Servicos = (function () {
     var vistos = {}; itens = itens.filter(function (x) { var k = x.tipo + '|' + norm(x.descricao); if (vistos[k]) return false; vistos[k] = 1; return true; });
     return { itens: itens };
   }
-  return { ler: ler, partes: partes, norm: norm, NOMES: NOMES };
+  return { ler: ler, partes: partes, norm: norm, chave: chave, NOMES: NOMES };
 })();

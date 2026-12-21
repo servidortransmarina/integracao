@@ -200,7 +200,7 @@ const Motorista = {
       h('span', { class: 'ck-tipo-em', text: emoji }), h('span', { class: 'ck-tipo-tx' }, h('b', { text: tit }), h('small', { text: sub })), h('span', { class: 'ck-tipo-st ' + cls, text: estado }));
     const sel = h('div', { class: 'card ck-tipos' }, h('h2', { text: 'Qual checklist você vai fazer?' }),
       h('div', { class: 'ck-tipo-lista', role: 'radiogroup', 'aria-label': 'Tipo de checklist' },
-        op('DIARIO', '⚡', 'Diário · rápido', '14 itens e 2 fotos · uns 2 minutos', st.hojeFeito ? '✅ feito hoje' : 'fazer hoje', st.hojeFeito ? 'ok' : 'falta'),
+        op('DIARIO', '⚡', 'Diário · rápido', ((((this.d().checklistModelo || {}).diario || {}).itens || []).length || 15) + ' itens e 2 fotos · uns 2 minutos', st.hojeFeito ? '✅ feito hoje' : 'fazer hoje', st.hojeFeito ? 'ok' : 'falta'),
         op('SEMANAL', '🗂️', 'Semanal · completo', 'Todos os itens e fotos · 1 por semana (e já conta como o de hoje)', st.semanaFeita ? '✅ feito esta semana' : 'falta esta semana', st.semanaFeita ? 'ok' : 'falta')),
       !st.semanaFeita && this.tipoCk === 'DIARIO' ? h('p', { class: 'ck-tipo-dica', text: 'Ainda falta o semanal desta semana. Se tiver tempo hoje, faça o completo: ele já vale como o diário.' }) : null);
     const f = this.checklistForm(this.tipoCk); f.prepend(sel); return f;
@@ -482,7 +482,7 @@ const Motorista = {
     const quem = h('input', { type: 'text', maxlength: 60, placeholder: 'Opcional', 'aria-label': 'Quem avisou' }), chave = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
     const campoQuem = sugestoes(quem, () => mots.map(m => ({ v: nomeBonito(m.nome), d: 'motorista' }))), motDe = () => { const k = chave(quem.value), l = k ? mots.filter(m => chave(m.nome) === k) : []; return l.length === 1 ? l[0].id : ''; };
     const km = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Opcional', 'aria-label': 'KM' });
-    const itens = () => Array.from(new Set(this.DEF_ITENS.filter(x => x !== 'Outro').concat((d.ocorrencias || []).map(o => o.item).filter(x => x && !/^Outro/i.test(x) && x !== 'Defeito relatado'))));
+    const itens = () => { const vistos = {}; return this.DEF_ITENS.filter(x => x !== 'Outro').concat((d.ocorrencias || []).map(o => o.item).filter(x => x && !/^Outro/i.test(x) && x !== 'Defeito relatado')).filter(x => { const k = Servicos.chave(x); return vistos[k] ? false : (vistos[k] = true); }); };      // "Vazamento" e "Vazamentos": uma sugestão só
     const env = h('button', { class: 'btn', type: 'button' }), mais = h('button', { class: 'btn secondary ld-mais', type: 'button', text: '+ Outro defeito neste caminhão', onclick: () => { add(); linhas[linhas.length - 1].item.focus(); } });
     const pinta = () => { env.textContent = linhas.length > 1 ? 'Lançar ' + linhas.length + ' defeitos' : 'Lançar defeito'; mais.hidden = linhas.length >= 15; linhas.forEach((l, i) => { l.tit.textContent = 'Defeito ' + (i + 1); l.x.hidden = linhas.length < 2; }); };
     const add = () => {
@@ -515,7 +515,7 @@ const Motorista = {
   /* ---------- MANUTENÇÃO feita pelo motorista (com foto da nota, opcional): só entra no histórico depois da aprovação ---------- */
   manutencao() {
     const d = this.d(), esc = d.escalaHoje, hoje = Motorista.hoje(), placa = this.placaSel(esc ? esc.placa : '');
-    const SUG = ['Engraxamento', 'Troca de óleo do motor', 'Troca de lâmpada', 'Borracharia (conserto de pneu)', 'Troca de pneu', 'Elétrica', 'Freio', 'Mangueira', 'Correia', 'Filtro', 'Lavagem'];
+    const SUG = ['Engraxamento', 'Troca de óleo do motor', 'Troca de lâmpada', 'Borracharia (conserto de pneu)', 'Troca de pneu', 'Elétrica', 'Freio', 'Mangueira', 'Correia', 'Filtro', 'Lavagem', 'Aferição do tacógrafo'];
     const serv = h('input', { type: 'text', maxlength: 80, autocomplete: 'off', placeholder: 'Ex.: Engraxamento, troca de lâmpada…' }), lista = null;
     const data = h('input', { type: 'date', value: hoje, max: hoje }), km = h('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: 'KM do painel' });
     const val = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: 0, placeholder: 'R$ (se pagou)' }), local = h('input', { type: 'text', maxlength: 80, placeholder: 'Oficina, posto, borracharia…' });

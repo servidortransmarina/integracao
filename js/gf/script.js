@@ -4,12 +4,14 @@
 let db = { veiculos: [], manutencoes: [], limites: {}, alertas: [], agendamentos: [], pendentes: [], pneus: [], movPneus: [] };
 let carregando = false;
 
-const TIPOS = { oleo: 'Troca de óleo do motor', alinhamento: 'Alinhamento', oleo_caixa: 'Troca de óleo da caixa', oleo_diferencial: 'Troca de óleo do diferencial', engraxamento: 'Engraxamento' };
-const TIPOS_RASTREADOS = ['oleo', 'alinhamento', 'oleo_caixa', 'oleo_diferencial', 'engraxamento'];
-const LIMITES_PADRAO = { oleo: { modo: 'km_e_meses', km: 15000, meses: 12 }, alinhamento: { modo: 'km_e_meses', km: 20000, meses: 6 }, oleo_caixa: { modo: 'km_e_meses', km: 100000, meses: 24 }, oleo_diferencial: { modo: 'km_e_meses', km: 100000, meses: 24 }, engraxamento: { modo: 'km_e_meses', km: 10000, meses: 15 } };   // engraxamento: o campo "meses" guarda DIAS (ver TEMPO_EM_DIAS)
+const TIPOS = { oleo: 'Troca de óleo do motor', alinhamento: 'Alinhamento', oleo_caixa: 'Troca de óleo da caixa', oleo_diferencial: 'Troca de óleo do diferencial', engraxamento: 'Engraxamento', afericao_tacografo: 'Aferição do tacógrafo' };
+const TIPOS_RASTREADOS = ['oleo', 'alinhamento', 'oleo_caixa', 'oleo_diferencial', 'engraxamento', 'afericao_tacografo'];
+const LIMITES_PADRAO = { oleo: { modo: 'km_e_meses', km: 15000, meses: 12 }, alinhamento: { modo: 'km_e_meses', km: 20000, meses: 6 }, oleo_caixa: { modo: 'km_e_meses', km: 100000, meses: 24 }, oleo_diferencial: { modo: 'km_e_meses', km: 100000, meses: 24 }, engraxamento: { modo: 'km_e_meses', km: 10000, meses: 15 }, afericao_tacografo: { modo: 'meses', km: 0, meses: 24 } };   // engraxamento: o campo "meses" guarda DIAS (ver TEMPO_EM_DIAS)
 const TEMPO_EM_DIAS = ['engraxamento'];      // serviços cujo prazo é contado em dias, não em meses
 const unTempo = tipo => TEMPO_EM_DIAS.includes(tipo) ? 'dias' : 'meses';
-const LABEL_ULTIMA = { oleo: 'Último óleo do motor', alinhamento: 'Último alinhamento', oleo_caixa: 'Último óleo da caixa', oleo_diferencial: 'Último óleo do diferencial', engraxamento: 'Último engraxamento' };
+const LABEL_ULTIMA = { oleo: 'Último óleo do motor', alinhamento: 'Último alinhamento', oleo_caixa: 'Último óleo da caixa', oleo_diferencial: 'Último óleo do diferencial', engraxamento: 'Último engraxamento', afericao_tacografo: 'Última aferição do tacógrafo' };
+const SO_TEMPO = ['afericao_tacografo'];      // vence só por data, nunca por KM
+const AVISAR_ANTES = { afericao_tacografo: 30 };      // dias de antecedência: a aferição precisa ser marcada antes de vencer
 const CACHE_KEY = 'frotaCacheV13';
 
 /** Chamado depois de toda mudança local nos dados: esquece os índices montados (a próxima consulta remonta). */
@@ -174,11 +176,8 @@ function parseNumeroBR(str) {
   return Number(s.replace(/\s/g, '').replace(/\./g, '').replace(',', '.'));
 }
 
-function normPeca(str) {
-  let s = String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, "").replace(/['"´`]/g, "").toLowerCase();
-  s = s.replace(/\b(de|da|do|das|dos|e|p|para|com|sem)\b/g, ' '); 
-  return s.replace(/\s+/g, " ").trim();
-}
+/** Mesmo serviço escrito de outro jeito ("Troca de pneus" / "troca de pneu"): a regra mora em servicos.js. */
+function normPeca(str) { return Servicos.chave(str); }
 
 function atualizarDatalistServicos() {
   const dl = document.getElementById('listaServicos');
@@ -192,7 +191,7 @@ function atualizarDatalistServicos() {
          tiposUnicos.add(t.trim()); 
      }
   });
-  const arr = Array.from(tiposUnicos).sort();
+  const vistos = {}, arr = Array.from(tiposUnicos).filter(t => { const k = normPeca(t); return vistos[k] ? false : (vistos[k] = true); }).sort();
   dl.innerHTML = arr.map(t => `<option value="${t}">`).join('');
 }
 
@@ -354,7 +353,7 @@ function verificarAlerta(placa, tipo) {
   const v = db.veiculos.find(x => x.placa === placa); const kmAtual = v ? v.kmAtual : 0; const hoje = hojeISO();
   let excedKm = false, excedTempo = false;
   if (info.limiteKm !== null && kmAtual >= info.limiteKm) excedKm = true;
-  if (info.limiteData !== null && hoje >= info.limiteData) excedTempo = true;
+  if (info.limiteData !== null && hoje >= (AVISAR_ANTES[tipo] ? addDias(info.limiteData, -AVISAR_ANTES[tipo]) : info.limiteData)) excedTempo = true;
   let deveAlertar = info.cfg.modo === 'km' ? excedKm : (info.cfg.modo === 'meses' ? excedTempo : (excedKm || excedTempo));
   return { deveAlertar, excedKm, excedTempo, info, kmAtual, hoje };
 }
@@ -431,7 +430,7 @@ function renderDetalhe() {
     return txtKm || txtData || '-';
   };
   
-  const cardsTipos = TIPOS_RASTREADOS.map(t => { const ult = ultimaManut(placa, t); return `<div class="kpi"><div class="label">${LABEL_ULTIMA[t]}</div><div class="value" style="font-size:15px;">${ult ? fmtData(ult.data) + ' · ' + fmtKm(ult.km) : 'Sem registro'}</div></div>`; }).join('');
+  const cardsTipos = TIPOS_RASTREADOS.map(t => { const ult = ultimaManut(placa, t); return `<div class="kpi"><div class="label">${LABEL_ULTIMA[t]}</div><div class="value" style="font-size:15px;">${ult ? fmtData(ult.data) + (SO_TEMPO.includes(t) ? '' : ' · ' + fmtKm(ult.km)) : 'Sem registro'}</div></div>`; }).join('');
   const perfil = GF.perfil(); const isAdmin = perfil !== "mecanico";
   const isMercosul = /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(placa); const classePlaca = isMercosul ? 'mercosul' : 'antiga'; const nomeTopo = isMercosul ? 'BRASIL' : 'TRANSMARINA';
 
@@ -491,7 +490,7 @@ function renderDetalhe() {
     ${htmlPendencias}
     ${isAdmin ? montarCardOcorrencias(placa, true) : ''}
     ${isAdmin ? `<div class="grid-cards"><div class="kpi"><div class="label">Total gasto</div><div class="value">${fmtMoeda(total)}</div></div><div class="kpi"><div class="label">Nº manutenções</div><div class="value">${msReais.length}</div></div>${cardsTipos}</div>` : ''}
-    ${isAdmin ? `<div class="card"><h2>Configuração de alertas</h2><div class="alert-config-container">${TIPOS_RASTREADOS.map(tipo => `<div class="limitbox"><div style="font-weight:bold;margin-bottom:8px;">${TIPOS[tipo]}</div><div class="row"><div class="field"><label>Critério</label><select onchange="atualizarCfg('${placa}','${tipo}','modo',this.value)"><option value="km" ${cfg[tipo].modo === 'km' ? 'selected' : ''}>Somente km</option><option value="meses" ${cfg[tipo].modo === 'meses' ? 'selected' : ''}>Somente ${unTempo(tipo)}</option><option value="km_e_meses" ${cfg[tipo].modo === 'km_e_meses' ? 'selected' : ''}>O que vencer primeiro</option></select></div></div><div class="row" style="margin-top:8px;"><div class="field"><label>A cada (km)</label><input type="number" min="0" value="${cfg[tipo].km}" onchange="atualizarCfg('${placa}','${tipo}','km',this.value)"></div><div class="field"><label>A cada (${unTempo(tipo)})</label><input type="number" min="0" value="${cfg[tipo].meses}" onchange="atualizarCfg('${placa}','${tipo}','meses',this.value)"></div></div><div style="margin-top:8px;font-size:12px;color:var(--dim);">Próximo: <b style="color:var(--text)">${proximoLimiteTexto(tipo)}</b></div></div>`).join('')}</div></div>` : ''}
+    ${isAdmin ? `<div class="card"><h2>Configuração de alertas</h2><div class="alert-config-container">${TIPOS_RASTREADOS.map(tipo => `<div class="limitbox"><div style="font-weight:bold;margin-bottom:8px;">${TIPOS[tipo]}</div><div class="row"${SO_TEMPO.includes(tipo) ? ' hidden' : ''}><div class="field"><label>Critério</label><select onchange="atualizarCfg('${placa}','${tipo}','modo',this.value)"><option value="km" ${cfg[tipo].modo === 'km' ? 'selected' : ''}>Somente km</option><option value="meses" ${cfg[tipo].modo === 'meses' ? 'selected' : ''}>Somente ${unTempo(tipo)}</option><option value="km_e_meses" ${cfg[tipo].modo === 'km_e_meses' ? 'selected' : ''}>O que vencer primeiro</option></select></div></div><div class="row" style="margin-top:8px;"><div class="field"${SO_TEMPO.includes(tipo) ? ' hidden' : ''}><label>A cada (km)</label><input type="number" min="0" value="${cfg[tipo].km}" onchange="atualizarCfg('${placa}','${tipo}','km',this.value)"></div><div class="field"><label>A cada (${unTempo(tipo)})</label><input type="number" min="0" value="${cfg[tipo].meses}" onchange="atualizarCfg('${placa}','${tipo}','meses',this.value)"></div></div><div style="margin-top:8px;font-size:12px;color:var(--dim);">Próximo: <b style="color:var(--text)">${proximoLimiteTexto(tipo)}</b></div></div>`).join('')}</div></div>` : ''}
     
     <div class="card">
       <div class="header-tabela"><h2>Histórico</h2><input type="text" id="filtroHistorico" placeholder="🔎 Pesquisar manutenção..." onkeyup="filtrarHistorico()"></div>
@@ -1475,8 +1474,23 @@ function imprimirRelatorioCusto(r, janela) {
 }
 
 /* ================= ABA 4: ALERTAS ================= */
+/** Aferição do tacógrafo: vale a data do certificado (não o dia de hoje nem o KM). Grava no histórico e o próximo aviso conta dela. */
+function informarAfericao(a) {
+  const ult = ultimaManut(a.placa, a.tipo), data = h('input', { type: 'date', max: hojeLocal(), 'aria-label': 'Data da aferição' }), msg = h('div', { class: 'msg' });
+  const salvar = h('button', { class: 'btn', type: 'button', text: 'Salvar', onclick: () => {
+    const d = data.value; if (!d || d > hojeLocal() || d < '2000-01-01') { msg.className = 'msg err'; msg.textContent = !d ? 'Escolha a data que está no certificado.' : 'Confira a data: ela não pode ser no futuro.'; return; }
+    if (ult && d <= ult.data) { msg.className = 'msg err'; msg.textContent = 'Já existe uma aferição de ' + fmtData(ult.data) + '. A nova precisa ser depois dela.'; return; }
+    m.fechar();
+    const registro = { id: gerarId(), placa: a.placa, tipo: a.tipo, descricao: '', km: 0, data: d, valor: 0, observacao: 'Data do certificado', nome: GF.nome() + ' (em ' + dataHoraAtual() + ')' };
+    db.manutencoes.push(registro); db.alertas = db.alertas.filter(x => x.id !== a.id); salvarCache(); renderTelaAtual(); toast('Aferição de ' + fmtData(d) + ' gravada. A próxima vence em ' + fmtData(calcularLimite(a.placa, a.tipo).limiteData) + '.');
+    execBackground(async () => { await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAlerta', { id: a.id })]); sincronizarAlertas(true); renderTelaAtual(); }, 'Erro ao gravar a aferição');
+  } });
+  const m = abrirModal('Tacógrafo · ' + a.placa, h('div', {}, h('p', { class: 'hint', text: 'Informe a data da última aferição, a que está no certificado. Se teve custo, use Lançar manutenção e escreva "aferição do tacógrafo".' }),
+    h('div', { class: 'field' }, h('label', { text: 'Data da aferição' }), data), msg, h('div', { class: 'modal-actions' }, h('button', { class: 'btn secondary', type: 'button', text: 'Cancelar', onclick: () => m.fechar() }), salvar)));
+}
 async function marcarResolvido(id) { 
   const a = db.alertas.find(x => x.id === id); if (!a) return;
+  if (a.tipo === 'afericao_tacografo') return informarAfericao(a);
   const v = db.veiculos.find(x => x.placa === a.placa);
   let kmInformado = await pedirKmCustom('Registrar KM', `Alerta: ${nomeTipo(a.tipo)}\n\nInforme o KM ATUAL do veículo ${a.placa} no momento desta troca:`, v ? v.kmAtual : '');
   if (kmInformado === null) return;
@@ -1612,7 +1626,13 @@ function toggleSecaoAlerta(header, secaoId) {
   const corpo = header.nextElementSibling; const seta = header.querySelector('.alert-secao-seta'); const estavaAberto = corpo.style.display !== 'none';
   corpo.style.display = estavaAberto ? 'none' : 'block'; seta.textContent = estavaAberto ? '▸' : '▾'; estadoAccordions[secaoId] = !estavaAberto; 
 }
-function grupoAlerta(a) { if (a.status === 'resolvido') return 'resolvido'; if (a.status === 'analise') return 'andamento'; const ag = db.agendamentos.find(ag => ag.placa === a.placa && ag.tipo === a.tipo); return (!ag || (ag.dataPrevista && ag.dataPrevista < hojeLocal())) ? 'atrasado' : 'pendente'; }
+/** Aviso do tacógrafo que ainda não venceu: { semData } (ninguém informou a última aferição) ou { vence, dias }. null = não é o caso (vencido, agendado, em andamento, outro serviço). */
+function tacografoAviso(a) {
+  if (a.tipo !== 'afericao_tacografo' || a.status !== 'ativo' || db.agendamentos.some(g => g.placa === a.placa && g.tipo === a.tipo)) return null;
+  const i = calcularLimite(a.placa, a.tipo); if (!i || !i.temUltima) return { semData: true };
+  const hoje = hojeLocal(); return i.limiteData && hoje < i.limiteData ? { vence: i.limiteData, dias: Math.round((new Date(i.limiteData + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / 864e5) } : null;
+}
+function grupoAlerta(a) { if (a.status === 'resolvido') return 'resolvido'; if (a.status === 'analise') return 'andamento'; if (tacografoAviso(a)) return 'pendente'; const ag = db.agendamentos.find(ag => ag.placa === a.placa && ag.tipo === a.tipo); return (!ag || (ag.dataPrevista && ag.dataPrevista < hojeLocal())) ? 'atrasado' : 'pendente'; }
 function dataCriacaoAlertaTs(a) { const p = String(a.id || '').split('_'); if (p.length >= 2) { const ts = parseInt(p[1], 36); if (!isNaN(ts)) return ts; } return Date.now(); }
 
 function dicaAlerta(a, grp) {
@@ -1723,10 +1743,12 @@ function montarCardOcorrencias(placa, soSeTiver) {
 function montarCardAlerta(a) {
   const v = db.veiculos.find(x => x.placa === a.placa), km = v ? fmtKm(v.kmAtual) : '-', grp = grupoAlerta(a);
   const isAdmin = (GF.perfil()) !== "mecanico";
+  const tac = tacografoAviso(a), limT = a.tipo === 'afericao_tacografo' && !tac ? (calcularLimite(a.placa, a.tipo) || {}).limiteData : null;
   let btn = grp === 'resolvido' ? `<button class="btn small secondary" onclick="reativarResolvido('${a.id}')">Reabrir</button>${isAdmin ? `<button class="btn-perigo pequeno" title="Excluir do histórico" onclick="excluirManutencao('${a.id}')">🗑 Excluir</button>` : ''}` :
             grp === 'andamento' ? `<button class="btn small" onclick="marcarResolvido('${a.id}')">Resolvido</button><button class="btn small secondary" onclick="reabrirAlerta('${a.id}')">Voltar</button><button class="btn small secondary" onclick="itemPendente('alerta', '${a.id}')">⏸️ Pendente</button>` :
             `<button class="btn small secondary" onclick="marcarAnalise('${a.id}')">Em andamento</button><button class="btn small" onclick="marcarResolvido('${a.id}')">Resolvido</button>${grp === 'atrasado' ? `<button class="btn small secondary" onclick="itemPendente('alerta', '${a.id}')">⏸️ Pendente</button>` : ''}`;
-  return `<div class="alert-card ${grp}" title="${escAttr(dicaAlerta(a, grp))}"><div class="alert-info"><div class="alert-title">${placaClicavel(a.placa)} ${nomeTipo(a.tipo)}</div><div class="alert-sub">Km: ${km}</div>${grp === 'resolvido' ? '' : `<div class="alert-crit">${chipCrit('alerta', a, 'alerta')}${tagClasse('PREV')}${tagOsItem('alerta', a.id)}</div>`}</div><div class="alert-actions">${btn}</div></div>`;
+  if (tac && tac.semData) btn = `<button class="btn small" onclick="marcarResolvido('${a.id}')">📅 Informar a data</button>`;
+  return `<div class="alert-card ${grp}" title="${escAttr(dicaAlerta(a, grp))}"><div class="alert-info"><div class="alert-title">${placaClicavel(a.placa)} ${nomeTipo(a.tipo)}</div><div class="alert-sub">${tac && tac.semData ? 'Falta a data da última aferição' : tac ? 'Vence em ' + fmtData(tac.vence) + ' (' + tac.dias + (tac.dias === 1 ? ' dia)' : ' dias)') : limT ? 'Validade: ' + fmtData(limT) : 'Km: ' + km}</div>${grp === 'resolvido' ? '' : `<div class="alert-crit">${chipCrit('alerta', a, 'alerta')}${tagClasse('PREV')}${tagOsItem('alerta', a.id)}</div>`}</div><div class="alert-actions">${btn}</div></div>`;
 }
 
 /** Peças previstas no agendamento, com o que falta comprar (estoque de agora). */
