@@ -310,21 +310,25 @@ const Almox = {
     const linhas = h('div', { class: 'ax-ent-linhas' }), tot = h('div', { class: 'ax-ent-tot' }), msg = h('div', { class: 'msg' }), ok = h('button', { type: 'button', class: 'btn', text: 'Dar entrada' });
     const rows = [], podeCam = App.sistemasDoPerfil().some(x => x.chave === 'manutencao'), placas = podeCam ? ((typeof db !== 'undefined' && db.veiculos.length && db.veiculos) || App.dados.veiculos || []).map(v => v.placa).sort() : [];
     const somar = () => {
-      const t = rows.reduce((s, r) => s + (r.q() * r.v() || 0), 0), por = {}; rows.forEach(r => { const k = r.dest.value; por[k] = (por[k] || 0) + (r.q() * r.v() || 0); });
+      const t = rows.reduce((s, r) => s + (r.q() * r.v() || 0), 0), por = {}, soma = (k, v) => { por[k] = (por[k] || 0) + (v || 0); }; rows.forEach(r => { const u = r.u(), q = r.q(); soma(r.dest.value, u * r.v()); if (u < q) soma('', (q - u) * r.v()); });
       const ks = Object.keys(por), cam = ks.filter(Boolean); limpar(tot);
-      tot.append(h('div', { text: 'Total da compra: ' + this.moeda(t) }), cam.length ? h('small', { text: (ks.length > 1 ? ks.sort().map(k => (k || 'Estoque') + ' ' + this.moeda(por[k])).join(' · ') + '. ' : '') + 'O que vai para caminhão entra no histórico e no custo dele, e não fica no estoque.' }) : '');
+      tot.append(h('div', { text: 'Total da compra: ' + this.moeda(t) }), cam.length ? h('small', { text: (ks.length > 1 ? ks.sort().map(k => (k || 'Estoque') + ' ' + this.moeda(por[k])).join(' · ') + '. ' : '') + 'O que foi usado entra no histórico e no custo do caminhão.' }) : '');
       ok.textContent = !cam.length ? 'Dar entrada' : ks.length === 1 ? 'Lançar no ' + cam[0] : 'Salvar compra';
     };
     const nova = () => {
-      const peca = this.txt({ maxlength: 80, placeholder: 'Peça', 'aria-label': 'Peça' }), ex = this.extrasNova(), qtd = this.txt({ inputmode: 'decimal', placeholder: 'Quantidade', 'aria-label': 'Quantidade' });
+      const peca = this.txt({ maxlength: 80, placeholder: 'Peça', 'aria-label': 'Peça' }), ex = this.extrasNova(), qtd = this.txt({ inputmode: 'decimal', placeholder: 'Comprou', 'aria-label': 'Comprou quantas' }), us = this.txt({ inputmode: 'decimal', placeholder: 'todas', 'aria-label': 'Usou quantas' });
       const vu = this.txt({ inputmode: 'decimal', placeholder: 'R$ de UMA unidade', 'aria-label': 'Valor por unidade' }), sub = h('span', { class: 'ax-sub' }), aviso = h('div', { class: 'ax-aviso', hidden: true });
       const dest = h('select', { 'aria-label': 'Vai para' }, h('option', { value: '', text: 'Estoque' }), placas.map(p => h('option', { value: p, text: p })));
       const ant = rows[rows.length - 1], ini = ant ? ant.dest.value : op.placa || ''; if (placas.indexOf(ini) >= 0) dest.value = ini;      // segue o destino da peça de cima
       const x = h('button', { type: 'button', class: 'ax-x', 'aria-label': 'Tirar esta peça', text: '✕' });
-      const r = { peca, ex, dest, q: () => this.valor(qtd.value), v: () => this.valor(vu.value), aviso, ok: true };
-      const checar = () => { ex.mostrar(peca.value.trim().length > 1 && !this.porNome(peca.value)); sub.textContent = r.q() > 0 && r.v() >= 0 ? '= ' + this.moeda(r.q() * r.v()) : ''; const p = this.porNome(peca.value), c = p ? this.checarPreco(p, r.v(), r.q()) : null; r.ok = !c; this.mostrarAviso(aviso, c, vu, () => { checar(); somar(); }); somar(); };
-      [peca, qtd, vu].forEach(i => i.addEventListener('input', checar)); dest.addEventListener('change', somar);
-      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), sub, x, ex.el, aviso); rows.push(r); linhas.append(el);
+      const usaEl = h('label', { class: 'ax-ent-usou' }, h('span', { text: 'Usou' }), us), info = h('div', { class: 'ax-ent-info', hidden: true });
+      /* usou em branco = todas */
+      const r = { peca, ex, dest, us, u: () => (dest.value && us.value.trim() ? this.valor(us.value) : this.valor(qtd.value)), q: () => this.valor(qtd.value), v: () => this.valor(vu.value), aviso, ok: true };
+      const partir = () => { const q = r.q(), u = r.u(), pl = dest.value; el.classList.toggle('cam', !!pl); us.disabled = !pl; const mais = pl && u > q; info.hidden = !(pl && q > 0 && u > 0 && u !== q); info.classList.toggle('ruim', !!mais);
+        info.textContent = info.hidden ? '' : mais ? 'Usou mais do que comprou.' : this.num(u) + ' no ' + pl + ' e ' + this.num(Math.round((q - u) * 1000) / 1000) + ' no estoque.'; };
+      const checar = () => { partir(); ex.mostrar(peca.value.trim().length > 1 && !this.porNome(peca.value)); sub.textContent = r.q() > 0 && r.v() >= 0 ? '= ' + this.moeda(r.q() * r.v()) : ''; const p = this.porNome(peca.value), c = p ? this.checarPreco(p, r.v(), r.q()) : null; r.ok = !c; this.mostrarAviso(aviso, c, vu, () => { checar(); somar(); }); somar(); };
+      [peca, qtd, vu, us].forEach(i => i.addEventListener('input', checar)); dest.addEventListener('change', () => { if (!dest.value) us.value = ''; checar(); });
+      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), usaEl, sub, x, info, ex.el, aviso); usaEl.hidden = !placas.length; partir(); rows.push(r); linhas.append(el);
       x.onclick = () => { if (rows.length === 1) return; rows.splice(rows.indexOf(r), 1); el.remove(); somar(); };
       vu.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nova().focus(); } });
       somar(); return peca;
@@ -332,7 +336,7 @@ const Almox = {
     nova();
     const el = h('div', { class: 'ax-form' },
       h('div', { class: 'row' }, this.campo('Data', data), this.campo('Onde comprou *', this.ac(forn, () => this.fonteForn())), this.campo('Nº da nota', nota)),
-      h('div', { class: 'ax-ent-cab' }, h('span', { text: 'Peça' }), h('span', { text: 'Qtd' }), h('span', { text: 'Valor de UMA unidade' }), h('span', { text: placas.length ? 'Vai para' : '' })),
+      h('div', { class: 'ax-ent-cab' }, h('span', { text: 'Peça' }), h('span', { text: 'Comprou' }), h('span', { text: 'Valor de UMA' }), h('span', { text: placas.length ? 'Vai para' : '' }), h('span', { text: placas.length ? 'Usou' : '' })),
       linhas, h('button', { type: 'button', class: 'btn secondary small', text: '＋ Outra peça', onclick: () => nova().focus() }), tot, msg, h('div', { class: 'modal-actions' }, ok));
     ok.onclick = async () => {
       mensagem(msg, '');
@@ -343,19 +347,21 @@ const Almox = {
         if (nomeP.length < 2) { mensagem(msg, 'Diga o nome de cada peça.'); return r.peca.focus(); }
         if (!(r.q() > 0)) { mensagem(msg, 'Quantidade de "' + nomeP + '" inválida.'); return r.peca.focus(); }
         if (isNaN(r.v()) || r.v() < 0) { mensagem(msg, 'Valor de "' + nomeP + '" inválido.'); return r.peca.focus(); }
+        const usou = r.u(); if (!(usou > 0)) { mensagem(msg, 'Quantas "' + nomeP + '" usou no caminhão? Se não usou nenhuma, escolha Estoque.'); return r.us.focus(); }
+        if (usou > r.q()) { mensagem(msg, 'Usou mais "' + nomeP + '" do que comprou.'); return r.us.focus(); }
         const p = this.porNome(nomeP), it = p ? { pecaId: p.id, quantidade: r.q(), valorUnit: r.v() } : Object.assign({ nome: nomeP, quantidade: r.q(), valorUnit: r.v() }, r.ex.dados()), pl = r.dest.value;
-        if (pl) { it.placa = pl; (pcs[pl] = pcs[pl] || []).push(Object.assign({}, it, { nome: p ? p.nome : nomeP, qtd: it.quantidade, origem: 'compra', fornecedor: forn.value.trim() })); }
+        if (pl) { it.placa = pl; if (usou < r.q()) it.usou = usou; (pcs[pl] = pcs[pl] || []).push(Object.assign({}, it, { nome: p ? p.nome : nomeP, qtd: usou, qtdComprada: it.quantidade, origem: 'compra', fornecedor: forn.value.trim() })); }
         itens.push(it);
       }
       if (!itens.length) { mensagem(msg, 'Coloque pelo menos uma peça.'); return; }
       if (rows.some(r => !r.ok) && !(await confirmarCustom('Preço fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
-      const dia = data.value || this.hoje(), cam = Object.keys(pcs), abater = {}, noEst = itens.filter(it => !it.placa).length;
+      const dia = data.value || this.hoje(), cam = Object.keys(pcs), abater = {}, noEst = itens.filter(it => !it.placa || it.usou).length;
       for (const pl of cam) { const tx = pcs[pl].map(x => x.nome).join(' , '), ab = await perguntarAbate(pl, dia, [{ tipo: 'outro', nome: tx, texto: tx }]); if (!ab) return; if (ab[0].length) abater[pl] = ab[0]; }
       const todas = [].concat(...cam.map(pl => abater[pl] || [])), volta = resolverNaTela(todas);
       Atras.gravar(md, () => { toast('Salvando a compra…'); return API.chamar(op.acao || 'almoxEntrada', { id: idCompra, data: dia, fornecedor: forn.value.trim(), notaNum: nota.value.trim(), itens, abater }, { mudo: true, manter: true }); }, r => {
         if (todas.length) marcarAbatidas(todas);
         if (!r.patch || todas.length) App.recarregar(true); if (typeof renderTelaAtual === 'function' && cam.length) renderTelaAtual();
-        toast((cam.length ? 'Peças no histórico do ' + cam.join(', ') + (noEst ? ' e ' + noEst + ' no estoque' : '') : itens.length + (itens.length > 1 ? ' peças entraram' : ' peça entrou') + ' no estoque') + (todas.length ? ' · ocorrência resolvida' : '') + '.');
+        toast((cam.length ? 'Peças no histórico do ' + cam.join(', ') + (noEst ? ' e o resto no estoque' : '') : itens.length + (itens.length > 1 ? ' peças entraram' : ' peça entrou') + ' no estoque') + (todas.length ? ' · ocorrência resolvida' : '') + '.');
         const pn = cam.find(pl => pcs[pl].some(x => /\bpneus?\b/i.test(x.nome))); if (pn) setTimeout(() => pneusDaManutencao(pcs[pn], { placa: pn, km: 0, data: dia, oficina: forn.value.trim(), observacao: '' }), 600);
       }, e => { volta(); mensagem(msg, e.message); });
     };

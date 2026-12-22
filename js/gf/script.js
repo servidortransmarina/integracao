@@ -674,10 +674,10 @@ function pneusDaManutencao(pecas, m) {
   const nomeDe = l => (l.pecaId && typeof Almox !== 'undefined' && Almox.porId(l.pecaId) ? Almox.porId(l.pecaId).nome : l.nome) || '';
   const pn = pecas.filter(l => /\bpneus?\b/i.test(nomeDe(l)) || /pneu/i.test(String(l.categoria || '')));
   if (!pn.length) return;
-  const novos = pn.filter(l => l.origem !== 'estoque'), qtd = novos.reduce((t, l) => t + Math.round(Number(l.qtdComprada) || Number(l.qtd) || 1), 0);
+  const novos = pn.filter(l => l.origem !== 'estoque'), qtd = novos.reduce((t, l) => t + Math.round(Number(l.qtdComprada) || Number(l.qtd) || 1), 0), usados = Math.min(qtd, novos.reduce((t, l) => t + Math.round(Number(l.qtd) || 1), 0));
   if (!novos.length) { toast('🛞 Pneu saiu do almoxarifado: monte-o no ' + m.placa + ' em Pneus, para o controle de km.'); return; }
   const txt = [nomeDe(novos[0]), m.observacao].join(' '), med = (txt.match(/\b(\d{3}\s*\/\s*\d{2}\s*R?\s*\d{2}(?:[.,]5)?)\b/i) || txt.match(/\b(\d{3}\s*\/\s*\d{2})\b/) || [])[1] || '';
-  abrirModalPneu(null, { quantidade: Math.min(50, qtd), marca: novos[0].marca || '', medida: med.replace(/\s+/g, ''), obs: 'Manutenção de ' + fmtData(m.data) + (m.oficina ? ' · ' + m.oficina : ''),
+  abrirModalPneu(null, { quantidade: Math.min(50, qtd), usados, marca: novos[0].marca || '', medida: med.replace(/\s+/g, ''), obs: 'Manutenção de ' + fmtData(m.data) + (m.oficina ? ' · ' + m.oficina : ''),
     placa: m.placa, km: m.km, aviso: '🛞 ' + qtd + (qtd > 1 ? ' pneus vieram' : ' pneu veio') + ' da manutenção do ' + m.placa + '. Confira marca, medida e posição e salve: assim ' + (qtd > 1 ? 'eles entram' : 'ele entra') + ' no controle de pneus sem lançar de novo.' });
 }
 /** Lojas e oficinas já usadas (manutenções, notas e compras do almoxarifado), para as sugestões ao digitar. */

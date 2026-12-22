@@ -1052,12 +1052,13 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-preco{border:1px solid var(--border);border-radius:10px;padding:7px 10px;display:flex;flex-direction:column;font-size:12px;color:var(--dim)}
 .ax-preco b{font-size:15px;color:var(--text)}.ax-preco.fora{border-color:#f5b971;background:#fff8ec}.ax-preco em{color:#a15c00;font-style:normal;font-weight:700}
 .ax-dif{min-height:20px;margin:2px 0 8px;font-weight:600}.ax-dif.neg{color:#b45309}.ax-dif.pos{color:#047857}
-.ax-ent-cab,.ax-ent-lin{display:grid;grid-template-columns:minmax(0,1fr) 80px 130px 130px 100px 34px;gap:8px;align-items:center}
+.ax-ent-cab,.ax-ent-lin{display:grid;grid-template-columns:minmax(0,1fr) 78px 118px 122px 74px 100px 34px;gap:8px;align-items:center}
 .ax-ent-cab{font-size:12px;color:var(--dim);font-weight:600;margin:10px 0 4px}
 .ax-ent-lin{margin-bottom:8px}.ax-ent-lin .ax-aviso,.ax-ent-lin .ax-nova{grid-column:1/-1}
 .ax-sub{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .ax-ent-tot{font-weight:700;margin:10px 0;text-align:right}.ax-ent-tot small{display:block;font-weight:500;color:var(--dim);margin-top:3px}
-.ax-ent-dest span{display:none}.ax-ent-dest[hidden]{display:block;visibility:hidden}.ax-ent-dest select{width:100%;padding:9px 8px;border:1px solid var(--border);border-radius:9px;font-size:14px;background:#fff}
+.ax-ent-dest span,.ax-ent-usou span{display:none}.ax-ent-dest[hidden],.ax-ent-usou[hidden],.ax-ent-lin:not(.cam) .ax-ent-usou{display:block;visibility:hidden}.ax-ent-usou input{width:100%}
+.ax-ent-lin .ax-ent-info{grid-column:1/-1;font-size:13px;color:#047857;font-weight:600}.ax-ent-lin .ax-ent-info.ruim{color:#b91c1c}.ax-ent-dest select{width:100%;padding:9px 8px;border:1px solid var(--border);border-radius:9px;font-size:14px;background:#fff}
 .nt-abas{display:flex;gap:4px;padding:4px;margin:0 0 14px;background:#eceef3;border-radius:12px}
 .nt-abas button{flex:1;border:0;background:transparent;padding:10px 8px;border-radius:9px;font-size:14px;font-weight:700;color:#4b5563;cursor:pointer}
 .nt-abas button.on{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(17,24,39,.14)}
@@ -1100,8 +1101,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
   .ax-form>.row{gap:10px}.ax-ent-linhas{margin-top:12px}
   .ax-ent-lin{grid-template-columns:1fr 1fr 34px;border:1px solid var(--border);border-radius:10px;padding:8px}
   .ax-ent-lin>:nth-child(1){grid-column:1/3;grid-row:1}.ax-ent-lin>:nth-child(2){grid-column:1;grid-row:2}.ax-ent-lin>:nth-child(3){grid-column:2/4;grid-row:2}
-  .ax-ent-lin>.ax-ent-dest{grid-column:1/-1;grid-row:3;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}.ax-ent-lin>.ax-ent-dest[hidden]{display:none}.ax-ent-lin>.ax-ent-dest span{display:inline;white-space:nowrap}
-  .ax-ent-lin>.ax-sub{grid-column:1/-1;grid-row:4}.ax-ent-lin>.ax-sub:empty{display:none}.ax-ent-lin>.ax-x{grid-column:3;grid-row:1}.ax-ent-lin>.ax-aviso{grid-row:6}.ax-ent-lin>.ax-nova{grid-row:5}
+  .ax-ent-lin>.ax-ent-dest{grid-column:1/-1;grid-row:3}.ax-ent-lin.cam>.ax-ent-dest{grid-column:1}.ax-ent-lin>.ax-ent-usou{grid-column:2/4;grid-row:3}.ax-ent-lin:not(.cam)>.ax-ent-usou,.ax-ent-lin>.ax-ent-dest[hidden]{display:none}
+  .ax-ent-lin>label span{display:block;font-size:12px;font-weight:600;color:var(--dim);margin-bottom:3px}
+  .ax-ent-lin>.ax-ent-info{grid-row:5}.ax-ent-lin>.ax-sub{grid-column:1/-1;grid-row:4}.ax-ent-lin>.ax-sub:empty{display:none}.ax-ent-lin>.ax-x{grid-column:3;grid-row:1}.ax-ent-lin>.ax-aviso{grid-row:7}.ax-ent-lin>.ax-nova{grid-row:6}
   .ax-form .row{flex-direction:column;align-items:stretch;gap:0}
   .ax-ed-compra{grid-template-columns:1fr 1fr}.ax-ed-compra .ax-ed-forn{grid-column:1/-1;order:-1}
   .ax-seg button{font-size:12px;padding:8px 2px}
@@ -1262,12 +1264,14 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-ac-lista{min-width:190px}
 
 /* Cadastro de pneus em lote: uma linha por pneu (código previsto, onde está, posição, KM) */
-.pn-dest{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
-.pn-dest-l{display:grid;grid-template-columns:70px minmax(0,1fr);gap:6px;align-items:center;padding:6px 8px;border:1px solid var(--border);border-radius:9px;background:#fafbfc}
-.pn-dest-l.monta{grid-template-columns:70px minmax(0,1.4fr) minmax(0,1fr)}.pn-dest-l.monta select:first-of-type{grid-column:2/4}.pn-dest-l.monta select:nth-of-type(2){grid-column:2}.pn-dest-l.monta input{grid-column:3}
-.pn-dest-c{font-size:13px;color:#173a57}
-.pn-dest-l select,.pn-dest-l input{width:100%;min-width:0;padding:7px 8px;font-size:14px}
-@media (max-width:600px){.pn-dest-l.monta{grid-template-columns:70px minmax(0,1fr)}.pn-dest-l.monta select:first-of-type,.pn-dest-l.monta select:nth-of-type(2),.pn-dest-l.monta input{grid-column:2}}
+.pn-dest{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.pn-g{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:#fafbfc}
+.pn-g label>span{display:block;font-size:12px;font-weight:600;color:var(--dim);margin-bottom:4px}.pn-g select,.pn-g input{width:100%;min-width:0}
+.pn-g-n{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pn-g-n[hidden]{display:none}
+.pn-pos{display:grid;gap:6px}.pn-pos:empty{display:none}
+.pn-pos-l{display:flex;align-items:center;gap:8px}.pn-pos-l b{font-size:13px;color:#173a57;white-space:nowrap}.pn-pos-l select{padding:7px 8px;font-size:14px}
+.pn-sobra{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;margin-top:8px;font-size:13px;font-weight:600;color:#047857}.pn-sobra .ruim{color:#b91c1c}
+.pn-edit{border:0;background:transparent;padding:4px 6px;font-size:14px;cursor:pointer;border-radius:7px}.pn-edit:hover{background:#eceef3}
 .pn-aviso{margin-top:10px;padding:10px 12px;border-radius:10px;background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.4}
 
 /* modo motorista (quem é ADM e também dirige) */

@@ -9,9 +9,12 @@
 /* ---------- AJUSTES ---------- */
 // Vida útil usada para a cor do pneu: verde (novo) até preto (último uso).
 const PNEUS_CFG = {
-  kmPorVida: 80000,     // km que cada vida (novo ou recapado) deve durar
+  // KM que cada vida (novo ou recapado) deve durar e com quantos KM de antecedência avisar: o master muda na tela de Pneus (aba Limites, placa "PNEUS")
+  get kmPorVida() { return pneusLimite('troca') || 80000; },
+  get kmAviso() { const a = pneusLimite('aviso'); return a == null ? 10000 : a; },
   maxRecapagens: 2      // recapagens permitidas; depois disso o pneu fica preto
 };
+function pneusLimite(tipo) { const l = ((db && db.limites && db.limites.PNEUS) || {})[tipo]; return l ? Number(l.km) || 0 : null; }
 const ESCALA_DESGASTE = [            // fração de uso -> cor (RGB)
   [0.00, [34, 197, 94]],             // verde: novo
   [0.30, [163, 201, 40]],
@@ -190,6 +193,39 @@ function trocaPrevista(p) {
   const depois = r < max ? `depois: ${r + 1}ª recapagem, de ${max} possíveis` : 'última vida: depois, descarte';
   return { falta, html: `aos ${fmtKm(PNEUS_CFG.kmPorVida)} nesta vida · ` + (falta > 0 ? `faltam <b>${fmtKm(falta)}</b>` : `<b class="pn-passou">passou ${fmtKm(-falta)}</b>`) + ` <span class="pn-dim">(${depois})</span>` };
 }
+/** Pneus rodando que passaram do KM de troca ou estão perto dele, juntos por caminhão, do mais urgente para o menos. O estepe fica de fora: não está rodando. */
+function pneusParaTrocar() {
+  const g = {};
+  (db.pneus || []).forEach(p => {
+    if (p.status !== 'montado' || p.posicao === 'ES' || !db.veiculos.some(v => v.placa === p.placa)) return;
+    const falta = trocaPrevista(p).falta; if (falta > PNEUS_CFG.kmAviso) return;
+    (g[p.placa] = g[p.placa] || []).push({ p, falta, pos: nomePosicao(p.placa, p.posicao) });
+  });
+  return Object.keys(g).sort(porPlacaTxt).map(placa => { const l = g[placa].sort((a, b) => a.falta - b.falta); return { placa, l, passou: l.filter(x => x.falta <= 0).length }; });
+}
+const porPlacaTxt = (a, b) => a.localeCompare(b);
+function pneusVer(placa, pos) { pneusPlaca = placa; pneusPosSel = pos; App.abrirAba('pneus'); }
+/** Master: de quantos em quantos KM trocar o pneu e quando avisar na tela inicial. */
+function pneusEditarCfg() {
+  const n = v => Number(v).toLocaleString('pt-BR'), mk = (id, v) => h('input', { id, type: 'text', inputmode: 'numeric', autocomplete: 'off', value: n(v) });
+  const troca = mk('pcTroca', PNEUS_CFG.kmPorVida), aviso = mk('pcAviso', PNEUS_CFG.kmAviso), msg = h('div', { class: 'msg' }), ok = h('button', { type: 'button', class: 'btn', text: 'Salvar' });
+  const md = abrirModal('Troca de pneus', h('div', {},
+    h('div', { class: 'field' }, h('label', { for: 'pcTroca', text: 'Trocar o pneu a cada (km)' }), troca),
+    h('div', { class: 'field', style: 'margin-top:12px' }, h('label', { for: 'pcAviso', text: 'Avisar quando faltarem (km)' }), aviso),
+    h('p', { class: 'pn-dim', style: 'margin:10px 0 0;font-size:13px', text: 'Vale para todos os pneus. A contagem recomeça a cada recapagem.' }), msg, h('div', { class: 'modal-actions' }, ok)));
+  ok.onclick = async () => {
+    const t = parseNumeroBR(troca.value), a = parseNumeroBR(aviso.value); mensagem(msg, '');
+    if (!(t >= 1000)) { mensagem(msg, 'Digite o KM de troca. Ex.: 80.000'); return troca.focus(); }
+    if (isNaN(a) || a < 0 || a >= t) { mensagem(msg, 'O aviso precisa ser menor que o KM de troca.'); return aviso.focus(); }
+    ok.disabled = true;
+    try {
+      const r = await API.chamar('salvarPneusCfg', { troca: t, aviso: a });
+      App.dados.limites = (App.dados.limites || []).filter(l => String(l.placa) !== 'PNEUS').concat(r.limites);
+      db.limites.PNEUS = {}; r.limites.forEach(l => { db.limites.PNEUS[l.tipo] = { modo: 'km', km: l.km, meses: 0 }; });
+      salvarCache(); App.guardarLocal(); md.fechar(); renderPneus(); toast('Troca de pneus a cada ' + n(t) + ' km.');
+    } catch (e) { ok.disabled = false; mensagem(msg, e.message); }
+  };
+}
 function rotuloVida(p) { const r = p.recapagens || 0; return r === 0 ? 'Novo (1ª vida)' : `${r}ª recapagem (${r + 1}ª vida)`; }
 function swatchPneu(p) { return `<span class="pn-swatch" style="background:${rgbCss(corDesgaste(pneuDesgaste(p)))}"></span>`; }
 function textoPneu(p) { return [p.marca, p.modelo, p.medida].filter(Boolean).join(' · ') || '-'; }
@@ -241,7 +277,8 @@ function renderPneus() {
     `<div class="pn-resumo-item"><b>${montados}/${m.posicoes.length}</b><span>pneus montados</span></div>` +
     `<div class="pn-resumo-item"><b>${estoque}</b><span>em estoque</span></div>` +
     `<div class="pn-resumo-item"><b>${rec}</b><span>na recapagem</span></div>` +
-    `<div class="pn-resumo-item"><b>${fmtKm(v.kmAtual)}</b><span>KM do caminhão (Sascar)</span></div>`;
+    `<div class="pn-resumo-item"><b>${fmtKm(v.kmAtual)}</b><span>KM do caminhão (Sascar)</span></div>` +
+    `<div class="pn-resumo-item"><b>${fmtKm(PNEUS_CFG.kmPorVida)}${App.sessao.perfil === 'master' && !App.sessao.chefe ? ' <button type="button" class="pn-edit" onclick="pneusEditarCfg()" aria-label="Mudar o KM de troca" title="Mudar o KM de troca">✏️</button>' : ''}</b><span>troca do pneu</span></div>`;
   document.getElementById('pneusModeloInfo').textContent =
     (ficha ? ficha.desc : m.nome) + ' · modelo 3D: ' + m.chave + (m.ilustrativo ? ' · corpo 3D ilustrativo (modelo próprio ainda não criado)' : '') + (m.nota ? ' · ' + m.nota : '');
 
@@ -502,13 +539,12 @@ function abrirModalPneu(codigo, pre) {
   { const mont = !!(p && p.status === 'montado'), v = mont ? db.veiculos.find(x => x.placa === p.placa) : null;
     document.getElementById('pnKmMontWrap').style.display = mont ? '' : 'none'; set('pnKmMont', mont && p.kmMontagem ? Number(p.kmMontagem).toLocaleString('pt-BR') : '');
     document.getElementById('pnKmMontDica').textContent = mont ? 'Montado em ' + p.placa + ' (' + p.posicao + '). Corrija se foi montado com o KM errado.' + (v && v.kmAtual ? ' KM atual do caminhão: ' + Number(v.kmAtual).toLocaleString('pt-BR') + '.' : '') : ''; }
-  pnDestinosLinhas = []; pnDestinosMontar();
+  pnDestinosZerar();
   // vindo de uma manutenção: já preenchido e todos montados no caminhão dela (dá para trocar)
   const av = document.getElementById('pnAviso'); av.hidden = !(pre && pre.aviso); av.textContent = pre && pre.aviso || '';
   if (pre) {
-    set('pnQtd', pre.quantidade || 1); set('pnMarca', pre.marca || ''); set('pnMedida', pre.medida || ''); set('pnObs', pre.obs || ''); pnDestinosMontar();
-    if (pre.placa && db.veiculos.some(v => v.placa === pre.placa)) { pnDestinosLinhas.forEach(r => { r.placa.value = pre.placa; r.km.value = pre.km > 0 ? Number(pre.km).toLocaleString('pt-BR') : ''; }); pnDestinosPosicoes();
-      if (!pre.km) pnDestinosLinhas.forEach(r => { const v = db.veiculos.find(x => x.placa === pre.placa); r.km.value = v && v.kmAtual > 0 ? Number(v.kmAtual).toLocaleString('pt-BR') : ''; }); }
+    set('pnQtd', pre.quantidade || 1); set('pnMarca', pre.marca || ''); set('pnMedida', pre.medida || ''); set('pnObs', pre.obs || '');
+    pnDestinosZerar(pre.placa && db.veiculos.some(v => v.placa === pre.placa) ? { placa: pre.placa, n: pre.usados || pre.quantidade || 1, km: pre.km } : null);
   }
   openModal('modalPneu');
 }
@@ -521,37 +557,45 @@ function pnCodigosPrevistos(qtd, base) {
   for (let k = 1; k <= qtd; k++) { let c; do { c = 'P-' + String(++seq).padStart(4, '0'); } while (tem(c)); out.push(c); }
   return out;
 }
-/* Uma linha por pneu: o código que ele vai ganhar, onde está (estoque ou caminhão), a posição e o KM do caminhão. */
-let pnDestinosLinhas = [];
+/* Comprou X, usou Y em tal caminhão: só os usados pedem a posição, o resto fica no estoque.
+   Um grupo por caminhão (quase sempre um só). */
+let pnGrupos = [];
+const pnQtdComprada = () => Math.max(1, Math.min(50, parseInt(document.getElementById('pnQtd').value, 10) || 1));
+const pnUsados = g => (g.placa.value ? Math.max(0, parseInt(g.n.value, 10) || 0) : 0);
+function pnDestinosZerar(d) { pnGrupos = []; limpar(document.getElementById('pnDestinos')); pnGrupoNovo(d); }
+function pnGrupoNovo(d) {
+  d = d || {};
+  const kmDe = pl => { const v = db.veiculos.find(x => x.placa === pl); return v && v.kmAtual > 0 ? Number(v.kmAtual).toLocaleString('pt-BR') : ''; };
+  const placa = h('select', { 'aria-label': 'Em qual caminhão' }, h('option', { value: '', text: 'Nenhum: tudo no estoque' }), db.veiculos.map(v => h('option', { value: v.placa, text: v.placa })));
+  const n = h('input', { type: 'number', min: 1, max: 50, inputmode: 'numeric', 'aria-label': 'Usou quantos', value: d.n || '' }), km = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Ex: 290.409', 'aria-label': 'KM do caminhão' });
+  const g = { placa, n, km, quer: [], sel: [], pos: h('div', { class: 'pn-pos' }) }, ops = h('div', { class: 'pn-g-n' }, h('label', {}, h('span', { text: 'Usou quantos' }), n), h('label', {}, h('span', { text: 'KM do caminhão' }), km));
+  g.ops = ops; g.el = h('div', { class: 'pn-g' }, h('label', {}, h('span', { text: pnGrupos.length ? 'Outro caminhão' : 'Em qual caminhão' }), placa), ops, g.pos);
+  if (d.placa) { placa.value = d.placa; km.value = d.km > 0 ? Number(d.km).toLocaleString('pt-BR') : kmDe(d.placa); }
+  placa.onchange = () => { km.value = kmDe(placa.value); g.quer = []; if (placa.value && !n.value) { const resta = pnQtdComprada() - pnGrupos.reduce((t, x) => t + (x === g ? 0 : pnUsados(x)), 0); if (resta === 1) n.value = 1; else n.focus(); } pnDestinosMontar(); };
+  n.oninput = () => pnDestinosMontar();
+  pnGrupos.push(g); document.getElementById('pnDestinos').append(g.el); pnDestinosMontar(); return g;
+}
+/** Refaz as posições: só as livres de cada caminhão, sem repetir a que outro pneu do lote já pegou. */
 function pnDestinosMontar() {
   const box = document.getElementById('pnDestinos'); if (!box || pneuEditCodigo) return;
-  const q = Math.max(1, Math.min(50, parseInt(document.getElementById('pnQtd').value, 10) || 1)), cods = pnCodigosPrevistos(q, document.getElementById('pnCodigo').value);
-  const ant = pnDestinosLinhas.map(r => ({ placa: r.placa.value, pos: r.pos.value, km: r.km.value }));
-  limpar(box); pnDestinosLinhas = [];
-  const opPlacas = '<option value="">Em estoque</option>' + db.veiculos.map(v => `<option value="${v.placa}">Montado em ${v.placa}</option>`).join('');
-  for (let i = 0; i < q; i++) {
-    const a = ant[i] || (i > 0 && ant[i - 1] ? { placa: (pnDestinosLinhas[i - 1] || {}).placa ? pnDestinosLinhas[i - 1].placa.value : '' } : {});
-    const placa = h('select', { 'aria-label': 'Onde está o pneu ' + cods[i] }); placa.innerHTML = opPlacas; placa.value = a.placa || '';
-    const pos = h('select', { 'aria-label': 'Posição do pneu ' + cods[i] }), km = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'KM do caminhão', 'aria-label': 'KM do caminhão' });
-    const r = { placa, pos, km, el: h('div', { class: 'pn-dest-l' }, h('b', { class: 'pn-dest-c', text: cods[i] }), placa, pos, km) };
-    pnDestinosLinhas.push(r); box.append(r.el);
-    placa.onchange = () => { const v = db.veiculos.find(x => x.placa === placa.value); km.value = v && v.kmAtual > 0 ? Number(v.kmAtual).toLocaleString('pt-BR') : ''; pnDestinosPosicoes(); };
-    pos.onchange = pnDestinosPosicoes;
-    if (a.km) km.value = a.km; else if (placa.value) { const v = db.veiculos.find(x => x.placa === placa.value); km.value = v && v.kmAtual > 0 ? Number(v.kmAtual).toLocaleString('pt-BR') : ''; }
-    pos.dataset.quer = a.pos || '';
-  }
-  pnDestinosPosicoes();
-}
-/** Posições livres de cada caminhão, sem repetir a que outro pneu do lote já pegou. */
-function pnDestinosPosicoes() {
-  pnDestinosLinhas.forEach((r, i) => {
-    const pl = r.placa.value, monta = !!pl; r.pos.hidden = r.km.hidden = !monta; r.el.classList.toggle('monta', monta);
-    if (!monta) { r.pos.innerHTML = ''; return; }
-    const outras = pnDestinosLinhas.filter((x, j) => j !== i && x.placa.value === pl).map(x => x.pos.value || x.pos.dataset.quer).filter(Boolean);
-    const livres = posicoesDoVeiculo(pl).filter(p => !pneuNaPosicao(pl, p.cod) && outras.indexOf(p.cod) < 0), atual = r.pos.value || r.pos.dataset.quer;
-    r.pos.innerHTML = livres.length ? livres.map(p => `<option value="${p.cod}">${p.nome}</option>`).join('') : '<option value="">Sem posição livre</option>';
-    if (atual && livres.some(p => p.cod === atual)) r.pos.value = atual; r.pos.dataset.quer = r.pos.value;
+  const q = pnQtdComprada(), cods = pnCodigosPrevistos(q, document.getElementById('pnCodigo').value), usadas = {}; let k = 0;
+  pnGrupos.forEach(g => {
+    const pl = g.placa.value; g.ops.hidden = !pl; limpar(g.pos); g.sel = [];
+    const livres = pl ? posicoesDoVeiculo(pl).filter(p => !pneuNaPosicao(pl, p.cod)) : [], us = usadas[pl] = usadas[pl] || {}, n = Math.min(pnUsados(g), q - k);
+    g.livres = livres; g.us = us; g.quer = g.quer.slice(0, n);
+    for (let i = 0; i < n; i++) if (g.quer[i] && (us[g.quer[i]] || !livres.some(p => p.cod === g.quer[i]))) g.quer[i] = ''; else if (g.quer[i]) us[g.quer[i]] = 1;
+    for (let i = 0; i < n; i++) if (!g.quer[i]) { const p = livres.find(x => !us[x.cod]); g.quer[i] = p ? p.cod : ''; if (p) us[p.cod] = 1; }
+    g.cods = cods.slice(k, k + n); k += n;
   });
+  pnGrupos.forEach(g => g.quer.forEach((atual, i) => {
+    const ops = g.livres.filter(p => p.cod === atual || !g.us[p.cod]), s = h('select', { 'aria-label': 'Posição do pneu ' + g.cods[i] }, ops.length ? ops.map(p => h('option', { value: p.cod, text: p.nome })) : h('option', { value: '', text: 'Sem posição livre' }));
+    s.value = atual; s.onchange = () => { g.quer[i] = s.value; pnDestinosMontar(); }; g.sel.push(s);
+    g.pos.append(h('label', { class: 'pn-pos-l' }, h('b', { text: g.cods[i] }), s));
+  }));
+  const tot = pnGrupos.reduce((t, g) => t + pnUsados(g), 0), info = document.getElementById('pnSobra'), resta = q - tot;
+  info.classList.toggle('ruim', resta < 0);
+  info.textContent = resta < 0 ? 'Usou ' + tot + ', mas comprou só ' + q + '.' : !tot ? (q > 1 ? 'Os ' + q + ' ficam no estoque.' : 'Fica no estoque.') : resta ? resta + (resta > 1 ? ' ficam' : ' fica') + ' no estoque.' : 'Nenhum sobra para o estoque.';
+  document.getElementById('pnOutro').hidden = !(tot > 0 && resta > 0 && pnGrupos.every(g => g.placa.value));
 }
 async function salvarPneuModal() {
   const g = id => document.getElementById(id).value.trim();
@@ -567,13 +611,16 @@ async function salvarPneuModal() {
   else {
     const rodado = g('pnKmRodado'); if (rodado !== '') { const n = parseNumeroBR(rodado); if (isNaN(n) || n < 0) return toast('KM já rodado inválido.', true); dados.kmRodado = n; }
     const destinos = [];
-    for (const r of pnDestinosLinhas.slice(0, dados.quantidade)) {
-      const placa = r.placa.value; if (!placa) { destinos.push({}); continue; }
-      const pos = r.pos.value, km = parseNumeroBR(r.km.value);
-      if (!pos) { r.pos.focus(); return toast('O ' + placa + ' não tem mais posição livre para o pneu ' + r.el.querySelector('.pn-dest-c').textContent + '.', true); }
-      if (isNaN(km) || km < 0) { r.km.focus(); return toast('Informe o KM do ' + placa + ' na montagem.', true); }
-      destinos.push({ placa, posicao: pos, kmMontagem: km });
+    for (const g of pnGrupos) {
+      const placa = g.placa.value; if (!placa) continue;
+      const n = pnUsados(g), km = parseNumeroBR(g.km.value);
+      if (!n) { g.n.focus(); return toast('Quantos pneus usou no ' + placa + '?', true); }
+      if (destinos.length + n > dados.quantidade) { g.n.focus(); return toast('Usou mais pneus do que comprou.', true); }
+      if (g.livres.length < n || g.quer.some(x => !x)) { g.n.focus(); return toast('O ' + placa + ' não tem posição livre para ' + n + (n > 1 ? ' pneus' : ' pneu') + '. Desmonte os antigos primeiro.', true); }
+      if (isNaN(km) || km < 0) { g.km.focus(); return toast('Informe o KM do ' + placa + ' na montagem.', true); }
+      g.quer.forEach(posicao => destinos.push({ placa, posicao, kmMontagem: km }));
     }
+    while (destinos.length < dados.quantidade) destinos.push({});
     const nMont = destinos.filter(x => x.placa).length, prim = destinos.find(x => x.placa);
     if (nMont) dados.destinos = destinos;
     ok = await pneusApi('addPneu', dados, dados.quantidade > 1 ? dados.quantidade + ' pneus cadastrados' + (nMont ? ' (' + nMont + ' já montados)' : ' no estoque') + '.' : 'Pneu cadastrado.');
