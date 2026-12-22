@@ -888,7 +888,15 @@ function abrirNotaServicos(op) {
     h('div', { class: 'nt-cols', 'aria-hidden': 'true' }, h('span'), h('span', { text: 'Serviço' }), h('span', { text: 'Mão de obra' }), h('span', { text: 'Tipo' }), h('span')),
     lista, edt ? null : h('button', { type: 'button', class: 'btn secondary small nt-mais', text: '＋ Outro serviço', onclick: () => { novaLinha(null, rows[rows.length - 1]).serv.focus(); atualizar(); } }),
     rodape, campo('Observação', obs), msg, edt && edt.reg.nome ? h('div', { class: 'nt-quem', text: '👤 ' + (edt.modo === 'manut' ? 'Última alteração: ' : 'Agendado por: ') + edt.reg.nome }) : null, h('div', { class: 'modal-actions' }, soResolver, salvar), excluir);
-  const md = abrirModal((edt ? { manut: 'Editar manutenção — ', agend: 'Editar agendamento — ', concluir: 'Concluir agendamento — ' }[edt.modo] : oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, corpo, { largo: true, cabFixo: true, podeFechar: () => !salvar.disabled && (!sujo() || perguntarFechar()) });
+  // Abas no topo: serviço (com ou sem peça) ou só a compra de peças, já lançada no caminhão
+  const comAbas = !edt && !oc && !(op.linhas && op.linhas.length) && typeof Almox !== 'undefined', fp = comAbas ? Almox.formEntrada({ placa, acao: 'addCompraPecas' }) : null;
+  const abas = comAbas ? h('div', { class: 'nt-abas', role: 'tablist' }, ['🔧 Serviço', '🔩 Só peças'].map((t, i) => h('button', { type: 'button', role: 'tab', class: i ? '' : 'on', 'aria-selected': String(!i), text: t, onclick: () => trocarAba(i) }))) : null;
+  const trocarAba = i => { [...abas.children].forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-selected', String(k === i)); }); corpo.hidden = !!i; fp.el.hidden = !i;
+    if (i) { fp.puxar({ data: data.value, forn: oficina.value.trim(), nota: notaNum.value.trim() }); fp.focar(); } };
+  if (fp) fp.el.hidden = true;
+  const tudo = comAbas ? h('div', {}, abas, corpo, fp.el) : corpo;
+  const md = abrirModal((edt ? { manut: 'Editar manutenção — ', agend: 'Editar agendamento — ', concluir: 'Concluir agendamento — ' }[edt.modo] : oc ? 'Resolver ocorrência — ' : 'Lançar manutenção — ') + placa, tudo, { largo: true, cabFixo: true, podeFechar: () => !salvar.disabled && (!sujo() || perguntarFechar()) });
+  if (fp) fp.modal(md);
   modo.addEventListener('change', () => { corpo.querySelector('.nt-tit b').textContent = ehAg() ? 'O que vai ser feito' : 'O que foi feito'; });
   if (soResolver) soResolver.onclick = async () => {
     const feito = rows.map(r => r.serv.value.trim()).filter(Boolean).join(', ');
@@ -897,9 +905,9 @@ function abrirNotaServicos(op) {
     Atras.gravar(md, () => { renderTelaAtual(); toast('Resolvendo a ocorrência do ' + placa + '…'); return apiPost('resolverOcorrencia', { id: oc.id, resolucao: feito }, { mudo: true, manter: true }); },
       () => { marcarAbatidas([oc.id]); oc.status = 'RESOLVIDA'; toast('Ocorrência resolvida: foi para Resolvido.'); if (op.depois) op.depois(); }, e => { volta(); renderTelaAtual(); mensagem(msg, e.message); });
   };
-  atualizar(); const antes = retratoCampos(corpo), sujo = () => (!edt && !!((op.linhas && op.linhas.length) || op.total || op.obs)) || retratoCampos(corpo) !== antes;
+  atualizar(); const antes = retratoCampos(tudo), sujo = () => (!edt && !!((op.linhas && op.linhas.length) || op.total || op.obs)) || retratoCampos(tudo) !== antes;
   setTimeout(() => { if (edt) { if (edt.modo === 'concluir') km.focus(); return; }      // editando: não abre o teclado em cima do que a pessoa veio conferir
-    const a = document.activeElement; if (a && corpo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
+    const a = document.activeElement; if (a && tudo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
   const idNota = gerarId();      // o mesmo em toda tentativa: se a resposta se perdeu e a pessoa salvar de novo, não duplica
   const abateDos = l => perguntarAbate(placa, data.value, l.map(it => { const nome = it.tipo === 'outro' ? it.descricao : nomeTipo(it.tipo); return { tipo: it.tipo, nome, texto: [nome].concat((it.pecas || []).map(p => p.nome || '')).join(' , ') }; }));

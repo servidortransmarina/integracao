@@ -297,46 +297,71 @@ const Almox = {
       try { const r = await this.chamar('almoxAjuste', { id: this.novoId('aju'), pecaId: p.id, contagem: c, obs: obs.value.trim() }, ok); md.fechar(); toast(r.semMudanca ? 'Já estava certo.' : 'Estoque corrigido.'); } catch (e) { mensagem(msg, e.message); }
     };
   },
-  /** Entrada de compra: uma nota de autopeças com várias peças. Peça nova é cadastrada na hora. */
+  /** Entrada de compra: uma nota de autopeças com várias peças. Peça nova é cadastrada na hora. Cada uma vai para o estoque ou direto para um caminhão. */
   abrirEntrada() {
-    this.listas();
+    const f = this.formEntrada(), md = abrirModal('Entrada de compra', f.el, { largo: true });
+    f.modal(md); f.focar();
+  },
+  /** O formulário da compra, usado aqui e na aba "Só peças" da manutenção (op.placa = caminhão que já vem escolhido; op.acao = ação do servidor). */
+  formEntrada(op) {
+    op = op || {}; this.listas();
+    let md = null; const idCompra = this.novoId('ent');      // o mesmo se a pessoa tentar de novo: não duplica
     const data = h('input', { type: 'date', value: this.hoje() }), forn = this.txt({ maxlength: 60, placeholder: 'Ex.: Autopeças Sul' }), nota = this.txt({ maxlength: 30, placeholder: 'Opcional' });
     const linhas = h('div', { class: 'ax-ent-linhas' }), tot = h('div', { class: 'ax-ent-tot' }), msg = h('div', { class: 'msg' }), ok = h('button', { type: 'button', class: 'btn', text: 'Dar entrada' });
-    const rows = [];
-    const somar = () => { const t = rows.reduce((s, r) => s + (r.q() * r.v() || 0), 0); tot.textContent = 'Total da compra: ' + this.moeda(t); };
+    const rows = [], podeCam = App.sistemasDoPerfil().some(x => x.chave === 'manutencao'), placas = podeCam ? ((typeof db !== 'undefined' && db.veiculos.length && db.veiculos) || App.dados.veiculos || []).map(v => v.placa).sort() : [];
+    const somar = () => {
+      const t = rows.reduce((s, r) => s + (r.q() * r.v() || 0), 0), por = {}; rows.forEach(r => { const k = r.dest.value; por[k] = (por[k] || 0) + (r.q() * r.v() || 0); });
+      const ks = Object.keys(por), cam = ks.filter(Boolean); limpar(tot);
+      tot.append(h('div', { text: 'Total da compra: ' + this.moeda(t) }), cam.length ? h('small', { text: (ks.length > 1 ? ks.sort().map(k => (k || 'Estoque') + ' ' + this.moeda(por[k])).join(' · ') + '. ' : '') + 'O que vai para caminhão entra no histórico e no custo dele, e não fica no estoque.' }) : '');
+      ok.textContent = !cam.length ? 'Dar entrada' : ks.length === 1 ? 'Lançar no ' + cam[0] : 'Salvar compra';
+    };
     const nova = () => {
       const peca = this.txt({ maxlength: 80, placeholder: 'Peça', 'aria-label': 'Peça' }), ex = this.extrasNova(), qtd = this.txt({ inputmode: 'decimal', placeholder: 'Quantidade', 'aria-label': 'Quantidade' });
       const vu = this.txt({ inputmode: 'decimal', placeholder: 'R$ de UMA unidade', 'aria-label': 'Valor por unidade' }), sub = h('span', { class: 'ax-sub' }), aviso = h('div', { class: 'ax-aviso', hidden: true });
+      const dest = h('select', { 'aria-label': 'Vai para' }, h('option', { value: '', text: 'Estoque' }), placas.map(p => h('option', { value: p, text: p })));
+      const ant = rows[rows.length - 1], ini = ant ? ant.dest.value : op.placa || ''; if (placas.indexOf(ini) >= 0) dest.value = ini;      // segue o destino da peça de cima
       const x = h('button', { type: 'button', class: 'ax-x', 'aria-label': 'Tirar esta peça', text: '✕' });
-      const r = { peca, ex, q: () => this.valor(qtd.value), v: () => this.valor(vu.value), aviso, ok: true };
+      const r = { peca, ex, dest, q: () => this.valor(qtd.value), v: () => this.valor(vu.value), aviso, ok: true };
       const checar = () => { ex.mostrar(peca.value.trim().length > 1 && !this.porNome(peca.value)); sub.textContent = r.q() > 0 && r.v() >= 0 ? '= ' + this.moeda(r.q() * r.v()) : ''; const p = this.porNome(peca.value), c = p ? this.checarPreco(p, r.v(), r.q()) : null; r.ok = !c; this.mostrarAviso(aviso, c, vu, () => { checar(); somar(); }); somar(); };
-      [peca, qtd, vu].forEach(i => i.addEventListener('input', checar));
-      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, sub, x, ex.el, aviso); rows.push(r); linhas.append(el);
+      [peca, qtd, vu].forEach(i => i.addEventListener('input', checar)); dest.addEventListener('change', somar);
+      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), sub, x, ex.el, aviso); rows.push(r); linhas.append(el);
       x.onclick = () => { if (rows.length === 1) return; rows.splice(rows.indexOf(r), 1); el.remove(); somar(); };
       vu.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nova().focus(); } });
-      return peca;
+      somar(); return peca;
     };
     nova();
-    const md = abrirModal('Entrada de compra', h('div', { class: 'ax-form' },
+    const el = h('div', { class: 'ax-form' },
       h('div', { class: 'row' }, this.campo('Data', data), this.campo('Onde comprou *', this.ac(forn, () => this.fonteForn())), this.campo('Nº da nota', nota)),
-      h('div', { class: 'ax-ent-cab' }, h('span', { text: 'Peça' }), h('span', { text: 'Qtd' }), h('span', { text: 'Valor de UMA unidade' })),
-      linhas, h('button', { type: 'button', class: 'btn secondary small', text: '＋ Outra peça', onclick: () => nova().focus() }), tot, msg, h('div', { class: 'modal-actions' }, ok)), { largo: true });
-    forn.focus(); somar();
+      h('div', { class: 'ax-ent-cab' }, h('span', { text: 'Peça' }), h('span', { text: 'Qtd' }), h('span', { text: 'Valor de UMA unidade' }), h('span', { text: placas.length ? 'Vai para' : '' })),
+      linhas, h('button', { type: 'button', class: 'btn secondary small', text: '＋ Outra peça', onclick: () => nova().focus() }), tot, msg, h('div', { class: 'modal-actions' }, ok));
     ok.onclick = async () => {
+      mensagem(msg, '');
       if (!forn.value.trim()) { mensagem(msg, 'Diga onde foi comprado.'); return forn.focus(); }
-      const itens = [];
+      const itens = [], pcs = {};
       for (const r of rows) {
         const nomeP = r.peca.value.trim(); if (!nomeP && !r.q() && !r.v()) continue;
         if (nomeP.length < 2) { mensagem(msg, 'Diga o nome de cada peça.'); return r.peca.focus(); }
         if (!(r.q() > 0)) { mensagem(msg, 'Quantidade de "' + nomeP + '" inválida.'); return r.peca.focus(); }
         if (isNaN(r.v()) || r.v() < 0) { mensagem(msg, 'Valor de "' + nomeP + '" inválido.'); return r.peca.focus(); }
-        const p = this.porNome(nomeP); itens.push(p ? { pecaId: p.id, quantidade: r.q(), valorUnit: r.v() } : Object.assign({ nome: nomeP, quantidade: r.q(), valorUnit: r.v() }, r.ex.dados()));
+        const p = this.porNome(nomeP), it = p ? { pecaId: p.id, quantidade: r.q(), valorUnit: r.v() } : Object.assign({ nome: nomeP, quantidade: r.q(), valorUnit: r.v() }, r.ex.dados()), pl = r.dest.value;
+        if (pl) { it.placa = pl; (pcs[pl] = pcs[pl] || []).push(Object.assign({}, it, { nome: p ? p.nome : nomeP, qtd: it.quantidade, origem: 'compra', fornecedor: forn.value.trim() })); }
+        itens.push(it);
       }
       if (!itens.length) { mensagem(msg, 'Coloque pelo menos uma peça.'); return; }
       if (rows.some(r => !r.ok) && !(await confirmarCustom('Preço fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
-      try { await this.chamar('almoxEntrada', { id: this.novoId('ent'), data: data.value || this.hoje(), fornecedor: forn.value.trim(), notaNum: nota.value.trim(), itens }, ok); md.fechar(); toast(itens.length + (itens.length > 1 ? ' peças entraram' : ' peça entrou') + ' no estoque.'); }
-      catch (e) { mensagem(msg, e.message); }
+      const dia = data.value || this.hoje(), cam = Object.keys(pcs), abater = {}, noEst = itens.filter(it => !it.placa).length;
+      for (const pl of cam) { const tx = pcs[pl].map(x => x.nome).join(' , '), ab = await perguntarAbate(pl, dia, [{ tipo: 'outro', nome: tx, texto: tx }]); if (!ab) return; if (ab[0].length) abater[pl] = ab[0]; }
+      const todas = [].concat(...cam.map(pl => abater[pl] || [])), volta = resolverNaTela(todas);
+      Atras.gravar(md, () => { toast('Salvando a compra…'); return API.chamar(op.acao || 'almoxEntrada', { id: idCompra, data: dia, fornecedor: forn.value.trim(), notaNum: nota.value.trim(), itens, abater }, { mudo: true, manter: true }); }, r => {
+        if (todas.length) marcarAbatidas(todas);
+        if (!r.patch || todas.length) App.recarregar(true); if (typeof renderTelaAtual === 'function' && cam.length) renderTelaAtual();
+        toast((cam.length ? 'Peças no histórico do ' + cam.join(', ') + (noEst ? ' e ' + noEst + ' no estoque' : '') : itens.length + (itens.length > 1 ? ' peças entraram' : ' peça entrou') + ' no estoque') + (todas.length ? ' · ocorrência resolvida' : '') + '.');
+        const pn = cam.find(pl => pcs[pl].some(x => /\bpneus?\b/i.test(x.nome))); if (pn) setTimeout(() => pneusDaManutencao(pcs[pn], { placa: pn, km: 0, data: dia, oficina: forn.value.trim(), observacao: '' }), 600);
+      }, e => { volta(); mensagem(msg, e.message); });
     };
+    return { el, modal: m => { md = m; }, focar: () => (forn.value ? rows[0].peca : forn).focus(), ocupado: () => ok.disabled,
+      /** Trocou de aba: aproveita o cabeçalho já digitado do outro lado. */
+      puxar: c => { if (c.data) data.value = c.data; if (c.forn && !forn.value) forn.value = c.forn; if (c.nota && !nota.value) nota.value = c.nota; } };
   },
   /** Estoque que já está na prateleira: uma linha por peça (nova ou já cadastrada), com quantas tem hoje.
       Aceita colar do Excel: nome, quantidade, unidade, valor de uma (colunas separadas por Tab). */
