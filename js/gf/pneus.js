@@ -179,7 +179,7 @@ function nomePosicao(placa, cod) { const p = posicoesDoVeiculo(placa).find(x => 
 function pneuNaPosicao(placa, cod) { return db.pneus.find(p => p.status === 'montado' && p.placa === placa && p.posicao === cod) || null; }
 function pneuKm(p) {
   const v = p.status === 'montado' ? db.veiculos.find(x => x.placa === p.placa) : null;
-  const rodando = v ? Math.max(0, (v.kmAtual || 0) - (p.kmMontagem || 0)) : 0;
+  const rodando = v && p.posicao !== 'ES' ? Math.max(0, (v.kmAtual || 0) - (p.kmMontagem || 0)) : 0;
   return { vida: (p.kmVida || 0) + rodando, total: (p.kmTotal || 0) + rodando, rodando };
 }
 function pneuDesgaste(p) {
@@ -321,7 +321,7 @@ function pneusRenderPainel(v, m) {
         <dt>KM nesta vida</dt><dd>${fmtKm(k.vida)} <span class="pn-dim">(${Math.round(pneuDesgaste(p) * 100)}% do ciclo)</span></dd>
         <dt>Troca prevista</dt><dd>${trocaPrevista(p).html}</dd>
         <dt>KM total</dt><dd>${fmtKm(k.total)}</dd>
-        <dt>Montado com</dt><dd>${fmtKm(p.kmMontagem)} no caminhão (${fmtKm(k.rodando)} rodados desde então)</dd>
+        <dt>Montado com</dt><dd>${fmtKm(p.kmMontagem)} no caminhão (${p.posicao === 'ES' ? 'de estepe não soma KM' : fmtKm(k.rodando) + ' rodados desde então'})</dd>
       </dl>
       <div class="pn-acoes">
         <button class="btn secondary small" onclick="abrirModalMover('${escHtml(p.codigo)}')">Trocar de posição</button>
