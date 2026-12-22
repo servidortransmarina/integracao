@@ -479,7 +479,7 @@ const Almox = {
       };
       const pinta = () => {
         const pl = plano();
-        rotQ.textContent = pl ? 'Precisa' : 'Usou'; rotC.textContent = pl ? 'Comprar quantas?' : 'Comprou quantas?'; rotF.textContent = pl ? 'Onde comprar' : 'Onde comprou'; rotV.textContent = pl ? 'Valor previsto de UMA' : 'Valor de UMA unidade';
+        rotQ.textContent = pl ? 'Precisa' : 'Usou'; rotC.textContent = pl ? 'Vai comprar' : 'Comprou'; rotF.textContent = pl ? 'Onde comprar' : 'Onde comprou'; rotV.textContent = pl ? 'Valor previsto de UMA' : 'Valor de UMA unidade';
         $$('button', seg).forEach(b => { const on = b.dataset.v === origem; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.textContent = ORIG.find(o => o[0] === b.dataset.v)[pl ? 2 : 1]; });
         fCompra.hidden = origem === 'estoque'; fCompra.querySelector('.ax-ed-forn').hidden = origem === 'nota';
         ex.mostrar(origem !== 'estoque' && peca.value.trim().length > 1); ex.existente(r.p());

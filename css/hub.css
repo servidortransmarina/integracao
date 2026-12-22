@@ -1081,7 +1081,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-seg button{flex:1;border:0;background:transparent;padding:7px 6px;border-radius:8px;font-size:13px;font-weight:600;color:#4b5563;cursor:pointer}
 .ax-seg button.on{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(17,24,39,.14)}
 .ax-ed-compra{display:grid;grid-template-columns:110px minmax(0,1fr) 140px;gap:8px}
-.ax-ed-compra[hidden]{display:none}.ax-ed-compra label[hidden]{display:none}
+.ax-ed-compra{align-items:end}.ax-ed-compra label{white-space:nowrap}.ax-ed-compra[hidden]{display:none}.ax-ed-compra label[hidden]{display:none}
 .ax-ed-info{font-size:12px;color:var(--dim)}.ax-ed-info.ruim{color:#b91c1c;font-weight:600}
 .ax-ed-add{margin-top:2px}
 .ax-ed.vazio .ax-ed-add{width:100%;border-style:dashed;padding:11px}
@@ -1171,6 +1171,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-nova{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;background:#f3f4ff;border-radius:10px;padding:8px 10px}
 .ax-nova-t{grid-column:1/-1}.ax-nova label>*{width:100%;min-width:0}.ax-nova .ax-ac{display:block;width:100%}
 .ax-nova[hidden]{display:none}
+/* Nome de serviço e de peça sempre em MAIÚSCULAS na tela (o que fica gravado é como a pessoa digitou) */
+.h-nome,.alert-card .alert-title,.os-itens>li,.ag-pecas,#mTipoInput,input[aria-label="Serviço"],input[aria-label="Peça"]{text-transform:uppercase}
+.os-itens>li>div{text-transform:none}#mTipoInput::placeholder,input[aria-label="Serviço"]::placeholder,input[aria-label="Peça"]::placeholder{text-transform:none}
 .ax-nova-t{font-size:12px;font-weight:700;color:#4338ca;align-self:center}
 .ax-nova label{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:600;color:var(--dim)}
 .ax-nova select,.ax-nova input{padding:8px 10px;border:1px solid var(--border);border-radius:9px;font-size:14px;background:#fff;width:100%;box-sizing:border-box}
