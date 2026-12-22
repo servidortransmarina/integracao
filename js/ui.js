@@ -136,10 +136,14 @@ const Visor = {
     setas escolhem, Enter confirma, Esc fecha. fonte() devolve textos ou {v, d (detalhe), busca (texto extra para achar)}.
     op.enterPrimeiro: Enter sem nada marcado pega a primeira sugestão. op.aoEscolher(item). Devolve o embrulho do campo
     (se o campo já está na página, ele é embrulhado no mesmo lugar). */
+/** Campo de texto que não é dado de pessoa (peça, serviço, loja). O Chrome ignora autocomplete="off" e oferece nome/endereço salvos no Google;
+    um valor que ele não conhece desliga isso, e o name sorteado evita o histórico de digitação. Não usar "Nome" no rótulo: ele também lê o texto. */
+const SEM_AUTOFILL = "item-oficina";
+function semAutofill(input) { input.setAttribute("autocomplete", SEM_AUTOFILL); if (!input.name) input.name = "cp_" + Math.random().toString(36).slice(2, 9); return input; }
 function sugestoes(input, fonte, op) {
   op = op || {};
   const k = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false'); input.setAttribute('autocomplete', 'off'); input.removeAttribute('list');
+  input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false'); semAutofill(input); input.removeAttribute('list');
   const box = h('div', { class: 'ax-ac-lista', role: 'listbox', hidden: true }), wrap = h('div', { class: 'ax-ac' });
   if (input.parentNode) input.parentNode.insertBefore(wrap, input);
   wrap.append(input, box);

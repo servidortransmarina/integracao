@@ -5,7 +5,7 @@ const Almox = {
   UNIDADES: [['un', 'unidade'], ['par', 'par (2 peças)'], ['jogo', 'jogo (conjunto completo)'], ['kit', 'kit'], ['L', 'litro'], ['balde', 'balde'], ['galão', 'galão'], ['m', 'metro'], ['kg', 'quilo'], ['cx', 'caixa']],
   AREAS: ['Motor', 'Filtros', 'Lubrificantes', 'Freio', 'Suspensão', 'Direção', 'Elétrica', 'Iluminação', 'Arrefecimento', 'Transmissão', 'Pneus e rodas', 'Carroceria', 'Cabine', 'Ar e pneumática', 'Ferramentas', 'Limpeza'],
   /** Campo de texto sem o preenchimento automático do navegador (endereço, nome...). */
-  txt(a) { return h('input', Object.assign({ type: 'text', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', name: 'ax_' + Math.random().toString(36).slice(2, 9), 'data-lpignore': 'true', 'data-form-type': 'other' }, a)); },
+  txt(a) { return h('input', Object.assign({ type: 'text', autocomplete: SEM_AUTOFILL, autocorrect: 'off', spellcheck: 'false', name: 'ax_' + Math.random().toString(36).slice(2, 9), 'data-lpignore': 'true', 'data-form-type': 'other' }, a)); },
   fontePecas() { return this.pecas().map(p => ({ v: p.nome, d: [this.num(this.qtd(p)) + ' ' + this.un(p), p.marca, p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })); },
   fonteForn() { return this.fornecedores(); },
   fonteAreas() { return Array.from(new Set(this.todasPecas().map(p => p.categoria).filter(Boolean).concat(this.AREAS))).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
@@ -243,7 +243,7 @@ const Almox = {
     const ativo = p ? h('label', { class: 'ax-check' }, h('input', { type: 'checkbox', checked: String(v('ativo', 'SIM')).toUpperCase() !== 'NAO' ? true : null }), ' Peça em uso (desmarque para esconder da lista)') : null;
     const msg = h('div', { class: 'msg' }), salvar = h('button', { type: 'button', class: 'btn', text: p ? 'Salvar alterações' : 'Cadastrar peça' });
     const ro = this.soLeitura();
-    const form = h('div', { class: 'ax-form' }, this.campo('Nome da peça *', nome), h('div', { class: 'row' }, this.campo('Marca', this.ac(marca, () => this.fonteMarcas())), this.campo('Código', codigo), this.campo('Unidade', un)),
+    const form = h('div', { class: 'ax-form' }, this.campo('Peça *', nome), h('div', { class: 'row' }, this.campo('Marca', this.ac(marca, () => this.fonteMarcas())), this.campo('Código', codigo), this.campo('Unidade', un)),
       h('div', { class: 'row' }, this.campo('Área (onde é usada)', this.ac(cat, () => this.fonteAreas())), this.campo('Estoque mínimo', min, 'Abaixo disso aparece "estoque baixo" aqui e no Painel.'), this.campo('Onde fica', local)),
       ini ? this.campo('Quantas tem na prateleira hoje?', ini, 'Opcional. Entra como contagem inicial.') : null, ativo, msg, ro ? null : h('div', { class: 'modal-actions' }, salvar));
     const corpo = h('div', {}, form);
@@ -346,7 +346,7 @@ const Almox = {
     const contar = () => { const n = rows.filter(r => r.peca.value.trim()).length; cont.textContent = n ? n + (n > 1 ? ' peças na lista' : ' peça na lista') : ''; ok.textContent = n > 1 ? 'Salvar ' + n + ' peças' : 'Salvar estoque'; };
     const nova = (d, depois) => {
       d = d || {};
-      const peca = this.txt({ maxlength: 80, placeholder: 'Nome da peça', value: d.nome || '', 'aria-label': 'Peça' });
+      const peca = this.txt({ maxlength: 80, placeholder: 'Qual peça? Ex.: Filtro de óleo', value: d.nome || '', 'aria-label': 'Peça' });
       const area = this.txt({ maxlength: 40, placeholder: 'Área (ex.: Freio)', value: d.area || '', 'aria-label': 'Área' }), marca = this.txt({ maxlength: 40, placeholder: 'Marca', value: d.marca || '', 'aria-label': 'Marca' });
       const qtd = this.txt({ inputmode: 'decimal', placeholder: 'Quantas tem', value: d.qtd || '', 'aria-label': 'Quantas tem hoje' });
       const un = this.selUnidade(d.un || 'un'), min = this.txt({ inputmode: 'decimal', placeholder: 'Mínimo', value: d.min || '', 'aria-label': 'Estoque mínimo' });
@@ -469,7 +469,7 @@ const Almox = {
       };
       ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; pinta(); mudou(); } })));
       [peca, qtd, comp, forn, vu].forEach(i => i.addEventListener('input', () => { pinta(); mudou(); }));
-      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Nome da peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd), x), seg, fCompra, ex.el, info, aviso);
+      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd), x), seg, fCompra, ex.el, info, aviso);
       x.onclick = () => { rows.splice(rows.indexOf(r), 1); r.el.remove(); pinta(); mudou(); botao(); };
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;

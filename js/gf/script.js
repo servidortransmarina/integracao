@@ -775,7 +775,7 @@ function abrirNotaServicos(op) {
   const edt = op.editar || null;      // { modo: 'manut' | 'agend' | 'concluir', reg, texto }: corrige um lançamento (ou conclui um agendamento) — um serviço só
   const placa = op.placa || (oc && oc.placa), v = db.veiculos.find(x => x.placa === placa);
   const oficinas = fonteLojas();
-  const inp = (a) => h('input', Object.assign({ type: 'text', autocomplete: 'off', spellcheck: 'false', name: 'nt_' + Math.random().toString(36).slice(2, 8) }, a));
+  const inp = (a) => h('input', Object.assign({ type: 'text', autocomplete: SEM_AUTOFILL, spellcheck: 'false', name: 'nt_' + Math.random().toString(36).slice(2, 8) }, a));
   const modo = h('select', { 'aria-label': 'Situação' }, h('option', { value: 'realizada', text: 'Já foi feito' }), h('option', { value: 'agendar', text: 'Agendar (ainda vai fazer)' }));
   modo.value = op.modo === 'agendar' && !oc ? 'agendar' : 'realizada';
   const data = inp({ type: 'date', value: op.data || hojeISO() }), dataPrev = inp({ type: 'date', value: op.dataPrevista || '' });
