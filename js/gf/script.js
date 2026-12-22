@@ -170,6 +170,14 @@ function hojeLocal() { const d = new Date(); return d.getFullYear() + '-' + Stri
 function fmtMoeda(v) { return (v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
 function fmtKm(v) { return (v || 0).toLocaleString('pt-BR') + ' km'; }
 
+/** KM de um serviço: 0 = lançado sem KM (não tinha leitura daquele dia). */
+function fmtKmServ(v) { return Number(v) > 0 ? fmtKm(v) : 'sem KM'; }
+/** KM para contar a próxima troca. Serviço sem KM: conta da última leitura do caminhão antes dele (avisa um pouco antes, nunca depois). null = não há leitura. */
+function kmBase(m) {
+  if (Number(m.km) > 0) return Number(m.km);
+  let r = null; for (const x of db.manutencoes) if (x.placa === m.placa && x.km > 0 && x.data && x.data <= m.data && (!r || x.data > r.data || (x.data === r.data && x.km > r.km))) r = x;
+  return r ? Number(r.km) : null;
+}
 function parseNumeroBR(str) {
   if (str === null || str === undefined) return NaN;
   let s = String(str).trim(); if (s === '') return NaN;
@@ -345,7 +353,8 @@ function ultimaManut(placa, tipo) {
 function calcularLimite(placa, tipo) {
   garantirLimites(placa); const cfg = db.limites[placa][tipo]; if (!cfg) return null;
   const ult = ultimaManut(placa, tipo); if (!ult) return { temUltima: false, cfg };
-  return { temUltima: true, ultima: ult, limiteKm: cfg.modo !== 'meses' ? ult.km + Number(cfg.km) : null, limiteData: cfg.modo !== 'km' ? (TEMPO_EM_DIAS.includes(tipo) ? addDias(ult.data, Number(cfg.meses)) : addMeses(ult.data, Number(cfg.meses))) : null, cfg };
+  const kmB = cfg.modo !== 'meses' ? kmBase(ult) : null;
+  return { temUltima: true, ultima: ult, limiteKm: cfg.modo !== 'meses' && kmB !== null ? kmB + Number(cfg.km) : null, limiteData: cfg.modo !== 'km' ? (TEMPO_EM_DIAS.includes(tipo) ? addDias(ult.data, Number(cfg.meses)) : addMeses(ult.data, Number(cfg.meses))) : null, cfg };
 }
 function verificarAlerta(placa, tipo) {
   const info = calcularLimite(placa, tipo); if (!info) return null;
@@ -430,7 +439,7 @@ function renderDetalhe() {
     return txtKm || txtData || '-';
   };
   
-  const cardsTipos = TIPOS_RASTREADOS.map(t => { const ult = ultimaManut(placa, t); return `<div class="kpi"><div class="label">${LABEL_ULTIMA[t]}</div><div class="value" style="font-size:15px;">${ult ? fmtData(ult.data) + (SO_TEMPO.includes(t) ? '' : ' · ' + fmtKm(ult.km)) : 'Sem registro'}</div></div>`; }).join('');
+  const cardsTipos = TIPOS_RASTREADOS.map(t => { const ult = ultimaManut(placa, t); return `<div class="kpi"><div class="label">${LABEL_ULTIMA[t]}</div><div class="value" style="font-size:15px;">${ult ? fmtData(ult.data) + (SO_TEMPO.includes(t) ? '' : ' · ' + fmtKmServ(ult.km)) : 'Sem registro'}</div></div>`; }).join('');
   const perfil = GF.perfil(); const isAdmin = perfil !== "mecanico";
   const isMercosul = /^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(placa); const classePlaca = isMercosul ? 'mercosul' : 'antiga'; const nomeTopo = isMercosul ? 'BRASIL' : 'TRANSMARINA';
 
@@ -454,7 +463,7 @@ function renderDetalhe() {
 
   // Monta as linhas do histórico exibindo o KM normalmente (ou 0 km)
   const linhasHistoricoHtml = msUi.map(m => {
-    const colKm = '<div class="h-km-rot" style="font-size: 10px; color: var(--dim); text-transform: uppercase;">Apurado com</div><div style="font-weight: 600;">' + fmtKm(m.km) + '</div>';
+    const colKm = '<div class="h-km-rot" style="font-size: 10px; color: var(--dim); text-transform: uppercase;">Apurado com</div><div style="font-weight: 600;">' + fmtKmServ(m.km) + '</div>';
     const cl = m.tipo === 'abastecimento' ? '' : tagClasse(classeDe(m));
     const nota = (m.nota ? ` <button type="button" class="btn-nota" title="Ver a foto da nota" onclick="verNota('${escAttr(m.nota)}', '${escAttr(nomeManutencao(m))}')">🧾 Nota</button>` : '')
       + (m.garantia ? ` <button type="button" class="btn-nota" title="Ver a foto da garantia" onclick="verNota('${escAttr(m.garantia)}', '${escAttr(nomeManutencao(m))}', 'Garantia')">🛡️ Garantia</button>` : '');
@@ -768,7 +777,7 @@ function abrirNotaServicos(op) {
   const modo = h('select', { 'aria-label': 'Situação' }, h('option', { value: 'realizada', text: 'Já foi feito' }), h('option', { value: 'agendar', text: 'Agendar (ainda vai fazer)' }));
   modo.value = op.modo === 'agendar' && !oc ? 'agendar' : 'realizada';
   const data = inp({ type: 'date', value: op.data || hojeISO() }), dataPrev = inp({ type: 'date', value: op.dataPrevista || '' });
-  const km = inp({ inputmode: 'numeric', placeholder: 'Vazio = KM da Sascar', title: 'Deixe vazio para usar o KM da Sascar no dia do serviço', value: op.km || '' });
+  const km = inp({ inputmode: 'numeric', placeholder: 'Vazio = KM da Sascar', title: 'Vazio: usa o KM da Sascar no dia do serviço; se não tiver leitura daquele dia, salva sem KM. Digite 0 para salvar sem KM.', value: op.km || '' });
   const oficina = inp({ maxlength: 60, placeholder: 'Ex.: Oficina do Zé', value: op.oficina || '' }), notaNum = inp({ maxlength: 30, placeholder: 'Se tiver', value: op.notaNum || '' });
   const total = inp({ inputmode: 'decimal', placeholder: 'Ex.: 1.850,00', title: 'Preenchendo, o sistema confere se a soma dos serviços bate com a nota', value: op.total ? Number(op.total).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '' });
   const crit = h('select', { 'aria-label': 'Criticidade' }, Object.keys(CRITS).map(k => h('option', { value: k, text: CRITS[k].ic + ' ' + CRITS[k].t })));
@@ -928,11 +937,11 @@ function abrirNotaServicos(op) {
     let kmN = 0, kmBuscar = false;
     if (!ag) {
       if (!data.value) { mensagem(msg, 'Preencha a data.'); return data.focus(); }
-      if (km.value.trim()) { kmN = parseNumeroBR(km.value); if (isNaN(kmN) || kmN <= 0) { mensagem(msg, 'KM inválido.'); return km.focus(); }
-        const val = validarSaltoKm(placa, kmN, data.value, false); if (val) { if (val.erro) { mensagem(msg, val.msg); return km.focus(); } if (val.alerta && !(await confirmarCustom('Aviso de KM', val.msg))) return; } }
-      else if (!edt && data.value < hojeISO()) { kmBuscar = true; kmN = v ? v.kmAtual : 0; }      // dia passado sem KM: busca o KM daquele dia por trás, ao gravar
-      else if (!ag && data.value && data.value < hojeISO()) { const kd = await kmDoDiaSascar(placa, data.value); kmN = kd ? kd.km : (v ? v.kmAtual : 0);      // nota de dia passado sem KM: o KM daquele dia pela Sascar
-        setTimeout(() => kd ? toast('KM de ' + fmtData(data.value) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(data.value) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 900); }
+      if (km.value.trim()) { kmN = parseNumeroBR(km.value); if (isNaN(kmN) || kmN < 0) { mensagem(msg, 'KM inválido.'); return km.focus(); }      // 0 = sem KM
+        const val = kmN > 0 && validarSaltoKm(placa, kmN, data.value, false); if (val) { if (val.erro) { mensagem(msg, val.msg); return km.focus(); } if (val.alerta && !(await confirmarCustom('Aviso de KM', val.msg))) return; } }
+      else if (!edt && data.value < hojeISO()) { kmBuscar = true; kmN = 0; }      // dia passado sem KM: busca o KM daquele dia por trás, ao gravar
+      else if (!ag && data.value && data.value < hojeISO()) { const kd = await kmDoDiaSascar(placa, data.value); kmN = kd ? kd.km : 0;      // nota de dia passado sem KM: o KM daquele dia pela Sascar
+        setTimeout(() => kd ? toast('KM de ' + fmtData(data.value) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(data.value) + ': salvo sem KM. Se souber o KM do dia, edite.'), 900); }
       else kmN = v ? v.kmAtual : 0;
     }
     if (rows.some(r => r.ed && r.ed.precoSuspeito()) && !(await confirmarCustom('Preço de peça fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
@@ -950,7 +959,7 @@ function abrirNotaServicos(op) {
     Atras.gravar(md, async () => {
       renderTelaAtual(); toast(ag ? 'Agendando no ' + placa + '…' : 'Salvando no histórico do ' + placa + '…');
       if (kmBuscar) { const kd = await kmDoDiaSascar(placa, dados.data, { mudo: true }); if (kd) dados.km = kd.km;
-        setTimeout(() => kd ? toast('KM de ' + fmtData(dados.data) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(dados.data) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 4500); }
+        setTimeout(() => kd ? toast('KM de ' + fmtData(dados.data) + ' pela Sascar: ' + fmtKm(kd.km) + (kd.exato ? '' : ' (leitura de ' + fmtData(kd.data) + ')')) : toast('Sem leitura da Sascar perto de ' + fmtData(dados.data) + ': salvo sem KM. Se souber o KM do dia, edite.'), 4500); }
       return apiPost('addNotaServicos', dados, { mudo: true, manter: JSON.stringify(dados).length < 30000 });
     }, rs => {
       const abt = (rs && rs.abatidas) || []; if (abt.length) { marcarAbatidas(abt); App.recarregar(true); }
@@ -1013,7 +1022,7 @@ async function salvarManutencao() {
 
   // Permite KM = 0 quando for abastecimento (ou edição com KM 0)
   if (modo !== 'agendar' && !data) return toast('Preencha a Data corretamente.', true);
-  if (kmInput !== '' && (isNaN(kmParsed) || (!isAbastecimento && kmParsed <= 0) || (isAbastecimento && kmParsed < 0))) {
+  if (kmInput !== '' && (isNaN(kmParsed) || kmParsed < 0)) {
     return toast('Preencha o campo de KM corretamente.', true);
   }
 
@@ -1040,9 +1049,9 @@ async function salvarManutencao() {
   if (!editando && modo !== 'agendar' && !isAbastecimento) { const nome = tipoFinal === 'outro' ? descricaoFinal : nomeTipo(tipoFinal), ab = await perguntarAbate(placa, data, [{ tipo: tipoFinal, nome, texto: [nome].concat((pecas || []).map(p => p.nome || '')).join(' , ') }]); if (!ab) return; abater = ab[0]; }
   closeModal('modalManut');
   // Se for abastecimento sem KM informado (ou 0), mantém 0 e NUNCA puxa o kmAtual do caminhão
-  const km = kmInput !== '' ? kmParsed : (isAbastecimento ? (manutOriginal ? manutOriginal.km : 0) : kmDia ? kmDia.km : (v ? v.kmAtual : 0));
+  const km = kmInput !== '' ? kmParsed : (isAbastecimento ? (manutOriginal ? manutOriginal.km : 0) : kmDia ? kmDia.km : data && data < hojeISO() ? 0 : (v ? v.kmAtual : 0));
   if (kmDia) setTimeout(() => toast('KM de ' + fmtData(data) + ' pela Sascar: ' + fmtKm(kmDia.km) + (kmDia.exato ? '' : ' (leitura de ' + fmtData(kmDia.data) + ')')), 900);
-  else if (kmInput === '' && !isAbastecimento && modo !== 'agendar' && data && data < hojeISO()) setTimeout(() => toast('Sem leitura da Sascar perto de ' + fmtData(data) + ': ficou o KM atual. Se souber o KM do dia, edite.', true), 900);
+  else if (kmInput === '' && !isAbastecimento && modo !== 'agendar' && data && data < hojeISO()) setTimeout(() => toast('Sem leitura da Sascar perto de ' + fmtData(data) + ': salvo sem KM. Se souber o KM do dia, edite.'), 900);
   return gravarManutencao({ abater, editId: manutEditId, modo, placa, tipo: tipoFinal, descricao: descricaoFinal, km, kmDigitado: kmInput !== '', data, dataPrevista, valor, observacao, loja, notaNum: manutOriginal ? manutOriginal.notaNum || '' : '',
     classe: document.getElementById('mClasse').value, criticidade: document.getElementById('mCrit').value, pecas, custoPecas, agResolvendo: manutAgResolvendo });
 }
@@ -1904,7 +1913,8 @@ function calcularCicloServico(servicoNome) {
   Object.keys(porVeiculo).sort().forEach(placa => {
     const manutencoesPlaca = porVeiculo[placa].sort((a, b) => new Date(a.data) - new Date(b.data));
     let somaKm = 0, contagemIntervalos = 0;
-    for (let i = 1; i < manutencoesPlaca.length; i++) { const diffKm = manutencoesPlaca[i].km - manutencoesPlaca[i - 1].km; if (diffKm > 0) { somaKm += diffKm; contagemIntervalos++; } }
+    const comKm = manutencoesPlaca.filter(m => m.km > 0);
+    for (let i = 1; i < comKm.length; i++) { const diffKm = comKm[i].km - comKm[i - 1].km; if (diffKm > 0) { somaKm += diffKm; contagemIntervalos++; } }
     const mediaKmPlaca = contagemIntervalos > 0 ? Math.round(somaKm / contagemIntervalos) : 0, ult = manutencoesPlaca[manutencoesPlaca.length - 1];
     htmlResult += `<div class="rep-lin"><div class="rep-placa">🚛 ${esc(placa)}</div>
       <div class="rep-media">${mediaKmPlaca > 0 ? `<b>a cada ~${fmtKm(mediaKmPlaca)}</b>` : '<span class="rep-sem">precisa de 2 lançamentos com KM para ter média</span>'}</div>
@@ -1933,18 +1943,18 @@ function osItensMontar() {
     const v = db.veiculos.find(x => x.placa === a.placa), kmAtual = v ? v.kmAtual : 0, info = calcularLimite(a.placa, a.tipo);
     let ultima = 'Sem histórico', sit = '-';
     if (info && info.temUltima) {
-      ultima = `${fmtData(info.ultima.data)} (aos ${fmtKm(info.ultima.km)})`;
+      ultima = `${fmtData(info.ultima.data)} (${info.ultima.km > 0 ? 'aos ' : ''}${fmtKmServ(info.ultima.km)})`;
       let txtKm = '', txtData = '';
       if (info.limiteKm !== null) { const f = info.limiteKm - kmAtual; txtKm = f >= 0 ? `Faltam ${fmtKm(f)}` : `Excedido há ${fmtKm(-f)}`; }
       if (info.limiteData !== null) { const dd = Math.round((new Date(info.limiteData + 'T00:00:00') - new Date(hojeISO() + 'T00:00:00')) / 864e5); txtData = dd >= 0 ? `Faltam ${dd} dias` : `Excedido há ${-dd} dias`; }
-      sit = info.cfg.modo === 'km' ? txtKm : info.cfg.modo === 'meses' ? txtData : `${txtKm} | ${txtData}`;
+      sit = info.cfg.modo === 'km' ? txtKm : info.cfg.modo === 'meses' ? txtData : [txtKm, txtData].filter(Boolean).join(' | ');
     }
     itens.push({ id: 'al:' + a.id, kind: 'alerta', placa: a.placa, nome: nomeTipo(a.tipo), ultima, sit, detalhe: '', crit: critDe('alerta', a), classe: 'PREV', ref: 'alerta', refId: a.id });
   });
   db.agendamentos.forEach(ag => {
     if (db.alertas.some(a => a.placa === ag.placa && normPeca(a.tipo) === normPeca(ag.tipo === 'outro' ? ag.descricao : ag.tipo) && a.status !== 'resolvido')) return;
     const nome = (ag.tipo === 'outro' && ag.descricao) ? ag.descricao : nomeTipo(ag.tipo), h0 = ultimaManut(ag.placa, ag.tipo === 'outro' ? ag.descricao : ag.tipo);
-    itens.push({ id: 'ag:' + (ag.id || ag.placa + nome), kind: 'agend', placa: ag.placa, nome: nome + ' (agendado)', ultima: h0 ? `${fmtData(h0.data)} (aos ${fmtKm(h0.km)})` : 'Serviço avulso (sem histórico)', sit: ag.dataPrevista ? `Agendado para ${fmtData(ag.dataPrevista)}` : 'Agendamento pendente', detalhe: ag.descricao || '' , crit: critDe('agend', ag), classe: classeDe(ag), ref: 'agend', refId: ag.id });
+    itens.push({ id: 'ag:' + (ag.id || ag.placa + nome), kind: 'agend', placa: ag.placa, nome: nome + ' (agendado)', ultima: h0 ? `${fmtData(h0.data)} (${h0.km > 0 ? 'aos ' : ''}${fmtKmServ(h0.km)})` : 'Serviço avulso (sem histórico)', sit: ag.dataPrevista ? `Agendado para ${fmtData(ag.dataPrevista)}` : 'Agendamento pendente', detalhe: ag.descricao || '' , crit: critDe('agend', ag), classe: classeDe(ag), ref: 'agend', refId: ag.id });
   });
   (d.ocorrencias || []).filter(o => ['ABERTA', 'EM_ANDAMENTO'].includes(String(o.status || '').toUpperCase())).forEach(o => {
     itens.push({ id: 'oc:' + o.id, kind: 'ocorrencia', placa: o.placa, nome: 'Ocorrência: ' + (o.item || ''), ultima: '-', sit: (o.dataAbertura ? 'Relatada em ' + fmtData(String(o.dataAbertura).slice(0, 10)) : 'Relatada pelo motorista') + (/sim/i.test(o.restringeCirculacao || '') ? ' · restringe circulação' : ''), detalhe: (o.descricao || '') + (mot[o.motoristaId] ? ' (relato de ' + mot[o.motoristaId] + ')' : ''), alta: /alta/i.test(o.prioridade || '') , crit: critDe('ocorrencia', o), classe: critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL', ref: 'oc', refId: o.id });
