@@ -2,8 +2,10 @@
 const Motorista = {
   d() { return App.dados || {}; },
   hoje() { return (App.dados && App.dados.hoje) || hojeLocal(); },
+  /** Caminhões em ordem alfabética de placa. */
+  veicAZ() { return (this.d().veiculos || []).slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))); },
   placaSel(def) {
-    const sel = h('select', { 'aria-label': 'Caminhão' }, h('option', { value: '', text: 'Escolha o caminhão…' }), ...(this.d().veiculos || []).map(v => h('option', { value: v.placa, text: v.placa + (v.modelo ? ' — ' + v.modelo : '') })));
+    const sel = h('select', { 'aria-label': 'Caminhão' }, h('option', { value: '', text: 'Escolha o caminhão…' }), ...this.veicAZ().map(v => h('option', { value: v.placa, text: v.placa + (v.modelo ? ' — ' + v.modelo : '') })));
     sel.value = def || ''; return sel;
   },
   /** Caminhão do formulário, do jeito mais simples para o motorista: mostra a placa grande do caminhão de hoje e um botão
@@ -23,7 +25,7 @@ const Motorista = {
       }
       const lista = h('div', { class: 'cam-lista', role: 'list' });
       const preencher = () => { limpar(lista); const f = filtro.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const vs = (d.veiculos || []).filter(v => !f || v.placa.replace(/[^A-Z0-9]/g, '').indexOf(f) >= 0 || String(v.modelo || '').toUpperCase().indexOf(filtro.toUpperCase()) >= 0);
+        const vs = this.veicAZ().filter(v => !f || v.placa.replace(/[^A-Z0-9]/g, '').indexOf(f) >= 0 || String(v.modelo || '').toUpperCase().indexOf(filtro.toUpperCase()) >= 0);
         vs.forEach(v => lista.append(h('button', { type: 'button', role: 'listitem', class: 'cam-op' + (v.placa === sel.value ? ' on' : ''), onclick: () => escolher(v.placa) }, h('b', { text: v.placa }), h('small', { text: v.modelo || '' }))));
         if (!vs.length) lista.append(h('p', { class: 'hint', text: 'Nenhum caminhão com essa placa.' })); };
       const busca = h('input', { type: 'search', class: 'cam-busca', placeholder: 'Digite a placa para achar mais rápido', autocomplete: 'off', 'aria-label': 'Procurar caminhão pela placa', oninput: e => { filtro = e.target.value; preencher(); } });

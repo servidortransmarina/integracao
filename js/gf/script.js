@@ -937,9 +937,12 @@ function abrirNotaServicos(op) {
     else if (total.value.trim() && !conta.separadas) usadas.forEach((r, i) => { const pn = r.ed ? r.ed.custoNota() : 0; if (pn && itens[i]) itens[i].valor = Math.max(0, Math.round((itens[i].valor - pn) * 100) / 100); });
     const soma = Math.round(itens.reduce((t, i) => t + i.valor, 0) * 100) / 100;
     let kmN = 0, kmBuscar = false;
+    // corrigiu só a data: o KM que estava no campo era o do dia antigo, então busca o do dia novo
+    if (edt && edt.modo === 'manut' && data.value !== edt.reg.data && km.value === (op.km || '')) km.value = '';
     if (!ag) {
       if (!data.value) { mensagem(msg, 'Preencha a data.'); return data.focus(); }
-      if (km.value.trim()) { kmN = parseNumeroBR(km.value); if (isNaN(kmN) || kmN < 0) { mensagem(msg, 'KM inválido.'); return km.focus(); }      // 0 = sem KM
+      if (itens.every(i => SO_TEMPO.includes(i.tipo))) kmN = 0;      // tacógrafo conta só pela data: sempre sem KM
+      else if (km.value.trim()) { kmN = parseNumeroBR(km.value); if (isNaN(kmN) || kmN < 0) { mensagem(msg, 'KM inválido.'); return km.focus(); }      // 0 = sem KM
         const val = kmN > 0 && validarSaltoKm(placa, kmN, data.value, false); if (val) { if (val.erro) { mensagem(msg, val.msg); return km.focus(); } if (val.alerta && !(await confirmarCustom('Aviso de KM', val.msg))) return; } }
       else if (!edt && data.value < hojeISO()) { kmBuscar = true; kmN = 0; }      // dia passado sem KM: busca o KM daquele dia por trás, ao gravar
       else if (!ag && data.value && data.value < hojeISO()) { const kd = await kmDoDiaSascar(placa, data.value); kmN = kd ? kd.km : 0;      // nota de dia passado sem KM: o KM daquele dia pela Sascar
@@ -1100,7 +1103,7 @@ function gravarManutencao(f) {
     return;
   }
 
-  const registro = { id: editando ? editId : gerarId(), placa, tipo, descricao, km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : f.classe, nota: manutOriginal ? manutOriginal.nota || '' : '',
+  const registro = { id: editando ? editId : gerarId(), placa, tipo, descricao, km: SO_TEMPO.includes(tipo) ? 0 : km, data, valor: pecas ? Math.round((valor + custoPecas) * 100) / 100 : valor, valorPecas: custoPecas, observacao, nome: nomeUsuario, classe: isAbastecimento ? '' : f.classe, nota: manutOriginal ? manutOriginal.nota || '' : '',
     lote: manutOriginal ? manutOriginal.lote || '' : '', oficina: isAbastecimento ? (manutOriginal ? manutOriginal.oficina || '' : '') : f.loja, notaNum: f.notaNum || '' };
   const envio = Object.assign({}, registro, pecas ? { valor, pecas, maoDeObra: true } : {}, f.abater && f.abater.length ? { abater: f.abater } : {}); if (f.abater && f.abater.length) marcarAbatidas(f.abater);     // com peças, vai a mão de obra e o servidor soma o custo de todas
   const agCumpridos = db.agendamentos.filter(a => a.placa === placa && (a.id === f.agResolvendo || normPeca(a.tipo === 'outro' ? a.descricao : a.tipo) === chave));
@@ -1126,13 +1129,13 @@ async function resolverAgendamento(id) {
       linhas: [{ texto: textoServico(ag), valor: maoDeObraAg(ag), classe: classeDe(ag), pecas: ag.pecas.map(p => Object.assign({}, p, { origem: p.origem === 'nota' ? 'nota' : p.origem === 'compra' ? 'compra' : 'estoque' })) }] });
     return;
   }
-  const v = db.veiculos.find(x => x.placa === ag.placa);
-  let kmInformado = await pedirKmCustom('Registrar KM', `Manutenção: ${ag.descricao || nomeTipo(ag.tipo)}\n\nInforme o KM ATUAL do veículo ${ag.placa} no momento desta troca:`, v ? v.kmAtual : '');
+  const v = db.veiculos.find(x => x.placa === ag.placa), semKm = SO_TEMPO.includes(ag.tipo);
+  let kmInformado = semKm ? '0' : await pedirKmCustom('Registrar KM', `Manutenção: ${ag.descricao || nomeTipo(ag.tipo)}\n\nInforme o KM ATUAL do veículo ${ag.placa} no momento desta troca:`, v ? v.kmAtual : '');
   if (kmInformado === null) return; 
   let kmParsed = parseNumeroBR(kmInformado);
-  if (isNaN(kmParsed) || kmParsed <= 0) kmParsed = v ? v.kmAtual : 0;
+  if (semKm) kmParsed = 0; else if (isNaN(kmParsed) || kmParsed <= 0) kmParsed = v ? v.kmAtual : 0;
   
-  const validacao = validarSaltoKm(ag.placa, kmParsed, hojeISO(), false);
+  const validacao = semKm ? null : validarSaltoKm(ag.placa, kmParsed, hojeISO(), false);
   if (validacao) {
      if (validacao.erro) return toast(validacao.msg, true);
      if (validacao.alerta) { const quer = await confirmarCustom('Aviso de KM', validacao.msg); if (!quer) return; }
@@ -1151,7 +1154,7 @@ async function resolverAgendamento(id) {
   if (ab[0].length) { registro.abater = ab[0]; marcarAbatidas(ab[0]); }
   salvarCache(); renderTelaAtual(); sincronizarAlertas(false); toast('Resolvido e salvo no histórico!');
   execBackground(async () => {
-    await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAgendamento', { id: ag.id }), acaoLote('updateKmVeiculo', { placa: ag.placa, kmAtual: kmParsed }), ex ? acaoLote('deleteAlerta', { id: ex.id }) : null]);
+    await apiLote([acaoLote('addManutencao', registro), acaoLote('deleteAgendamento', { id: ag.id }), semKm ? null : acaoLote('updateKmVeiculo', { placa: ag.placa, kmAtual: kmParsed }), ex ? acaoLote('deleteAlerta', { id: ex.id }) : null]);
     sincronizarAlertas(true);
   }, 'Erro ao resolver');
 }
