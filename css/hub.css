@@ -1054,7 +1054,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-dif{min-height:20px;margin:2px 0 8px;font-weight:600}.ax-dif.neg{color:#b45309}.ax-dif.pos{color:#047857}
 .ax-ent-cab,.ax-ent-lin{display:grid;grid-template-columns:minmax(0,1fr) 78px 118px 122px 74px 100px 34px;gap:8px;align-items:center}
 .ax-ent-cab{font-size:12px;color:var(--dim);font-weight:600;margin:10px 0 4px}
-.ax-ent-lin{margin-bottom:8px}.ax-ent-lin .ax-aviso,.ax-ent-lin .ax-nova{grid-column:1/-1}
+.ax-ent-lin{margin-bottom:8px}.ax-ent-lin .ax-nova{background:transparent;padding:0;border-radius:0}
+@media (min-width:761px){.ax-ent-lin{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:12px;background:#fbfbfd}.ax-ent-cab{padding:0 11px}.ax-ent-lin>.ax-x{grid-column:7;grid-row:1}}
+.ax-ent-lin .ax-aviso,.ax-ent-lin .ax-nova{grid-column:1/-1}
 .ax-sub{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .ax-ent-tot{font-weight:700;margin:10px 0;text-align:right}.ax-ent-tot small{display:block;font-weight:500;color:var(--dim);margin-top:3px}
 .ax-ent-dest span,.ax-ent-usou span{display:none}.ax-ent-dest[hidden],.ax-ent-usou[hidden],.ax-ent-lin:not(.cam) .ax-ent-usou{display:block;visibility:hidden}.ax-ent-usou input{width:100%}
@@ -1067,7 +1069,8 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-aviso[hidden]{display:none}
 /* editor de peças (dentro do lançamento de manutenção) */
 .ax-ed{margin:6px 0 2px}
-.ax-ed-lin{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;background:#fbfbfd;display:flex;flex-direction:column;gap:8px}
+.ax-ed-lin{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;background:#fbfbfd;display:flex;flex-direction:column;gap:8px;position:relative}
+.ax-ed-lin>.ax-x{position:absolute;top:30px;right:8px}.ax-ed-lin>.ax-ed-l1{padding-right:36px}
 .ax-ed-l1{display:flex;gap:8px;align-items:flex-end}
 .ax-ed-l1>input,.ax-ed-l1>.ax-ac{flex:1;min-width:0}
 .ax-ed input{padding:9px 10px;border:1px solid var(--border);border-radius:9px;font-size:14px;background:#fff;width:100%;box-sizing:border-box}

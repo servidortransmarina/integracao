@@ -328,7 +328,7 @@ const Almox = {
         info.textContent = info.hidden ? '' : mais ? 'Usou mais do que comprou.' : this.num(u) + ' no ' + pl + ' e ' + this.num(Math.round((q - u) * 1000) / 1000) + ' no estoque.'; };
       const checar = () => { partir(); ex.mostrar(peca.value.trim().length > 1 && !this.porNome(peca.value)); sub.textContent = r.q() > 0 && r.v() >= 0 ? '= ' + this.moeda(r.q() * r.v()) : ''; const p = this.porNome(peca.value), c = p ? this.checarPreco(p, r.v(), r.q()) : null; r.ok = !c; this.mostrarAviso(aviso, c, vu, () => { checar(); somar(); }); somar(); };
       [peca, qtd, vu, us].forEach(i => i.addEventListener('input', checar)); dest.addEventListener('change', () => { if (!dest.value) us.value = ''; checar(); });
-      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), usaEl, sub, x, info, ex.el, aviso); usaEl.hidden = !placas.length; partir(); rows.push(r); linhas.append(el);
+      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), usaEl, sub, info, ex.el, aviso, x); usaEl.hidden = !placas.length; partir(); rows.push(r); linhas.append(el);
       x.onclick = () => { if (rows.length === 1) return; rows.splice(rows.indexOf(r), 1); el.remove(); somar(); };
       vu.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nova().focus(); } });
       somar(); return peca;
@@ -500,7 +500,7 @@ const Almox = {
       };
       ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; pinta(); mudou(); } })));
       [peca, qtd, comp, forn, vu].forEach(i => i.addEventListener('input', () => { pinta(); mudou(); }));
-      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd), x), seg, fCompra, ex.el, info, aviso);
+      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd)), fCompra, ex.el, seg, info, aviso, x);      // Tab: peça → quantas → comprou → valor → dados da peça; a origem (vale para as próximas) e o ✕ ficam por último
       x.onclick = () => { rows.splice(rows.indexOf(r), 1); r.el.remove(); pinta(); mudou(); botao(); };
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;
