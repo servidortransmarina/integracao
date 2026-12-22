@@ -453,7 +453,7 @@ const Almox = {
     // editando um lançamento: a peça que ele já tirou do estoque continua disponível para ele (o servidor devolve antes de lançar de novo)
     const ja = {}; if (op.editando) (op.linhas || []).forEach(l => { if (l.origem === 'estoque') ja[l.pecaId] = (ja[l.pecaId] || 0) + (Number(l.qtd) || 0); });
     const disp = p => this.qtd(p) + (ja[p.id] || 0);
-    const ORIG = [['estoque', 'Do estoque', 'Do estoque'], ['compra', 'Comprei à parte', 'Vou comprar'], ['nota', 'Veio na nota', 'Vem na nota']];
+    const ORIG = [['estoque', 'Do estoque', 'Do estoque'], ['compra', 'Comprei à parte', 'Vou comprar'], ['nota', 'Veio na nota', 'Está na nota']];
     const add = (l) => {
       l = l || {};
       const p0 = l.pecaId ? this.porId(l.pecaId) : null;

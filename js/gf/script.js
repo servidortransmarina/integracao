@@ -122,7 +122,8 @@ function normalizarDadosDaPlanilha(raw) {
     descricao: a.descricao || a['descrição'] || a['Descricao'] || a['Descrição'] || a['descriçao'] || a['Descriçao'] || '',
     dataPrevista: a.dataPrevista ? formatarDataPlanilhaParaISO(a.dataPrevista) : '', valor: Number(a.valor) || 0, observacao: a.observacao || '', criadoEm: a.criadoEm ? formatarDataPlanilhaParaISO(a.criadoEm) : '', criadoEmTxt: String(a.criadoEm || ''), criadoPor: String(a.criadoPor || ''), alteradoEm: String(a.alteradoEm || ''), nome: a.nome || a['Nome'] || a.responsavel || '',
     classe: String(a.classe || '').toLowerCase(), criticidade: String(a.criticidade || '').toLowerCase(),
-    lote: String(a.lote || ''), pecas: Array.isArray(a.pecas) ? a.pecas : parseJsonSeguro(a.pecas, [])
+    lote: String(a.lote || ''), pecas: Array.isArray(a.pecas) ? a.pecas : parseJsonSeguro(a.pecas, []),
+    ocorrenciaIds: Array.isArray(a.ocorrenciaIds) ? a.ocorrenciaIds : String(a.ocorrenciaIds || '').split(',').filter(Boolean), oficina: String(a.oficina || ''), notaNum: String(a.notaNum || '')
   }));
   const pendentes = [];
 
@@ -578,7 +579,10 @@ function statusVeiculoOp(placa) {
 /** Item (alerta/agendamento/ocorrência) que já está numa OS aberta. */
 function osDoItem(ref, id) { return osAbertas().find(o => (Array.isArray(o.itens) ? o.itens : parseJsonSeguro(o.itens, [])).some(i => i.ref === ref && String(i.id) === String(id))) || null; }
 function parseJsonSeguro(t, padrao) { try { const v = typeof t === 'string' ? JSON.parse(t || 'null') : t; return v == null ? padrao : v; } catch (e) { return padrao; } }
-function tagOsItem(ref, id) { const o = osDoItem(ref, id); return o ? `<span class="tag-os" title="Já está na ordem de serviço ${escAttr(o.numero)}">🧾 ${escHtml(o.numero)}</span>` : ''; }
+/** Ocorrências ainda abertas que este agendamento vai resolver. */
+function ocsDoAg(ag) { const l = (ag && ag.ocorrenciaIds) || []; return l.length ? ocorrenciasAbertas().filter(o => l.includes(String(o.id))) : []; }
+function agDaOc(id) { return db.agendamentos.find(a => (a.ocorrenciaIds || []).includes(String(id))) || null; }
+function tagOsItem(ref, id) { let o = osDoItem(ref, id); if (!o && ref === 'agend') { const x = ocsDoAg(db.agendamentos.find(a => a.id === id)).find(q => osDoItem('oc', q.id)); if (x) o = osDoItem('oc', x.id); } return o ? `<span class="tag-os" title="Já está na ordem de serviço ${escAttr(o.numero)}">🧾 ${escHtml(o.numero)}</span>` : ''; }
 /* ---------- Manutenção lançada pelo motorista: admin/master confere (com a foto da nota) e aprova ou recusa ---------- */
 function manutMotoristaPendentes() { return (((typeof App !== 'undefined' && App.dados) || {}).manutMotorista || []).filter(x => x.status === 'PENDENTE').sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))); }
 function montarCardManutMotorista(x) {
@@ -786,7 +790,7 @@ function abrirNotaServicos(op) {
   crit.value = op.criticidade || 'P3';
   const obs = inp({ maxlength: 500, placeholder: edt ? 'Opcional' : 'Opcional (vale para todos os serviços)', value: op.obs || '' });
   const campo = (rot, el, cls) => h('div', { class: 'field' + (cls ? ' ' + cls : '') }, h('label', { text: rot }), el);
-  const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag');
+  const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag'), fOfi = campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.ac(oficina, () => oficinas) : oficina);
   const lista = h('div', { class: 'nt-linhas' }), rodape = h('div', { class: 'nt-soma' }), msg = h('div', { class: 'msg' });
   const salvar = h('button', { type: 'button', class: 'btn', text: 'Salvar' }), rows = [];
   const soResolver = oc ? h('button', { type: 'button', class: 'btn secondary', text: 'Só marcar como resolvida', title: 'Resolve a ocorrência e registra no histórico do caminhão, sem valor' }) : null;
@@ -813,7 +817,7 @@ function abrirNotaServicos(op) {
     return { ok: false, separadas: false };
   };
   const atualizar = () => {
-    fData.hidden = fKm.hidden = ehAg(); fPrev.hidden = fCrit.hidden = !ehAg(); fModo.hidden = !!oc || !!edt;
+    fData.hidden = fKm.hidden = ehAg(); fPrev.hidden = fCrit.hidden = !ehAg(); fModo.hidden = !!oc || !!edt; fOfi.querySelector('label').textContent = ehAg() ? 'Oficina / onde vai fazer' : 'Oficina / onde foi feito';
     rows.forEach(r => r.pintar());
     const soma = Math.round(rows.reduce((t, r) => t + parse(r.valor.value), 0) * 100) / 100, tot = parse(total.value), pn = pecasNota(), conta = conferir();
     const dif = Math.round((tot - soma - (conta.separadas || (pn && !conta.ok) ? pn : 0)) * 100) / 100;
@@ -883,7 +887,7 @@ function abrirNotaServicos(op) {
   const corpo = h('div', { class: 'nt' }, ocBox,
     irmaos > 1 ? h('div', { class: 'manut-aviso', role: 'note', text: '🧾 Faz parte de uma nota com ' + irmaos + ' serviços. Aqui você muda só este.' }) : null,
     op.aviso ? h('div', { class: 'manut-aviso', role: 'note', text: '✂️ ' + op.aviso }) : null,
-    h('div', { class: 'nt-cab' }, fModo, fData, fPrev, fKm, fCrit, ...(edt && edt.modo === 'agend' ? [] : [campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.ac(oficina, () => oficinas) : oficina), campo('Nº da nota (opcional)', notaNum)]), edt ? null : campo('Total da nota (opcional)', total, 'nt-total')),
+    h('div', { class: 'nt-cab' }, fModo, fData, fPrev, fKm, fCrit, fOfi, campo('Nº da nota (opcional)', notaNum), edt ? null : campo('Total da nota (opcional)', total, 'nt-total')),
     h('div', { class: 'nt-tit' }, h('b', { text: edt && ehAg() ? 'O que vai ser feito' : 'O que foi feito' }), h('small', { text: dicaTit })),
     h('div', { class: 'nt-cols', 'aria-hidden': 'true' }, h('span'), h('span', { text: 'Serviço' }), h('span', { text: 'Mão de obra' }), h('span', { text: 'Tipo' }), h('span')),
     lista, edt ? null : h('button', { type: 'button', class: 'btn secondary small nt-mais', text: '＋ Outro serviço', onclick: () => { novaLinha(null, rows[rows.length - 1]).serv.focus(); atualizar(); } }),
@@ -910,7 +914,9 @@ function abrirNotaServicos(op) {
     const a = document.activeElement; if (a && tudo.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;      // já começou a digitar: não tira o cursor do lugar
     const vazio = rows.find(r => !r.serv.value.trim()); (op.aviso ? (rows.find(r => !r.valor.value.trim()) || rows[0]).valor : vazio ? vazio.serv : total).focus(); }, 60);
   const idNota = gerarId();      // o mesmo em toda tentativa: se a resposta se perdeu e a pessoa salvar de novo, não duplica
-  const abateDos = l => perguntarAbate(placa, data.value, l.map(it => { const nome = it.tipo === 'outro' ? it.descricao : nomeTipo(it.tipo); return { tipo: it.tipo, nome, texto: [nome].concat((it.pecas || []).map(p => p.nome || '')).join(' , ') }; }));
+  const abateDos = (l, ag) => perguntarAbate(placa, ag ? hojeISO() : data.value, l.map(it => { const nome = it.tipo === 'outro' ? it.descricao : nomeTipo(it.tipo); return { tipo: it.tipo, nome, texto: [nome].concat((it.pecas || []).map(p => p.nome || '')).join(' , ') }; }), ag);
+  // agendamento já ligado à ocorrência: não pergunta de novo
+  const ligadasDoAg = () => ocsDoAg(edt.reg).map(o => String(o.id));
   salvar.onclick = async () => {
     mensagem(msg, '');
     const ag = ehAg(), itens = [], usadas = rows.filter(r => r.serv.value.trim() || r.valor.value.trim() || (r.ed && r.ed.quantas()));
@@ -959,11 +965,11 @@ function abrirNotaServicos(op) {
     }
     if (rows.some(r => r.ed && r.ed.precoSuspeito()) && !(await confirmarCustom('Preço de peça fora do normal', 'Tem peça com valor bem diferente do que costuma custar. Confirma que digitou o valor de UMA unidade?'))) return;
     if (edt) {      // grava como a edição sempre gravou: aparece na hora e vai em segundo plano
-      const it = itens[0], ed = usadas[0].ed, ab = edt.modo === 'concluir' ? await abateDos(itens) : [[]]; if (!ab) return; md.fechar();
+      const it = itens[0], ed = usadas[0].ed, ja = edt.modo === 'manut' ? [] : ligadasDoAg(), ab = edt.modo === 'manut' ? [[]] : ja.length ? [ja] : await abateDos(itens, ag); if (!ab) return; md.fechar();
       return gravarManutencao({ abater: ab[0], editId: edt.modo === 'concluir' ? null : edt.reg.id, agResolvendo: edt.modo === 'concluir' ? edt.reg.id : null, modo: ag ? 'agendar' : 'realizada', placa, tipo: it.tipo, descricao: it.descricao, km: kmN, data: data.value, dataPrevista: dataPrev.value,
         valor: it.valor, observacao: obs.value.trim(), loja: oficina.value.trim(), notaNum: notaNum.value.trim(), classe: it.classe, criticidade: crit.value, pecas: ed ? it.pecas || [] : null, custoPecas: ed ? Math.round((ed.custo() + ed.custoNota()) * 100) / 100 : 0 });
     }
-    if (!ag && !oc) { const ab = await abateDos(itens); if (!ab) return; itens.forEach((it, i) => { if (ab[i].length) it.abater = ab[i]; }); }
+    if (!oc) { const ab = await abateDos(itens, ag); if (!ab) return; itens.forEach((it, i) => { if (ab[i].length) it[ag ? 'ocorrenciaIds' : 'abater'] = ab[i]; }); }
     const dados = { id: idNota, placa, modo: ag ? 'agendar' : 'realizada', data: data.value, dataPrevista: dataPrev.value, km: kmN, oficina: oficina.value.trim(), notaNum: notaNum.value.trim(), total: ag ? soma : Math.round((soma + pecasNota()) * 100) / 100, criticidade: crit.value, observacao: obs.value.trim(), itens };
     // some da tela na hora; grava por trás e, se der erro, volta com tudo preenchido
     if (!ag) dados.maoDeObra = true;
@@ -1071,7 +1077,7 @@ async function salvarManutencao() {
 /** Antes de salvar uma manutenção já feita: se o serviço parece com ocorrência aberta do caminhão, pergunta se é ela (e aí resolve junto).
     servicos: [{texto}] · devolve uma lista de ids para cada serviço, ou null se a pessoa fechou sem responder (não salva ainda).
     Troca de óleo e engraxamento são de rotina, não consertam ocorrência; e o serviço feito antes do problema aparecer também não conta. */
-function perguntarAbate(placa, data, servicos) {
+function perguntarAbate(placa, data, servicos, agendar) {      // agendar: só liga o agendamento à ocorrência; ela fica resolvida quando ele for concluído
   const abertas = ocorrenciasAbertas().filter(o => o.placa === placa && String(o.dataAbertura || '').slice(0, 10) <= data), achadas = [];
   servicos.forEach((s, i) => { if (/^(oleo|oleo_caixa|oleo_diferencial|engraxamento|abastecimento)$/.test(s.tipo)) return;
     Servicos.parecidas(s.texto, abertas).forEach(o => { if (!achadas.some(a => a.o === o)) achadas.push({ o, i, serv: s.nome }); }); });
@@ -1079,13 +1085,13 @@ function perguntarAbate(placa, data, servicos) {
   return new Promise(ok => {
     let feito = false; const uma = achadas.length === 1, marc = new Set(), fim = v => { if (feito) return; feito = true; m.fechar(); ok(v); };
     const responder = l => { l.forEach(a => saida[a.i].push(a.o.id)); fim(saida); };
-    const sim = h('button', { type: 'button', class: 'btn', text: uma ? 'Sim, abater' : 'Abater as marcadas', disabled: !uma, onclick: () => responder(uma ? achadas : achadas.filter(a => marc.has(a))) });
+    const sim = h('button', { type: 'button', class: 'btn', text: agendar ? (uma ? 'Sim, é esta' : 'São as marcadas') : uma ? 'Sim, abater' : 'Abater as marcadas', disabled: !uma, onclick: () => responder(uma ? achadas : achadas.filter(a => marc.has(a))) });
     const nao = h('button', { type: 'button', class: 'btn secondary', text: uma ? 'Não, é outra' : 'Nenhuma delas', onclick: () => responder([]) });
     const card = a => { const tx = h('div', {}, h('b', { text: a.o.item }), a.o.descricao ? h('div', { text: a.o.descricao }) : null,
       h('small', { text: 'Aberta em ' + fmtData(String(a.o.dataAbertura).slice(0, 10)) + (Number(a.o.vezes) > 1 ? ' · relatada ' + a.o.vezes + ' vezes' : '') + (servicos.length > 1 ? ' · parece com "' + a.serv + '"' : '') }));
       return uma ? h('div', { class: 'ab-oc' }, tx) : h('label', { class: 'ab-oc' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? marc.add(a) : marc.delete(a); sim.disabled = !marc.size; } }), tx); };
-    const m = abrirModal(uma ? 'É esta ocorrência?' : 'É alguma destas ocorrências?', h('div', {}, h('p', { text: uma ? 'O que você está lançando no ' + placa + ' parece com uma ocorrência que está aberta:' : 'O que você está lançando no ' + placa + ' parece com ocorrências que estão abertas. Marque as que foram consertadas:' }),
-      ...achadas.map(card), h('p', { class: 'hint', text: 'Abatendo, a ocorrência fica resolvida junto com esta manutenção. Se for outra, ela continua aberta.' }), h('div', { class: 'modal-actions' }, nao, sim)), { aoFechar: () => { if (!feito) { feito = true; ok(null); } } });
+    const m = abrirModal(uma ? 'É esta ocorrência?' : 'É alguma destas ocorrências?', h('div', {}, h('p', { text: 'O que você está ' + (agendar ? 'agendando' : 'lançando') + ' no ' + placa + (uma ? ' parece com uma ocorrência que está aberta:' : ' parece com ocorrências que estão abertas. Marque as que ' + (agendar ? 'este serviço vai consertar:' : 'foram consertadas:')) }),
+      ...achadas.map(card), h('p', { class: 'hint', text: agendar ? 'A OS dela fica pendente até o serviço ser feito. Ao concluir o agendamento, a ocorrência fica resolvida.' : 'Abatendo, a ocorrência fica resolvida junto com esta manutenção. Se for outra, ela continua aberta.' }), h('div', { class: 'modal-actions' }, nao, sim)), { aoFechar: () => { if (!feito) { feito = true; ok(null); } } });
   });
 }
 /** Já mostra como resolvidas, antes de o servidor responder. Devolve a função que desfaz (se a gravação falhar). */
@@ -1103,7 +1109,7 @@ function gravarManutencao(f) {
 
   if (modo === 'agendar') {
     const agOriginal = editando ? db.agendamentos.find(a => a.id === editId) : null;
-    const ag = { id: editando ? editId : gerarId(), placa, tipo, descricao, dataPrevista, valor, observacao, criadoEm: agOriginal ? agOriginal.criadoEm : hojeISO(), nome: nomeUsuario, classe: f.classe, criticidade: f.criticidade, pecas: pecas || [], lote: agOriginal ? agOriginal.lote || '' : '' };
+    const ag = { id: editando ? editId : gerarId(), placa, tipo, descricao, dataPrevista, valor, observacao, criadoEm: agOriginal ? agOriginal.criadoEm : hojeISO(), nome: nomeUsuario, classe: f.classe, criticidade: f.criticidade, pecas: pecas || [], lote: agOriginal ? agOriginal.lote || '' : '', ocorrenciaIds: f.abater || [], oficina: f.loja || '', notaNum: f.notaNum || '' };
     if (editando) { const idx = db.agendamentos.findIndex(a => a.id === editId); if (idx >= 0) db.agendamentos[idx] = ag; } else { db.agendamentos.push(ag); }
     salvarCache(); renderTelaAtual(); toast(editando ? 'Agendamento atualizado...' : 'Agendamento salvo...');
     const comKm = f.kmDigitado && km > 0 ? acaoLote('updateKmVeiculo', { placa, kmAtual: km }) : null;
@@ -1133,7 +1139,7 @@ async function resolverAgendamento(id) {
   const ag = db.agendamentos.find(a => a.id === id); if (!ag) return;
   // Com peças previstas: abre o lançamento preenchido para confirmar KM, valor e de onde saíram as peças (aí sim saem do estoque)
   if (ag.pecas && ag.pecas.length) {
-    abrirNotaServicos({ placa: ag.placa, modo: 'realizada', obs: ag.observacao || '', editar: { modo: 'concluir', reg: ag, texto: textoServico(ag) },
+    abrirNotaServicos({ placa: ag.placa, modo: 'realizada', obs: ag.observacao || '', oficina: ag.oficina || '', notaNum: ag.notaNum || '', editar: { modo: 'concluir', reg: ag, texto: textoServico(ag) },
       linhas: [{ texto: textoServico(ag), valor: maoDeObraAg(ag), classe: classeDe(ag), pecas: ag.pecas.map(p => Object.assign({}, p, { origem: p.origem === 'nota' ? 'nota' : p.origem === 'compra' ? 'compra' : 'estoque' })) }] });
     return;
   }
@@ -1148,10 +1154,10 @@ async function resolverAgendamento(id) {
      if (validacao.erro) return toast(validacao.msg, true);
      if (validacao.alerta) { const quer = await confirmarCustom('Aviso de KM', validacao.msg); if (!quer) return; }
   }
-  const ab = await perguntarAbate(ag.placa, hojeISO(), [{ tipo: ag.tipo, nome: textoServico(ag), texto: textoServico(ag) }]); if (!ab) return;
+  const lig = ocsDoAg(ag).map(o => String(o.id)), ab = lig.length ? [lig] : await perguntarAbate(ag.placa, hojeISO(), [{ tipo: ag.tipo, nome: textoServico(ag), texto: textoServico(ag) }]); if (!ab) return;
   if (v && kmParsed > v.kmAtual) v.kmAtual = kmParsed; 
   const nomeUsuario = (GF.nome()) + " (em " + dataHoraAtual() + ")";
-  const registro = { id: gerarId(), placa: ag.placa, tipo: ag.tipo, descricao: String(ag.descricao || '').trim(), km: kmParsed, data: ag.dataPrevista || hojeISO(), valor: Number(ag.valor) || 0, observacao: ag.observacao || '', nome: nomeUsuario };
+  const registro = { id: gerarId(), placa: ag.placa, tipo: ag.tipo, descricao: String(ag.descricao || '').trim(), km: kmParsed, data: ag.dataPrevista || hojeISO(), valor: Number(ag.valor) || 0, observacao: ag.observacao || '', nome: nomeUsuario, oficina: ag.oficina || '', notaNum: ag.notaNum || '' };
   
   db.manutencoes.push(registro); db.agendamentos = db.agendamentos.filter(a => a.id !== ag.id);
   
@@ -1185,7 +1191,7 @@ function editarManutencao(id) {
 function editarAgendamento(id) {
   const ag = db.agendamentos.find(a => a.id === id); if (!ag) return;
   resolverAlertaId = null; resolverAgendamentoId = null; const texto = textoServico(ag);
-  abrirNotaServicos({ placa: ag.placa, modo: 'agendar', dataPrevista: ag.dataPrevista || '', criticidade: normCrit(ag.criticidade) || 'P3', obs: ag.observacao || '',
+  abrirNotaServicos({ placa: ag.placa, modo: 'agendar', dataPrevista: ag.dataPrevista || '', criticidade: normCrit(ag.criticidade) || 'P3', obs: ag.observacao || '', oficina: ag.oficina || '', notaNum: ag.notaNum || '',
     editar: { modo: 'agend', reg: ag, texto }, linhas: [{ texto, valor: maoDeObraAg(ag), classe: classeDe(ag), pecas: ag.pecas || [] }] });
 }
 async function excluirManutencao(id) {
@@ -1580,7 +1586,9 @@ function resolverOcorrenciaGF(id) {
 /** Resolver ocorrência do motorista: abre o mesmo "Lançar manutenção" (vários serviços, mão de obra, peças, nota), já com a
     ocorrência. Salvando, vai para o histórico do caminhão e a ocorrência fica resolvida; ou "Só marcar como resolvida".
     Usado no GF, no quadro de OS e na tela de Ocorrências do Fleet. */
-function abrirResolverOcorrencia(o, depois) {
+async function abrirResolverOcorrencia(o, depois) {
+  const ag = agDaOc(o.id);      // já agendada: conclui o agendamento (traz as peças e o valor), senão ele ficaria sobrando
+  if (ag) { if (await confirmarCustom('Concluir pelo agendamento', 'O conserto desta ocorrência está agendado: ' + textoServico(ag) + '.\n\nVou abrir ele com o que já foi preenchido. Ao salvar, a ocorrência fica resolvida.')) resolverAgendamento(ag.id); return; }
   const d = (typeof App !== 'undefined' && App.dados) || {}, m = (d.motoristas || []).find(x => x.id === o.motoristaId);
   abrirNotaServicos({ placa: o.placa, ocorrencia: Object.assign({}, o, { motoristaNome: m ? m.nome : '', dataHora: o.dataAbertura }), depois: () => { if (o.status !== 'RESOLVIDA') { o.status = 'RESOLVIDA'; o.resolvidoEm = hojeLocal() + ' ' + new Date().toTimeString().slice(0, 8); o.resolvidoPor = GF.nome(); } if (depois) depois();
     // a OS do item pode ter sido concluída e o caminhão liberado no servidor: traz a situação nova
@@ -1594,6 +1602,7 @@ function andamentoOcorrenciaGF(id, liga) {
 }
 /** Pendente com motivo. Item que já está numa OS: muda só a pendência dele; senão abre uma OS para ele, já na coluna Pendente. ref: alerta · agend · oc */
 function itemPendente(ref, id) {
+  if (ref === 'agend' && !osDoItem(ref, id)) { const x = ocsDoAg(db.agendamentos.find(a => a.id === id))[0]; if (x) { ref = 'oc'; id = x.id; } }      // agendamento ligado: a pendência é a da ocorrência
   const ja = osDoItem(ref, id), semAg = t => String(t).replace(/ \(agendado\)$/, ''), curto = t => semAg(t).replace(/^Ocorrência:\s*/, '') + '. Qual é a pendência?';
   if (ja) { const l = osItensDe(ja), i = l.find(x => x.ref === ref && String(x.id) === String(id)); return l.length > 1 ? osItemPendente(ja, i) : osPendente(ja.id, curto(i.nome)); }
   const it = osItens().find(i => i.ref === ref && String(i.refId) === String(id)); if (!it) return toast('Item não encontrado. Atualize a tela.', true);
@@ -1791,7 +1800,7 @@ function montarCardOcorrencia(o, comPlaca) {
       + bt('Resolvido', `resolverOcorrenciaGF('${id}')`) + bt(pend ? '✏️ Pendência' : '⏸️ Pendente', `itemPendente('oc', '${id}')`, 'secondary') + bt('📋 Copiar', `copiarOcorrenciaGF('${id}')`, 'secondary');
   const apagar = GF.perfil() !== 'mecanico' ? `<button class="btn small secondary oc-apagar" title="Apagar ocorrência" aria-label="Apagar ocorrência" onclick="apagarOcorrenciaGF('${id}')">🗑</button>` : '';
   return `<div class="alert-card ${resolvida ? 'resolvido' : pend ? 'pendente' : andando ? 'andamento' : ocorrenciaGrave(o) ? 'atrasado' : 'pendente'} oc-gf"><div class="alert-info"><div class="alert-title">${comPlaca ? placaClicavel(o.placa) + ' ' : ''}${resolvida ? '📣 ' : ''}${seloRepeticao(o)}${escHtml(o.item || 'Ocorrência')}</div>${pend ? `<div class="os-peca-mot">⏸️ ${escHtml(pend.motivo || 'Pendente')}</div>` : ''}
-    <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' || (o.origem === 'relato' && !o.motoristaId) ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}</div>`}</div>
+    <div class="alert-sub">${escHtml(o.descricao || '-')}</div><div class="alert-sub">${andando ? '<span class="oc-andando">🔧 Em andamento</span> · ' : ''}${quando} · ${escHtml(m ? m.nome : o.origem === 'copia' || (o.origem === 'relato' && !o.motoristaId) ? 'Gestão' : 'Motorista')} · ${origem}</div>${resolvida ? '' : `<div class="alert-crit">${chipCrit('ocorrencia', o, 'oc')}${tagClasse(critDe('ocorrencia', o) === 'P1' ? 'CORR-NP' : 'CORR-PL')}${tagOsItem('oc', o.id)}${agDaOc(o.id) ? '<span class="tag-os" title="O conserto já está agendado">🗓️ Agendada</span>' : ''}</div>`}</div>
     <div class="alert-actions">${botao}${apagar}</div></div>`;
 }
 function montarCardOcorrencias(placa, soSeTiver) {
@@ -1817,7 +1826,7 @@ function resumoPecasAg(ag) {
   const tem = typeof Almox !== 'undefined';
   const itens = ps.map(p => { const pc = tem ? (p.pecaId ? Almox.porId(p.pecaId) : Almox.porNome(p.nome)) : null, q = Number(p.qtd) || 1, nome = (pc ? pc.nome : p.nome) + (q !== 1 ? ' ×' + q.toLocaleString('pt-BR') : '');
     if (p.origem === 'compra') return { t: nome + ' (comprar)', falta: true };
-    if (p.origem === 'nota') return { t: nome + ' (vem na nota)', falta: false };
+    if (p.origem === 'nota') return { t: nome + ' (na nota)', falta: false };
     const falta = pc ? q > Almox.qtd(pc) : true; return { t: nome + (falta ? ' (falta no estoque)' : ' ✓'), falta }; });
   const n = itens.filter(i => i.falta).length;
   return `<div class="ag-pecas${n ? ' falta' : ''}">🔩 ${escHtml(itens.map(i => i.t).join(' · '))}</div>`;
@@ -1966,6 +1975,7 @@ function osItensMontar() {
   });
   db.agendamentos.forEach(ag => {
     if (db.alertas.some(a => a.placa === ag.placa && normPeca(a.tipo) === normPeca(ag.tipo === 'outro' ? ag.descricao : ag.tipo) && a.status !== 'resolvido')) return;
+    if (ocsDoAg(ag).length) return;      // já entra pela ocorrência que ele vai resolver
     const nome = (ag.tipo === 'outro' && ag.descricao) ? ag.descricao : nomeTipo(ag.tipo), h0 = ultimaManut(ag.placa, ag.tipo === 'outro' ? ag.descricao : ag.tipo);
     itens.push({ id: 'ag:' + (ag.id || ag.placa + nome), kind: 'agend', placa: ag.placa, nome: nome + ' (agendado)', ultima: h0 ? `${fmtData(h0.data)} (${h0.km > 0 ? 'aos ' : ''}${fmtKmServ(h0.km)})` : 'Serviço avulso (sem histórico)', sit: ag.dataPrevista ? `Agendado para ${fmtData(ag.dataPrevista)}` : 'Agendamento pendente', detalhe: ag.descricao || '' , crit: critDe('agend', ag), classe: classeDe(ag), ref: 'agend', refId: ag.id });
   });

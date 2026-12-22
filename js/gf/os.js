@@ -194,7 +194,7 @@ function osPecaModal(o, editar) {
     if (await osAcao(o.id, { acao: editar ? 'editarPeca' : 'aguardarPeca', pecas }, editar ? 'Peças em espera atualizadas.' : 'Aguardando peça: prazo da oficina pausado.')) m.fechar(); else ok.disabled = false;
   };
 }
-const OS_PENDENCIAS = ['Aguardando peça', 'Aguardando instalação', 'Aguardando oficina externa', 'Aguardando aprovação do orçamento', 'Outro motivo'];
+const OS_PENDENCIAS = ['Aguardando peça', 'Aguardando instalação', 'Aguardando oficina interna', 'Aguardando oficina externa', 'Aguardando aprovação do orçamento', 'Outro motivo'];
 /** Marcar como pendente: escolhe o motivo pronto; "Aguardando peça" abre a lista de peças. ini: { motivo, pecas }.
     enviar({ motivo } ou { pecas }) devolve true quando gravou. */
 function pendenciaModal(titulo, sub, ini, enviar) {
@@ -244,8 +244,11 @@ async function osCancelar(id) {
   if (t === null) return; if (String(t).trim().length < 3) return toast('Diga o motivo.', true);
   osAcao(id, { acao: 'cancelar', motivo: String(t).trim() }, 'OS cancelada.');
 }
-function osConcluir(id) {
-  const o = osAtual(id); if (!o) return; const v = db.veiculos.find(x => x.placa === o.placa), itens = osItensDe(o), marc = {};
+async function osConcluir(id) {
+  const o = osAtual(id); if (!o) return;
+  // serviço agendado: conclui pelo agendamento, que já traz as peças e o valor (a ocorrência e a OS fecham junto)
+  const ags = db.agendamentos.filter(a => osItensDe(o).some(i => i.ref === 'oc' && (a.ocorrenciaIds || []).includes(String(i.id))));
+  if (ags.length) { if (await confirmarCustom('Concluir pelo agendamento', 'Esta OS tem ' + (ags.length > 1 ? ags.length + ' serviços agendados: ' : 'um serviço agendado: ') + ags.map(textoServico).join(', ') + '.\n\nVou abrir ' + (ags.length > 1 ? 'o primeiro' : 'ele') + ' com as peças já preenchidas. Ao salvar, a ocorrência fica resolvida' + (ags.length > 1 ? '; depois clique em Concluir de novo para o próximo.' : '.'))) resolverAgendamento(ags[0].id); return; } const v = db.veiculos.find(x => x.placa === o.placa), itens = osItensDe(o), marc = {};
   const linhas = itens.map((i, k) => { const cb = h('input', { type: 'checkbox', checked: true }), val = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'R$ (opcional)', class: 'os-val' }); marc[k] = { cb, val };
     return h('label', { class: 'os-item' }, cb, h('span', { class: 'os-tx' }, h('b', { text: i.nome }), h('small', { text: (i.crit || '') + (i.classe ? ' · ' + i.classe : '') })), val); });
   const km = h('input', { type: 'text', inputmode: 'numeric', value: v && v.kmAtual ? Number(v.kmAtual).toLocaleString('pt-BR') : '' }), obs = h('textarea', { rows: 2, maxlength: 400, placeholder: 'O que foi feito / peças trocadas (opcional)' });
