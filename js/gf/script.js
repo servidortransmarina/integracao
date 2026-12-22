@@ -83,11 +83,13 @@ async function apiLote(acoes) {
 }
 const acaoLote = (action, data) => ({ action, data });
 
+/** Placas sempre em ordem alfabética, em todas as listas da Manutenção. */
+const porPlacaAZ = (a, b) => a.placa < b.placa ? -1 : a.placa > b.placa ? 1 : 0;
 function normalizarDadosDaPlanilha(raw) {
   const veiculos = (raw.veiculos || []).map(v => ({ placa: String(v.placa).trim().toUpperCase(), kmAtual: Number(v.kmAtual) || 0,
     modelo: v.modelo || '', ano: v.ano || '', tipoDiesel: v.tipoDiesel || '', utilizaArla: v.utilizaArla || '', tipoTacografo: v.tipoTacografo || '',
     statusVeiculo: v.statusVeiculo || '', capacidadeDiesel: Number(v.capacidadeDiesel) || 0, capacidadeArla: Number(v.capacidadeArla) || 0,
-    paradoDesde: v.paradoDesde ? String(v.paradoDesde) : '', paradoPor: v.paradoPor || '', paradoOrigem: v.paradoOrigem || '' }));
+    paradoDesde: v.paradoDesde ? String(v.paradoDesde) : '', paradoPor: v.paradoPor || '', paradoOrigem: v.paradoOrigem || '' })).sort(porPlacaAZ);
   // Abastecimentos de fatura/lançamento da gestão entram como "manutenção" do tipo abastecimento (é o formato que o Dashboard e o histórico do GF leem).
   const abast = (raw.abastecimentos || []).filter(a => a.origem !== 'motorista' && a.status !== 'expirado' && a.placa).map(a => {
     const l = Number(a.litros) || 0, vu = Number(a.valorUnit) || 0;
@@ -295,7 +297,7 @@ async function cadastrarVeiculo() {
   if (!placaValida(placa)) { err.textContent = 'Placa inválida.'; input.classList.add('err'); return; }
   if (db.veiculos.some(v => v.placa === placa)) { err.textContent = 'Veículo já cadastrado.'; input.classList.add('err'); return; }
   
-  db.veiculos.push({ placa, kmAtual: 0 }); garantirLimites(placa); salvarCache(); input.value = ''; 
+  db.veiculos.push({ placa, kmAtual: 0 }); db.veiculos.sort(porPlacaAZ); garantirLimites(placa); salvarCache(); input.value = ''; 
   closeModal('modalCadVeiculo'); renderManutTab(); toast('Sincronizando novo veículo...');
   execBackground(async () => { await apiPost('addVeiculo', { placa }); sincronizarAlertas(true); }, 'Erro ao salvar na planilha');
 }
