@@ -1080,7 +1080,7 @@ async function salvarManutencao() {
 function perguntarAbate(placa, data, servicos, agendar) {      // agendar: só liga o agendamento à ocorrência; ela fica resolvida quando ele for concluído
   const abertas = ocorrenciasAbertas().filter(o => o.placa === placa && String(o.dataAbertura || '').slice(0, 10) <= data), achadas = [];
   servicos.forEach((s, i) => { if (/^(oleo|oleo_caixa|oleo_diferencial|engraxamento|abastecimento)$/.test(s.tipo)) return;
-    Servicos.parecidas(s.texto, abertas).forEach(o => { if (!achadas.some(a => a.o === o)) achadas.push({ o, i, serv: s.nome }); }); });
+    Servicos.parecidas(s.texto, abertas, s.nome).forEach(o => { if (!achadas.some(a => a.o === o)) achadas.push({ o, i, serv: s.nome }); }); });
   const saida = servicos.map(() => []); if (!achadas.length) return Promise.resolve(saida);
   return new Promise(ok => {
     let feito = false; const uma = achadas.length === 1, marc = new Set(), fim = v => { if (feito) return; feito = true; m.fechar(); ok(v); };

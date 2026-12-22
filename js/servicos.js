@@ -152,11 +152,11 @@ var Servicos = (function () {
   }
   var OPOSTOS = [[/\b(lado )?(do )?motorista\b|\besquerd[ao]\b|\ble\b/, /\bpassageiro\b|\bcarona\b|\bdireit[ao]\b|\bld\b/], [/\bdianteir[ao]s?\b/, /\btraseir[ao]s?\b/], [/\balto\b/, /\bbaixo\b/]];
   /** Ocorrências da lista que parecem falar do mesmo problema que o texto (as mais parecidas primeiro). */
-  function parecidas(texto, lista) {
-    var n = norm(texto), tx = temas(texto), k = chave(texto), fx = fluido(n);
+  function parecidas(texto, lista, servico) {      // servico = só o nome do serviço: o lado (dianteiro/traseiro…) vale por ele, não pelo nome das peças
+    var n = norm(texto), lado = norm(servico || texto), tx = temas(texto), k = chave(texto), fx = fluido(n);
     return (lista || []).map(function (o) {
       var item = String(o.item || '').replace(/^\s*outro:\s*/i, ''), tudo = item + ' , ' + String(o.descricao || ''), m = norm(tudo), pts = k && chave(item) === k ? 5 : 0, ti = temas(item), to = temas(tudo);
-      if (OPOSTOS.some(function (p) { var a0 = p[0].test(n), a1 = p[1].test(n), b0 = p[0].test(m), b1 = p[1].test(m); return (a0 && !a1 && b1 && !b0) || (a1 && !a0 && b0 && !b1); })) return { o: o, p: 0 };
+      if (OPOSTOS.some(function (p) { var a0 = p[0].test(lado), a1 = p[1].test(lado), b0 = p[0].test(m), b1 = p[1].test(m); return (a0 && !a1 && b1 && !b0) || (a1 && !a0 && b0 && !b1); })) return { o: o, p: 0 };
       tx.forEach(function (t) {
         if (to.indexOf(t) < 0) return;
         if (t === 'Vazamento') { var fo = fluido(m); if (fx.length && fo.length && !fx.some(function (f) { return fo.indexOf(f) >= 0; })) return; }
