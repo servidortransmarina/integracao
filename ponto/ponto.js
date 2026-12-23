@@ -912,7 +912,8 @@ function atualizarVisualSincronizacao(estado) {
     area.textContent=`${estado.estado==='AGENDADA'?'Aguardando início no Apps Script':(p.etapa||'Processando')} ${conteudo}. Pode atualizar a página: o processo continuará sem duplicar.`;
     area.className='tm-estado-sincronizacao tm-sync-ativo';
   }else if(estado.estado==='CONCLUIDA'){
-    area.textContent=`Concluída em ${estado.atualizadoEm||''}. Os saldos foram atualizados.`;
+    const faltou=Number(estado.resultado?.mesesFechadosPendentes)||0;   // o tempo acabou antes de consultar todos os meses fechados
+    area.textContent=`Concluída em ${estado.atualizadoEm||''}. `+(faltou?`O tempo acabou antes de consultar ${faltou} saldo(s) de meses anteriores, que ficaram com a leitura antiga. Sincronize de novo: a próxima começa por eles.`:'Os saldos dos 3 meses foram consultados no MobPonto.');
     area.className='tm-estado-sincronizacao tm-sync-ok';
   }else{
     area.textContent=estado.estado==='FALHOU'?'Falha: '+(estado.erro||'Confira as mensagens do Apps Script.'):'Nenhuma sincronização em andamento.';
