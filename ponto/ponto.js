@@ -909,7 +909,7 @@ function atualizarVisualSincronizacao(estado) {
   const p=estado.progresso||{};
   if(ativo){
     const conteudo=p.total>0?` — ${p.feitos||0}/${p.total} consultas`:' ';
-    area.textContent=`${estado.estado==='AGENDADA'?'Aguardando início no Apps Script':(p.etapa||'Processando')} ${conteudo}. Pode atualizar a página: o processo continuará sem duplicar.`;
+    area.textContent=`${estado.estado==='AGENDADA'&&!p.continua?'Aguardando início no Apps Script':(p.etapa||'Processando')} ${conteudo}. Pode atualizar a página: o processo continuará sem duplicar.`;
     area.className='tm-estado-sincronizacao tm-sync-ativo';
   }else if(estado.estado==='CONCLUIDA'){
     const faltou=Number(estado.resultado?.mesesFechadosPendentes)||0;   // o tempo acabou antes de consultar todos os meses fechados
