@@ -1,12 +1,13 @@
 /* Controle MEI › Ordem de compra em PDF (o modelo que era feito no Word).
    Só é baixado quando a aba abre. O PDF é montado aqui no aparelho, sem biblioteca e sem servidor: sai na hora e não ocupa o sistema.
-   No servidor fica só o cadastro de cada MEI (nome, CNPJ, endereço, placa). */
+   No servidor ficam o cadastro de cada MEI e o histórico das ordens (só os dados, por 6 meses; o PDF é refeito aqui). */
 const MeiOrdem = {
-  d: null, raiz: null, agId: '', per: '', rasc: {}, feitos: {}, _url: '',
+  d: null, raiz: null, agId: '', per: '', rasc: {}, hist: null, verTudo: false,
   CAMPOS: [['razao', 'Nome que sai na nota', 52, 'Ex.: JOÃO DA SILVA - M.E.I'], ['cnpj', 'CNPJ', 18], ['ie', 'Inscrição estadual', 25], ['endereco', 'Rua e número', 48], ['bairro', 'Bairro', 40], ['cep', 'CEP', 10], ['cidade', 'Cidade/UF', 32, 'Ex.: IBIRITÉ/MG'], ['fone', 'Telefone', 25], ['placa', 'Placa do veículo', 8]],
   br: iso => String(iso || '').split('-').reverse().join('/'),
   carregar() { return API.chamar('meiOrdemDados', {}, { mudo: !!this.d }).then(r => { this.d = r; if (!r.periodos.some(p => p.de === this.per)) this.per = r.atual; return r; }); },
-  reiniciar() { this.d = null; this.agId = ''; this.per = ''; this.rasc = {}; this.feitos = {}; if (this._url) URL.revokeObjectURL(this._url); this._url = ''; },
+  reiniciar() { this.d = null; this.agId = ''; this.per = ''; this.rasc = {}; this.hist = null; this.verTudo = false; },
+  feita(id) { return !!(this.hist && this.hist.some(o => o.agregadoId === id && o.de === this.per)); },
 
   // ---------- tela ----------
   tela() {
@@ -25,12 +26,13 @@ const MeiOrdem = {
     const selP = h('select', { id: 'moPeriodo', onchange: () => { this.per = selP.value; this.render(); } }, ...d.periodos.map(p => h('option', { value: p.de, text: this.br(p.de).slice(0, 5) + ' a ' + this.br(p.ate) + ' · paga ' + this.br(p.pagamento).slice(0, 5) })));
     selP.value = this.per;
     const selA = h('select', { id: 'moAgregado', onchange: () => { this.agId = selA.value; this.render(); } }, h('option', { value: '', text: 'Escolha o funcionário' }),
-      ...d.agregados.map(a => h('option', { value: a.id, text: (this.feitos[a.id + '|' + this.per] ? '✓ ' : '') + a.nome + (a.cnpj ? '' : ' (sem cadastro)') })));
+      ...d.agregados.map(a => h('option', { value: a.id, text: this.rotulo(a) })));
     selA.value = this.agId;
     r.append(h('div', { class: 'control-panel' },
       h('div', { class: 'mei-titulo' }, h('h1', { text: '🧾 Ordem de compra' }), h('div', { class: 'subtitle', text: 'O período vale para todos. O resto é de cada funcionário.' })),
       h('div', { class: 'mei-filtros' }, h('label', { class: 'agregado-select-container' }, h('span', { text: 'Período:' }), selP), h('label', { class: 'agregado-select-container' }, h('span', { text: 'Funcionário:' }), selA))));
-    if (!ag) { r.append(h('div', { class: 'mei-box' }, d.agregados.length ? 'Escolha o funcionário para preencher a ordem.' : 'Nenhum agregado cadastrado ainda. Cadastre na Visão Detalhada.')); return; }
+    const hist = this.caixaHist = h('div', { class: 'mei-box mo-hist' });
+    if (!ag) { r.append(h('div', { class: 'mei-box' }, d.agregados.length ? 'Escolha o funcionário para preencher a ordem.' : 'Nenhum agregado cadastrado ainda. Cadastre na Visão Detalhada.'), hist); this.pintarHist(); return; }
 
     const cad = h('div', { class: 'mei-box mo-cad' }, h('h2', { text: 'Cadastro' }));
     if (ag.cnpj) cad.append(h('dl', {}, ...this.CAMPOS.filter(c => ag[c[0]]).map(c => [h('dt', { text: c[1] }), h('dd', { text: ag[c[0]] })])));
@@ -46,8 +48,9 @@ const MeiOrdem = {
         campo('entregas', 'Total de entregas', { type: 'text', maxlength: 40, placeholder: '69 + EXTRA' }),
         campo('valor', 'Preço total (R$)', { type: 'text', inputmode: 'decimal', maxlength: 16, placeholder: '0,00', onblur: e => { const v = Mei.lerValor(e.target.value); if (v > 0) x.valor = e.target.value = Mei.num2(v); } })),
       msg, h('button', { class: 'btn-action', type: 'submit', id: 'moGerar', disabled: !ag.cnpj, text: 'Confirmar e gerar PDF' }), pronto);
-    r.append(h('div', { class: 'mo-grade' }, form, cad));
+    r.append(h('div', { class: 'mo-grade' }, form, cad), hist); this.pintarHist();
   },
+  rotulo(a) { return (this.feita(a.id) ? '✓ ' : '') + a.nome + (a.cnpj ? '' : ' (sem cadastro)'); },
   /** "7425" vira "FR0007425"; o que já vem com letras fica como foi digitado. */
   numero(v) { v = String(v || '').trim().toUpperCase(); return /^\d{1,7}$/.test(v) ? 'FR' + v.padStart(7, '0') : v; },
 
@@ -58,17 +61,57 @@ const MeiOrdem = {
     if (!/^20\d\d-\d\d-\d\d$/.test(o.emissao)) return erro('Confira a data de emissão.', 'emissao');
     if (!o.entregas) return erro('Digite o total de entregas.', 'entregas');
     if (!(o.valor > 0 && o.valor < 10000000)) return erro('Confira o preço total.', 'valor');
-    const p = this.periodo, limpo = t => t.replace(/[^\wÀ-ú .-]/g, '').trim(), nome = limpo('ORDEM ' + o.numero + ' - ' + ag.nome + ' - ' + this.br(p.de).slice(0, 5).replace('/', '-') + ' a ' + this.br(p.ate).replace(/\//g, '-')) + '.pdf';
-    const arq = new Blob([this.pdf(this.linhas(ag, o, p, this.d.tomador), nome.slice(0, -4))], { type: 'application/pdf' });
-    if (this._url) URL.revokeObjectURL(this._url);
-    const url = this._url = URL.createObjectURL(arq), baixar = h('a', { class: 'btn-action btn-blue', href: url, download: nome, text: 'Baixar' });
-    pronto.append(h('b', { text: '✅ PDF pronto: ' + nome }), h('div', { class: 'actions-group' }, h('a', { class: 'btn-action btn-blue', href: url, target: '_blank', rel: 'noopener', text: 'Abrir o PDF' }), baixar));
-    let f = null; try { f = new File([arq], nome, { type: 'application/pdf' }); } catch (e) {}
+    const p = this.periodo, arq = this.arquivo(ag, o, p);
+    this.entregar(pronto, arq);
+    if (!(App.sessao && App.sessao.chefe)) this.guardar({ agregadoId: ag.id, numero: o.numero, emissao: o.emissao, entregas: o.entregas, valor: o.valor, de: p.de, ate: p.ate }, pronto);
+  },
+  /** Monta o PDF e o nome do arquivo. */
+  arquivo(ag, o, p) {
+    const limpo = t => t.replace(/[^\wÀ-ú .-]/g, '').trim(), nome = limpo('ORDEM ' + o.numero + ' - ' + ag.nome + ' - ' + this.br(p.de).slice(0, 5).replace('/', '-') + ' a ' + this.br(p.ate).replace(/\//g, '-')) + '.pdf';
+    return { nome, blob: new Blob([this.pdf(this.linhas(ag, o, p, this.d.tomador), nome.slice(0, -4))], { type: 'application/pdf' }) };
+  },
+  /** Mostra os botões do PDF dentro de "onde" (no PC já baixa sozinho). */
+  entregar(onde, arq) {
+    const nome = arq.nome; limpar(onde); if (onde._url) URL.revokeObjectURL(onde._url);
+    const url = onde._url = URL.createObjectURL(arq.blob), baixar = h('a', { class: 'btn-action btn-blue', href: url, download: nome, text: 'Baixar' });
+    onde.append(h('b', { text: '✅ PDF pronto: ' + nome }), h('div', { class: 'actions-group' }, h('a', { class: 'btn-action btn-blue', href: url, target: '_blank', rel: 'noopener', text: 'Abrir o PDF' }), baixar));
+    let f = null; try { f = new File([arq.blob], nome, { type: 'application/pdf' }); } catch (e) {}
     const toque = matchMedia('(pointer:coarse)').matches;
-    if (toque && f && navigator.canShare && navigator.canShare({ files: [f] })) pronto.lastChild.append(h('button', { class: 'btn-action', type: 'button', text: 'Enviar', onclick: () => navigator.share({ files: [f], title: nome }).catch(() => {}) }));
+    if (toque && f && navigator.canShare && navigator.canShare({ files: [f] })) onde.lastChild.append(h('button', { class: 'btn-action', type: 'button', text: 'Enviar', onclick: () => navigator.share({ files: [f], title: nome }).catch(() => {}) }));
     if (!toque) baixar.click();                    // no PC já baixa; no celular a pessoa escolhe abrir, baixar ou enviar
-    this.feitos[this.agId + '|' + this.per] = 1;
-    const op = $('#moAgregado', this.raiz).selectedOptions[0]; if (op && op.textContent[0] !== '✓') op.textContent = '✓ ' + op.textContent;
+  },
+
+  // ---------- histórico (6 meses) ----------
+  /** Guarda por trás, sem segurar o PDF. Se falhar, avisa e deixa tentar de novo. */
+  guardar(dados, onde) {
+    return API.chamar('meiOrdemGuardar', dados, { mudo: true }).then(r => { if (this.hist) this.hist = [r.ordem].concat(this.hist.filter(x => x.id !== r.ordem.id)); this.pintarHist(); }).catch(e => {
+      const b = h('button', { class: 'btn-action btn-orange', type: 'button', text: 'Guardar no histórico', onclick: () => { b.remove(); this.guardar(dados, onde); } });
+      if (onde.isConnected && onde.lastChild) onde.lastChild.append(b); toast('O PDF saiu, mas não ficou no histórico: ' + e.message, true);
+    });
+  },
+  carregarHist() {
+    if (this._vindo) return; this._vindo = true; this._erroHist = '';
+    API.chamar('meiOrdemHistorico', {}, { mudo: true }).then(r => { this.hist = r.ordens; }).catch(e => { this._erroHist = e.message; }).then(() => { this._vindo = false; this.pintarHist(); });
+  },
+  /** Com um funcionário escolhido, só as dele; sem escolher, de todos. */
+  pintarHist() {
+    const c = this.caixaHist; if (!c) return; const ag = this.ag; limpar(c).append(h('h2', { text: 'Histórico' + (ag ? ' de ' + ag.nome : '') }), h('p', { class: 'subtitle', text: 'As ordens ficam aqui por 6 meses e depois são apagadas.' }));
+    if (!this.hist) {
+      if (this._erroHist) c.append(h('p', { text: 'Não carregou: ' + this._erroHist }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => { this._erroHist = ''; this.pintarHist(); } }));
+      else { c.append(h('p', { text: 'Carregando…' })); this.carregarHist(); }
+      return;
+    }
+    const sel = $('#moAgregado', this.raiz); if (sel) Array.from(sel.options).forEach(op => { const a = this.d.agregados.find(x => x.id === op.value); if (a) op.textContent = this.rotulo(a); });
+    const l = this.hist.filter(o => !ag || o.agregadoId === ag.id), mostra = this.verTudo ? l : l.slice(0, 20);
+    if (!l.length) { c.append(h('p', { text: 'Nenhuma ordem gerada ainda.' })); return; }
+    c.append(h('ul', {}, ...mostra.map(o => {
+      const onde = h('div', { class: 'mo-pronto' });
+      return h('li', {}, h('div', { class: 'mo-hl' },
+        h('div', { class: 'mo-hq' }, h('b', { text: o.numero + (ag ? '' : ' · ' + o.ag.nome) }), h('span', { text: this.br(o.de).slice(0, 5) + ' a ' + this.br(o.ate) + ' · ' + o.entregas + ' entregas' }), h('small', { text: 'Gerada em ' + this.br(o.geradaEm.slice(0, 10)) + ' às ' + o.geradaEm.slice(11, 16) + (o.geradaPor ? ' por ' + o.geradaPor : '') })),
+        h('b', { class: 'mo-hv', text: Mei.moeda(o.valor) }),
+        h('button', { class: 'btn-action btn-blue', type: 'button', text: 'PDF', 'aria-label': 'Gerar de novo o PDF da ordem ' + o.numero, onclick: () => this.entregar(onde, this.arquivo(o.ag, o, o)) })), onde);
+    })));
+    if (l.length > mostra.length) c.append(h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Mostrar todas (' + l.length + ')', onclick: () => { this.verTudo = true; this.pintarHist(); } }));
   },
 
   // ---------- cadastro (uma vez por funcionário) ----------

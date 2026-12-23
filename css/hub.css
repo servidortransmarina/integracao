@@ -1666,6 +1666,12 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .mei .mo-cad dt{color:#4a5568}.mei .mo-cad dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .mei .mo-pronto:not(:empty){margin-top:14px;padding:12px;border-radius:8px;background:#f0fff4;border:1px solid #9ae6b4;overflow-wrap:anywhere}
 .mei .mo-pronto .actions-group{margin-top:10px}.mei a.btn-action{text-decoration:none}
+.mei .mo-hist{margin-top:14px}.mei .mo-hist h2{margin:0;font-size:16px;color:#1a365d}
+.mei .mo-hist ul{list-style:none;margin:10px 0 0;padding:0}
+.mei .mo-hist li{padding:10px 0;border-top:1px solid #e2e8f0}
+.mei .mo-hl{display:flex;align-items:center;gap:8px 16px}.mei .mo-hq{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.mei .mo-hq span{font-size:13px}.mei .mo-hq small{color:#4a5568;font-size:12px}.mei .mo-hv{white-space:nowrap;font-variant-numeric:tabular-nums}
+@container (max-width:480px){.mei .mo-hl{flex-wrap:wrap}.mei .mo-hq{flex:1 1 100%}.mei .mo-hv{flex:1}}
 @container (max-width:900px){.mei .mo-grade{grid-template-columns:1fr}}
 @container (max-width:480px){.mei .mo-campos{grid-template-columns:1fr}.mei .mo-form>.btn-action{width:100%;justify-content:center}}
 .overlay .mei-modal .mo-campos{gap:4px 12px}.overlay .mei-modal .mo-largo{grid-column:1/-1}
