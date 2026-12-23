@@ -42,7 +42,11 @@ const API = {
   },
   aquecer() { try { fetch(window.TRM_CONFIG.API_URL, { method: 'GET', mode: 'no-cors', cache: 'no-store' }).catch(() => {}); } catch (e) {} },
   /** Espera não haver nada da pessoa em andamento (lançamento, salvar, abrir tela) há pelo menos 0,7 s. */
-  ocioso() { return new Promise(ok => { const ver = () => (this._frente === 0 && Date.now() - this._fimFrente > 700) ? ok() : setTimeout(ver, 250); ver(); }); },
+  ocioso() { const t0 = Date.now(); return new Promise(ok => { const ver = () => ((this._frente === 0 && Date.now() - this._fimFrente > 700) || Date.now() - t0 > 120000) ? ok() : setTimeout(ver, 250); ver(); }); },     // no máximo 2 min: um pedido travado não segura as atualizações para sempre
+  /** Pedido de segundo plano que não volta (celular minimizado, troca de Wi-Fi para 4G) é cancelado: a fila é de um por vez, e um
+      pedido travado deixava o app parado nos dados antigos (pódio, avisos) até fechar e abrir. */
+  LIMITE_FUNDO: 90000, _fundoAtual: null,
+  soltarFundo(idade) { const f = this._fundoAtual; if (f && Date.now() - f.t0 >= idade) f.ctl.abort(); },
   /**
    * opc.mudo: não mostra a barrinha de carregando.
    * opc.manter: o pedido continua mesmo se o app for fechado logo depois (keepalive; só para dados pequenos, sem fotos)
@@ -78,17 +82,19 @@ const API = {
     let r;
     const mudo = fundo || (opc && opc.mudo); if (!mudo) this.barra(1);
     if (!fundo) { this._frente++; this.marco++; }
+    const ctl = fundo && typeof AbortController !== 'undefined' ? new AbortController() : null, tLim = ctl ? setTimeout(() => ctl.abort(), this.LIMITE_FUNDO) : null;
+    if (ctl) this._fundoAtual = { ctl, t0: Date.now() };
     try {
       // "Muita gente salvando": o servidor não conseguiu a vez e NÃO gravou nada — tenta de novo sozinho (até 3 vezes) antes de mostrar erro
       for (let tent = 0; ; tent++) {
         const resp = await fetch(window.TRM_CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow', keepalive: !!(opc && opc.manter) });
+          body: JSON.stringify({ action, data: data || {}, token: this.token() }), redirect: 'follow', keepalive: !!(opc && opc.manter), signal: ctl ? ctl.signal : undefined });
         r = await resp.json();
         if (!(r && r.ok === false && /^Muita gente salvando/.test(r.error || '')) || tent >= 3) break;
         await new Promise(ok => setTimeout(ok, 1500 * (tent + 1)));
       }
     } catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet do aparelho e tente de novo.'); }
-    finally { if (!mudo) this.barra(-1); if (!fundo) { this._frente--; this._fimFrente = Date.now(); } }
+    finally { clearTimeout(tLim); if (ctl && this._fundoAtual && this._fundoAtual.ctl === ctl) this._fundoAtual = null; if (!mudo) this.barra(-1); if (!fundo) { this._frente--; this._fimFrente = Date.now(); } }
     if (r && r._ver !== undefined && typeof App !== 'undefined' && App.verResp) try { App.verResp(action, r); } catch (e) { /* só a atualização automática */ }
     if (!r || r.ok === false) {
       let msg = (r && r.error) || 'Erro inesperado.';

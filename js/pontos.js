@@ -85,7 +85,7 @@ const Podio = {
     cx.append(h('div', { class: 'card pd-cab' }, h('button', { class: 'pd-nav', type: 'button', 'aria-label': 'Mês anterior', text: '‹', onclick: () => ir(-1) }), h('h2', { text: this.rotMes(mes) }), vivo, prox), corpo);
     const g = this.guardado(mes);
     if (g) this.preencher(corpo, g.r, g.pos, false); else corpo.append(h('div', { class: 'hint', text: 'Carregando ranking…' }));
-    this.buscar(corpo, mes, !!g);
+    this.buscar(corpo, mes, !!g, true);
     clearInterval(this.timer);
     if (mes === mesAtual) this.timer = setInterval(() => this.vigiar(corpo, mes), this.INTERVALO);
     return cx;
@@ -96,15 +96,16 @@ const Podio = {
     if (document.hidden || this._buscando) return;
     try { const r = await API.chamar('versaoPontos', {}, { fundo: true, mudo: true }); const g = this.guardado(mes); if (!g || r.versao !== g.r.versao) this.buscar(corpo, mes, true); } catch (e) { /* tenta de novo no próximo ciclo */ }
   },
-  async buscar(corpo, mes, temAlgo) {
+  async buscar(corpo, mes, temAlgo, naFrente) {
     this._buscando = true;
     try {
-      const r = await API.chamar('rankingPontos', { mes }, { mudo: true, fundo: temAlgo });
+      const r = await API.chamar('rankingPontos', { mes }, { mudo: true, fundo: temAlgo && !naFrente });     // abriu a tela: não espera a fila de segundo plano
       if (!corpo.isConnected || this.mes !== mes) return;
       const g = this.guardado(mes);
-      if (g && g.r.versao === r.versao && JSON.stringify(g.r.ranking) === JSON.stringify(r.ranking)) { this.guardar(mes, r, g.pos); return; }
+      if (g && g.r.versao === r.versao && JSON.stringify(g.r.ranking) === JSON.stringify(r.ranking)) { const v = $('.pd-velho', corpo); if (v) v.remove(); this.guardar(mes, r, g.pos); return; }
       this.preencher(corpo, r, g ? g.pos : null, !!g);
-    } catch (e) { if (!temAlgo) { corpo.textContent = ''; corpo.append(h('div', { class: 'card empty', text: e.message })); } }
+    } catch (e) { if (!temAlgo) { corpo.textContent = ''; corpo.append(h('div', { class: 'card empty', text: e.message })); }
+      else if (corpo.isConnected && !$('.pd-velho', corpo)) corpo.prepend(h('div', { class: 'hint pd-velho', role: 'status', text: 'Não consegui atualizar agora. Este é o último ranking salvo neste aparelho e pode estar desatualizado.' })); }
     finally { this._buscando = false; }
   },
   seta(x) {

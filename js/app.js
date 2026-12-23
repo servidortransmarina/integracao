@@ -237,7 +237,8 @@ const App = {
   verResp(action, r) {
     if (action === 'getBootstrap') { this._ver = r._ver; this._ultRec = Date.now(); if (this._semConTimer) this.avisoSemConexao(false); return; }
     if (action === 'presenca') {
-      if (!this._ver) { this._ver = r._ver; return; }
+      // ainda com os dados guardados no aparelho (o carregamento não chegou): não dá para dizer que a tela está em dia; busca os de agora
+      if (!this._ver) { if (this._local) this.recarregar(true); else this._ver = r._ver; return; }
       if (r._ver && r._ver !== this._ver && this.sessao && this.dados) {
         // motorista: o que muda por causa dos outros (pódio, avisos) pode esperar até 2 min — com muitos motoristas ao mesmo tempo,
         // cada gravação de alguém fazia TODOS baixarem os dados de novo (o teste de carga mostrou que isso é metade dos pedidos ao servidor)
@@ -581,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '139',
+  VERSAO: '140',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
@@ -635,7 +636,7 @@ const Online = {
       h('small', { class: 'hint', text: 'Conta quem usou o sistema nos últimos 3 minutos.' })));
   }
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && App.sessao) Online.pingar(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && App.sessao) { API.soltarFundo(20000); Online.pingar(); } });     // voltou para o app: o pedido que ficou parado enquanto ele estava minimizado não segura a atualização
 /* Formulário começado na tela (ex.: abastecimento com litros já digitados): a atualização automática não redesenha a tela
    até a pessoa enviar ou sair dela — antes, um toque num botão (o foco sai do campo) e a chegada de dados novos apagavam o que foi digitado.
    Busca e filtro não contam. */
