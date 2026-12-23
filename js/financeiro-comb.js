@@ -59,8 +59,28 @@ const Comb = {
     });
     return Object.values(m);
   },
-  /** Robô × lançado, só nas faturas em que o robô leu aquela placa (fatura sem período não entra na conta). */
-  comparar(x, fids) { let robo = 0, comp = 0; fids.forEach(f => { const r = this.roboDe([f], x.c.placa); if (r) { robo += r; comp += x.ls.filter(l => l.faturaId === f).reduce((t, l) => t + Number(l.valor), 0); } }); return { robo: this.r2(robo), comp: this.r2(comp) }; },
+  /** Robô × lançado, só nas faturas em que o robô leu aquela placa (fatura sem período não entra na conta), e POSTO POR POSTO:
+      enquanto as notas de um posto não foram lançadas, os cupons dele não entram (antes, a nota do Batistão era comparada com os cupons
+      dos dois postos e o que faltava lançar do Carijó aparecia como "economia"). falta: o que o robô leu e ainda não tem nota. */
+  comparar(x, fids) {
+    let robo = 0, comp = 0, lido = 0; const falta = [], soma = l => l.reduce((t, y) => t + Number(y.valor), 0);
+    fids.forEach(f => {
+      const r = this.roboDe([f], x.c.placa); if (!r) return; lido += r;
+      const cs = this.cuponsDe(f, x.c.placa), ls = x.ls.filter(l => l.faturaId === f);
+      if (!cs.length) { robo += r; comp += soma(ls); return; }
+      const bl = this.blocos(cs), misto = bl.some(b => !b.posto), g = {}; bl.forEach(b => { const p = misto ? '' : b.posto; (g[p] = g[p] || []).push(b); });
+      Object.keys(g).forEach(p => {
+        const L = p ? ls.filter(l => l.posto === p) : ls, cheio = g[p].reduce((t, b) => t + b.cheio, 0), v = soma(L);
+        // todas as notas lançadas; ou menos notas, mas o total já fecha (uma nota só para mais de um abastecimento)
+        if (L.length && (L.length >= g[p].length || v >= cheio * 0.97)) { robo += cheio; comp += v; } else falta.push({ posto: p, notas: g[p].length - L.length, cheio: this.r2(cheio) });
+      });
+    });
+    return { robo: this.r2(robo), comp: this.r2(comp), lido: this.r2(lido), falta };
+  },
+  /** "falta 1 nota do Carijó" */
+  textoFalta(falta) { const m = {}; falta.forEach(y => { m[y.posto] = (m[y.posto] || 0) + y.notas; }); return Object.keys(m).map(p => (m[p] > 1 ? 'faltam ' + m[p] + ' notas' : 'falta 1 nota') + (p ? ' do ' + p : '')).join(' · '); },
+  /** Abastecimentos no mesmo posto, dia e hora (ex.: diesel + arla) são da MESMA nota. */
+  blocos(cs) { const m = {}; cs.forEach(c => { const k = (c.posto || '') + '|' + c.data + '|' + (c.hora || c.id); (m[k] = m[k] || { posto: c.posto || '', cs: [], cheio: 0 }).cs.push(c); m[k].cheio = this.r2(m[k].cheio + c.cheio); }); return Object.values(m); },
   roboDe(fids, placa) { const k = this.placaK(placa); return this.r2(fids.reduce((t, f) => t + Number(((this.d.robo || {})[f] || {})[k] || 0), 0)); },
 
   // ---------- telas ----------
@@ -115,7 +135,7 @@ const Comb = {
       d.pagamentos.map(x => h('option', { value: x.id, selected: p && x.id === p.id ? true : null, text: 'Pagamento ' + this.dt(x.data) + (x.status === 'FECHADO' ? ' · fechado' : '') })));
     const ls = p ? this.lancs() : [], tot = this.soma(ls), ag = this.soma(ls, 'AGREGADO'), fr = this.soma(ls, 'FROTA');
     let roboFrota = 0, lancComp = 0;     // só compara placas que o robô leu, fatura por fatura
-    d.faturas.forEach(f => this.linhas(this.lancs(f.id), 'FROTA').forEach(x => { const r = x.total ? this.roboDe([f.id], x.c.placa) : 0; if (r) { roboFrota += r; lancComp += x.total; } }));
+    d.faturas.forEach(f => this.linhas(this.lancs(f.id), 'FROTA').forEach(x => { const c = x.total ? this.comparar(x, [f.id]) : null; if (c && c.comp) { roboFrota += c.robo; lancComp += c.comp; } }));
     roboFrota = this.r2(roboFrota); lancComp = this.r2(lancComp);
     const st = (rot, v, sub, cls) => h('div', { class: 'cb-st ' + (cls || '') }, h('small', { text: rot }), h('b', { text: v }), sub ? h('span', { text: sub }) : null);
     const acoes = App.sessao.chefe ? null : h('div', { class: 'cb-pag-acoes' },
@@ -215,9 +235,9 @@ const Comb = {
       duvida: dois abastecimentos com valores parecidos (até 3%), aí a ordem pode enganar e a pessoa confere na notinha. */
   parear(cs, ls) {
     if (!cs.length) return { erro: 'O robô não leu cupom dessa placa nesta fatura.' };
-    const blocos = {}; cs.forEach(c => { const k = (c.posto || '') + '|' + c.data + '|' + (c.hora || c.id); (blocos[k] = blocos[k] || { posto: c.posto || '', cs: [], cheio: 0 }).cs.push(c); blocos[k].cheio = this.r2(blocos[k].cheio + c.cheio); });
+    const blocos = this.blocos(cs);
     // se algum abastecimento não tem o posto marcado (fatura lida antes), não separa por posto
-    const misto = Object.values(blocos).some(b => !b.posto), grupos = {}; Object.values(blocos).forEach(b => { const p = misto ? '' : b.posto; (grupos[p] = grupos[p] || { bs: [], ls: [] }).bs.push(b); });
+    const misto = blocos.some(b => !b.posto), grupos = {}; blocos.forEach(b => { const p = misto ? '' : b.posto; (grupos[p] = grupos[p] || { bs: [], ls: [] }).bs.push(b); });
     const semPosto = grupos[''] || null, pares = []; let ruim = false, duvida = false, sobra = ls.slice();
     for (const p of Object.keys(grupos).filter(Boolean)) { const L = sobra.filter(l => l.posto === p); sobra = sobra.filter(l => l.posto !== p); grupos[p].ls = L; }
     if (semPosto) semPosto.ls = sobra; else if (sobra.length) return { erro: 'Tem nota de posto que não tem abastecimento lido pelo robô: ' + sobra.map(l => fmtMoeda(l.valor) + ' · ' + l.posto).join(', ') + '.' };
@@ -306,7 +326,7 @@ const Comb = {
     const d = this.d, postos = d.postos, frota = grupo === 'FROTA';
     // na tela da fatura, a frota própria ganha a coluna "No GF": confirmar o valor com desconto e levar para o custo do caminhão
     const fat = frota && fids.length === 1 && this.tipo === 'lanc' ? d.faturas.find(x => x.id === fids[0]) : null, conf = fat ? this.confDe(fat) : {}, pend = [];
-    const colGF = (x, robo) => {
+    const colGF = (x, cp) => { const robo = cp.lido;
       if (!fat) return null;
       const est = this.estadoGF(fat, x);
       if (!x.total) return h('td', { class: 'n gf', text: '—' });
@@ -315,6 +335,8 @@ const Comb = {
       if ((this.gfSalvando || {})[this.placaK(x.c.placa)]) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf salvando', disabled: true, text: 'Salvando…' }));
       if (est && est.igual) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf ok', title: 'Confirmado por ' + (est.c.por || '') + ' em ' + String(est.c.em || '').slice(0, 16) + '. Clique para voltar o valor cheio no GF.', text: '✓ no GF',
         onclick: e => confirmarCustom('Voltar o valor cheio', 'Voltar ' + x.c.placa + ' para o valor da fatura (' + fmtMoeda(est.c.robo) + ') no GF?').then(ok => { if (ok) this.confirmar(fat, null, [x.c.placa], e.target); }) }));
+      // falta nota: não dá para levar ao GF ainda (o clique mostra o que o robô leu e o que foi lançado)
+      if (cp.falta.length) return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf onde', title: 'O robô leu abastecimento que ainda não tem nota: ' + this.textoFalta(cp.falta) + '. Lance para poder levar ao GF.', text: est ? '⚠️ Falta nota' : 'Falta nota', onclick: () => this.conferirGF(fat, x) }));
       pend.push(x);
       return h('td', { class: 'n gf' }, h('button', { type: 'button', class: 'cb-gf' + (est ? ' mudou' : ''), title: est ? 'As notas mudaram depois de confirmar.' : 'Conferir nota por nota e levar o valor com desconto para o GF.', text: est ? '⚠️ Confirmar de novo' : 'Confirmar', onclick: () => this.conferirGF(fat, x) }));
     };
@@ -322,9 +344,9 @@ const Comb = {
     const cel = (x, p) => { const v = x.postos[p] || 0; return h('td', { class: 'n' + (v ? '' : ' z') }, v ? h('button', { type: 'button', class: 'cb-v', title: x.ls.filter(l => l.posto === p).length + ' lançamento(s)', onclick: () => this.verLancs(x, p), text: fmtMoeda(v) }) : '—'); };
     let tRobo = 0, tComp = 0;
     const corpo = rows.map(x => {
-      const cp = frota ? this.comparar(x, fids) : { robo: 0, comp: 0 }, robo = cp.robo; if (cp.comp) { tRobo += robo; tComp += cp.comp; }   // só soma no total o que dá para comparar (robô leu E houve lançamento)
+      const cp = frota ? this.comparar(x, fids) : { robo: 0, comp: 0, lido: 0, falta: [] }, robo = cp.robo; if (cp.comp) { tRobo += robo; tComp += cp.comp; }   // só soma no total o que dá para comparar (robô leu E houve lançamento)
       return h('tr', {}, h('td', { class: 'nm', text: x.c.nome }), h('td', { class: 'pl', text: x.c.placa }), postos.map(p => cel(x, p)), h('td', { class: 'n t', text: x.total ? fmtMoeda(x.total) : '—' }),
-        frota ? h('td', { class: 'n r', text: robo ? fmtMoeda(robo) : '—' }) : null, frota ? h('td', { class: 'n e', text: robo && cp.comp ? fmtMoeda(this.r2(robo - cp.comp)) : '—' }) : null, colGF(x, robo));
+        frota ? h('td', { class: 'n r' }, robo ? fmtMoeda(robo) : cp.falta.length ? '' : '—', cp.falta.length && x.total ? h('small', { class: 'cb-falta', title: 'O robô leu ' + fmtMoeda(cp.lido) + ' desta placa nesta conta', text: this.textoFalta(cp.falta) }) : null) : null, frota ? h('td', { class: 'n e', text: robo && cp.comp ? fmtMoeda(this.r2(robo - cp.comp)) : '—' }) : null, colGF(x, cp));
     });
     const tot = this.soma(ls, grupo);
     return h('section', { class: 'cb-bloco ' + (frota ? 'fr' : 'ag') },
