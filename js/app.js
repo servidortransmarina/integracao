@@ -55,6 +55,7 @@ const ABAS = [
   { id: 'almox-precos', sis: 'almoxarifado', nome: 'Preços e repetição', curto: 'Preços', ic: '💲', perfis: OFICINA_P, hub: () => Almox.tela('precos') },
   { id: 'mei-detalhes', sis: 'mei', nome: 'Visão Detalhada', curto: 'Detalhada', ic: '📋', perfis: GESTAO_P, hub: () => Mei.tela('detalhes') },
   { id: 'mei-resumo', sis: 'mei', nome: 'Lista Geral & Totais', curto: 'Lista Geral', ic: '📊', perfis: GESTAO_P, hub: () => Mei.tela('resumo') },
+  { id: 'mei-ordem', sis: 'mei', nome: 'Ordem de compra', curto: 'Ordem', ic: '🧾', perfis: GESTAO_P, hub: () => Mei.telaOrdem() },
   { id: 'podio', sis: 'fleet', nome: 'Pódio', curto: 'Pódio', ic: '🏆', perfis: GESTAO_P, hub: () => Podio.tela() }
 ];
 
@@ -491,7 +492,7 @@ const App = {
   limparSessao() {
     this._ver = ''; this._ordemUso = null; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
     clearTimeout(this._tLocal); this._me = null; this._local = false;
-    API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; if (typeof Motorista !== 'undefined') Motorista._dets = {}; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar();
+    API.guardar(''); Online.parar(); document.body.classList.remove('so-leitura'); this.sessao = null; this.dados = null; this.hist = null; if (typeof Motorista !== 'undefined') Motorista._dets = {}; this.aba = 'inicio'; this.ultimaAba = {}; veiculoSel = null; PontoHub.reiniciar(); FinHub.reiniciar(); EscHub.reiniciar(); if (typeof Mei !== 'undefined') Mei.reiniciar();
     $$('.overlay.show').forEach(o => { if (!o.id) o.remove(); else o.classList.remove('show'); });
     const p = $('#perfilPop'); if (p) p.remove();
     $('#app').hidden = true; $('#auth').hidden = false; corBarra('#140405'); Auth.mostrar('entrar');
@@ -582,7 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '142',
+  VERSAO: '143',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

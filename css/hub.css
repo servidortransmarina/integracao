@@ -1656,6 +1656,20 @@ p.hint,.card>p,.modal p{max-width:78ch}
   .mei .mei-tab-res td:nth-child(4){grid-area:tot;text-align:right}
   .mei .mei-tab-res td:nth-child(5){grid-area:st;text-align:right}
 }
+.mei .mo-grade{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.mei .mo-grade h2{margin:0 0 14px;font-size:16px;color:#1a365d}
+.mo-campos{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-bottom:14px}
+.mei .mo-campo{display:flex;flex-direction:column;gap:5px;min-width:0}
+.mei .mo-campo input{width:100%;height:42px;padding:8px 10px;border:1px solid #cbd5e0;border-radius:6px;text-align:left;font-size:16px;margin:0;background:#fff;color:#1a202c}
+.mei .mo-campo input::placeholder{color:#a0aec0}
+.mei .mo-cad dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0 0 14px;font-size:13px}
+.mei .mo-cad dt{color:#4a5568}.mei .mo-cad dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.mei .mo-pronto:not(:empty){margin-top:14px;padding:12px;border-radius:8px;background:#f0fff4;border:1px solid #9ae6b4;overflow-wrap:anywhere}
+.mei .mo-pronto .actions-group{margin-top:10px}.mei a.btn-action{text-decoration:none}
+@container (max-width:900px){.mei .mo-grade{grid-template-columns:1fr}}
+@container (max-width:480px){.mei .mo-campos{grid-template-columns:1fr}.mei .mo-form>.btn-action{width:100%;justify-content:center}}
+.overlay .mei-modal .mo-campos{gap:4px 12px}.overlay .mei-modal .mo-largo{grid-column:1/-1}
+@media (max-width:480px){.overlay .mei-modal .mo-campos{grid-template-columns:1fr}}
 .overlay .mei-modal label{font-weight:700;color:#2d3748;display:block;margin-bottom:6px}
 .overlay .mei-modal input{width:100%;padding:10px;border:1px solid #cbd5e0;border-radius:6px;font-size:16px;margin-bottom:10px;text-transform:uppercase}
 .overlay .mei-modal p{margin:0 0 10px;line-height:1.5;color:#2d3748}

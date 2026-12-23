@@ -37,6 +37,16 @@ const Mei = {
     this.carregar().then(() => { if (this.raiz === raiz) this.render(); }).catch(e => { limpar(raiz).append(h('div', { class: 'mei-box' }, h('b', { text: 'Não consegui abrir o Controle MEI.' }), h('p', { text: API.explicar ? API.explicar(e.message) : e.message }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); });
     return raiz;
   },
+  /** Ordem de compra (PDF): o arquivo dela só é baixado na primeira vez que a aba abre. */
+  telaOrdem() {
+    if (typeof MeiOrdem !== 'undefined') return MeiOrdem.tela();
+    const raiz = h('div', { class: 'mei' }, h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' })), el = document.createElement('script');
+    el.src = 'js/mei-ordem.js?v=' + Online.VERSAO;
+    el.onload = () => { if (raiz.isConnected) raiz.replaceWith(MeiOrdem.tela()); };
+    el.onerror = () => { el.remove(); limpar(raiz).append(h('div', { class: 'mei-box' }, h('p', { text: 'Não carregou. Confira a internet.' }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); };
+    document.head.appendChild(el);
+    return raiz;
+  },
   /** A pessoa está digitando num campo da tabela: não redesenha por baixo dela. */
   ocupado() { const a = document.activeElement; return !!(a && this.raiz && this.raiz.contains(a) && a.tagName === 'INPUT') || !!$('.overlay.show'); },
   render() {
@@ -204,7 +214,7 @@ const Mei = {
       h('p', { class: 'hint', text: 'O backup só pode ser importado uma vez. Depois disso tudo salva sozinho.' }),
       msg, h('div', { class: 'actions-group' }, bt, this.editavel ? h('button', { class: 'btn-action btn-purple', type: 'button', onclick: () => this.novoAgregado() }, '➕ Começar do zero (Novo Agregado)') : null), inp);
   },
-  reiniciar() { this.d = null; this.agId = null; }
+  reiniciar() { this.d = null; this.agId = null; if (typeof MeiOrdem !== 'undefined') MeiOrdem.reiniciar(); }
 };
 
 /* Painel: aviso de agregado perto do teto do MEI (a partir de R$ 230 mil no ano aberto). Carrega sob demanda, em segundo plano. */

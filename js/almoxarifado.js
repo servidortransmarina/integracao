@@ -473,8 +473,9 @@ const Almox = {
         peca, qtd, ex, el: null,
         p: () => this.porNome(peca.value), q: () => this.valor(qtd.value) || (qtd.value.trim() ? NaN : 1),
         origem: () => origem, v: () => this.valor(vu.value), comp: () => comp.value.trim() ? this.valor(comp.value) : 0,
-        custo: () => { const q = r.q(); if (!(q > 0)) return 0; if (origem === 'estoque') { const p = r.p(); return p ? q * (Number(p.custoUnit) || 0) : 0; } return origem === 'compra' && r.v() > 0 ? q * r.v() : 0; },
-        custoNota: () => { const q = r.q(); return origem === 'nota' && q > 0 && r.v() > 0 ? q * r.v() : 0; },
+        custo: () => { const q = r.q(); if (!(q > 0)) return 0; if (origem === 'estoque') { const p = r.p(); return p ? linhaR(q, p.custoUnit) : 0; } return origem === 'compra' && r.v() > 0 ? linhaR(q, r.v()) : 0; },
+        custoNota: () => { const q = r.q(); return origem === 'nota' && q > 0 && r.v() > 0 ? linhaR(q, r.v()) : 0; },
+        custoCompra: () => (origem === 'compra' ? r.custo() : 0),
         suspeito: false
       };
       const pinta = () => {
@@ -515,6 +516,7 @@ const Almox = {
       ultimaOrigem: () => rows.length ? rows[rows.length - 1].origem() : '',
       atualizar: () => { rows.forEach(r => r.pinta()); botao(); },
       custo: () => this.r2(rows.reduce((t, r) => t + r.custo(), 0)),
+      custoCompra: () => this.r2(rows.reduce((t, r) => t + r.custoCompra(), 0)),
       custoNota: () => this.r2(rows.reduce((t, r) => t + r.custoNota(), 0)),
       precoSuspeito: () => rows.some(r => r.suspeito),
       obter: () => {
