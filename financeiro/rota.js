@@ -134,7 +134,7 @@ function finAplicar(bd) {
   proximoIdDepositoEscala = Math.max(c.proximoIdDepositoEscala || 1, mx(depositosEscalas));
 }
 /** Guarda no servidor só os blocos que mudaram. Se outra pessoa mexeu no mesmo bloco, avisa e recarrega. */
-function salvarDadosLocalmente() { finFila = true; if (!finSalvando) finEnviar(); }
+function salvarDadosLocalmente() { if (finCopia) return; finFila = true; if (!finSalvando) finEnviar(); }
 async function finEnviar() {
   finSalvando = true; finStatus('Salvando…');
   try {
@@ -146,7 +146,7 @@ async function finEnviar() {
       const r = await hubFin().chamar('financeiroRotaSalvar', { partes, bases });
       finVersoes = r.versoes; Object.keys(partes).forEach(k => { finUltimo[k] = JSON.stringify(partes[k]); });
     }
-    finStatus('✔ Salvo');
+    finStatus('✔ Salvo'); hubFin().guardar('rota', finMontar());
   } catch (e) {
     finStatus('Não salvou', true); finFila = false;
     cAlertError('Não foi possível salvar', e.message + '\n\nA tela foi atualizada com o que está no sistema.');
@@ -154,13 +154,26 @@ async function finEnviar() {
   }
   finSalvando = false;
 }
+/* Cópia guardada no aparelho: aparece na hora, só para olhar. Enquanto ela está na tela nada pode ser alterado nem salvo. */
+let finCopia = 0, finPronto = false;
+function finTravar(em, erro) {
+  finCopia = em || 0; const sim = !!finCopia; document.querySelectorAll('body > *:not(script)').forEach(e => { e.inert = sim; });
+  hubFin().faixa('rota', finCopia, erro, () => { finTravar(finCopia); carregarDadosLocais(); });
+}
+async function abrirRota() {
+  const p = carregarDadosLocais();
+  hubFin().copia('rota').then(c => { if (!c || finPronto) return; finAplicar(c.d); atualizarTelas(); finTravar(c.em, finFalhou); }).catch(() => {});
+  await p;
+}
+let finFalhou = '';
 async function carregarDadosLocais() {
   try {
     const r = await hubFin().chamar('financeiroRotaCarregar');
     finAplicar(r.dados || {}); finVersoes = r.versoes || {};
+    finPronto = true; finFalhou = '';
     const m = finMontar(); finUltimo = {}; FIN_BLOCOS.forEach(k => { finUltimo[k] = JSON.stringify(m[k]); });
-    atualizarTelas(); finStatus('');
-  } catch (e) { finStatus('Sem conexão', true); }
+    atualizarTelas(); finStatus(''); if (finCopia) finTravar(0); hubFin().guardar('rota', m);
+  } catch (e) { finFalhou = e.message || 'erro'; finStatus('Sem conexão', true); if (finCopia) finTravar(finCopia, finFalhou); }
 }
 
 function atualizarTelas() {
@@ -1364,5 +1377,5 @@ window.addEventListener('message', e => {
   if (FIN_ABAS[e.data.aba]) trocarAba(FIN_ABAS[e.data.aba]);
 });
 definirSemanaAtual();
-carregarDadosLocais();
+abrirRota();
 try { window.parent.postMessage({ tipo: 'fin-pronto' }, location.origin); } catch (e) {}

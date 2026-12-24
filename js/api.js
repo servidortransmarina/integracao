@@ -151,6 +151,37 @@ const Local = {
   },
   apagar() {
     try { localStorage.removeItem(this.chave); } catch (e) {}
-    return this._tx('readwrite', st => st.delete('boot')).catch(() => {});
+    return this._tx('readwrite', st => { st.delete('boot'); st.delete(IDBKeyRange.bound('tela:', 'tela:\uffff')); }).catch(() => {});
+  }
+};
+
+/* Cópia das telas pesadas (Financeiro e Controle MEI) neste aparelho: abrem na hora com o que se viu da última vez, TRAVADAS para edição
+   até chegar o dado de agora. Mesmo cofre e mesmas regras do Local: só da pessoa que entrou, desta versão do site, até 7 dias; "Sair" apaga. */
+const Telas = {
+  SIS: { mei: 'mei', comb: 'financeiro', loja: 'financeiro', rota: 'financeiro', resumoRota: 'financeiro', resumoLoja: 'financeiro', resumoComb: 'financeiro' },
+  quem() { return typeof App !== 'undefined' && App.sessao ? String(App.sessao.usuario || '').toLowerCase() : ''; },
+  pode(nome) { return !!(typeof App !== 'undefined' && App.sessao && (App.sessao.sistemas || []).indexOf(this.SIS[nome]) >= 0); },
+  /** { em, d } guardado, ou null. */
+  async ler(nome) {
+    const u = this.quem(); if (!u || !this.pode(nome)) return null;
+    try {
+      const x = await Promise.race([Local._tx('readonly', st => st.get('tela:' + nome)), new Promise(r => setTimeout(() => r(null), 1500))]);
+      return x && x.d && x.u === u && this.quem() === u && x.v === Online.VERSAO && Date.now() - x.em < 7 * 864e5 ? { em: x.em, d: x.d } : null;
+    } catch (e) { return null; }
+  },
+  gravar(nome, d) {
+    const u = this.quem(); if (!u || !this.pode(nome) || !d) return Promise.resolve();
+    let txt; try { txt = JSON.parse(JSON.stringify(d)); } catch (e) { return Promise.resolve(); }      // retrato do momento: o que mudar depois na tela não entra
+    return Local._tx('readwrite', st => st.put({ u, v: Online.VERSAO, em: Date.now(), d: txt }, 'tela:' + nome)).catch(() => {});
+  },
+  tirar(nomes) { return Local._tx('readwrite', st => { nomes.forEach(n => st.delete('tela:' + n)); }).catch(() => {}); },
+  /** O servidor confirmou os acessos: o que a pessoa não pode mais abrir sai do aparelho. */
+  conferir() { const fora = Object.keys(this.SIS).filter(n => !this.pode(n)); if (fora.length) this.tirar(fora); },
+  semRede: e => /^Sem conexão/.test((e && e.message) || ''),
+  quando(em) { const x = new Date(em), p = n => String(n).padStart(2, '0'); return p(x.getDate()) + '/' + p(x.getMonth() + 1) + ' às ' + p(x.getHours()) + ':' + p(x.getMinutes()); },
+  /** Aviso que flutua (não empurra a tela): "Dados de … Atualizando…" ou, sem internet, o botão de tentar de novo. */
+  faixa(em, erro, tentar) {
+    return h('div', { class: 'tela-copia' + (erro ? ' ruim' : ''), role: 'status' }, h('span', { text: (erro ? 'Sem conexão. Mostrando os dados de ' : 'Dados de ') + this.quando(em) + (erro ? ', só para consulta.' : '. Atualizando…') }),
+      erro ? h('button', { type: 'button', class: 'btn small', text: 'Tentar de novo', onclick: tentar }) : null);
   }
 };

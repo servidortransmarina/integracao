@@ -2,18 +2,23 @@
    Mesmo visual e nomes do sistema antigo; agora salva sozinho no servidor (sem Salvar/Importar/Exportar).
    Ano MEI = 24 quinzenas de 16/12 do ano anterior a 15/12. "Encerrar ano" abre o seguinte; os anos encerrados ficam para consulta. */
 const Mei = {
-  d: null, t: 0, ano: null, agId: null, aba: 'detalhes', raiz: null, fila: Promise.resolve(), salvando: 0,
+  d: null, t: 0, ano: null, agId: null, aba: 'detalhes', raiz: null, copia: null, _ini: null, _erro: '',      // copia = data dos dados guardados no aparelho que estão na tela (null = dados de agora)
+  fila: Promise.resolve(), salvando: 0,
   LIMITE: 251000, ALERTA: 230000,
 
   // ---------- dados ----------
   carregar(ano) {
+    const s = App.sessao;
     return API.chamar('meiCarregar', ano ? { ano } : {}, { mudo: !!this.d }).then(r => {
-      this.d = r; this.t = Date.now(); this.ano = r.ano; this.LIMITE = r.limite || this.LIMITE; this.ALERTA = r.alerta || this.ALERTA;
+      if (App.sessao !== s) throw new Error('A conta mudou.');
+      this.d = r; this.copia = null; this.t = Date.now(); this.guardar(); this.ano = r.ano; this.LIMITE = r.limite || this.LIMITE; this.ALERTA = r.alerta || this.ALERTA;
       if (!r.agregados.some(a => a.id === this.agId)) this.agId = r.agregados.length ? r.agregados[0].id : null;
       return r;
     });
   },
-  get editavel() { return !!(this.d && this.d.aberto === this.d.ano) && !(App.sessao && App.sessao.chefe); },
+  /** Guarda no aparelho o ano aberto (o que a tela mostra ao abrir). */
+  guardar() { const d = this.d; if (d && !this.copia && !d.vazio && d.ano === d.aberto) Telas.gravar('mei', d); },
+  get editavel() { return !!(this.d && !this.copia && this.d.aberto === this.d.ano) && !(App.sessao && App.sessao.chefe); },
   valor(agId, n) { return this.d.valores.find(v => v.agregadoId === agId && v.n === n) || null; },
   total(agId) { return this.r2(this.d.valores.filter(v => v.agregadoId === agId).reduce((t, v) => t + (Number(v.valor) || 0), 0)); },
   notas(agId) { return this.d.valores.filter(v => v.agregadoId === agId && v.cte && v.cte.trim() && v.cte !== '0').length; },
@@ -32,10 +37,26 @@ const Mei = {
     this.aba = aba || this.aba;
     this.raiz = h('div', { class: 'mei' });
     const velho = this.d && Date.now() - this.t > 60000, raiz = this.raiz;
-    if (this.d) { this.render(); if (velho) this.carregar(this.ano).then(() => { if (this.raiz === raiz && raiz.isConnected && !this.ocupado()) this.render(); }).catch(() => {}); return raiz; }
-    raiz.append(h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' }));
-    this.carregar().then(() => { if (this.raiz === raiz) this.render(); }).catch(e => { limpar(raiz).append(h('div', { class: 'mei-box' }, h('b', { text: 'Não consegui abrir o Controle MEI.' }), h('p', { text: API.explicar ? API.explicar(e.message) : e.message }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); });
-    return raiz;
+    if (this.d && !this.copia) { this.render(); if (velho) this.carregar(this.ano).then(() => { if (this.raiz === raiz && raiz.isConnected && !this.ocupado()) this.render(); }).catch(() => {}); return raiz; }
+    if (this.d) this.render(); else raiz.append(h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' }));
+    this.abrir(); return raiz;
+  },
+  /** Primeira abertura: a cópia do aparelho aparece na hora (só para olhar) e o servidor é consultado ao mesmo tempo. */
+  abrir() {
+    if (this._ini) return; const s = App.sessao; this._erro = '';
+    if (this.copia) this.render();
+    const ini = this._ini = this.carregar();
+    const lida = this.d ? Promise.resolve() : Telas.ler('mei').then(c => {
+      if (!c || this.d || this._ini !== ini || App.sessao !== s) return;
+      this.d = c.d; this.copia = c.em; this.ano = c.d.ano; this.LIMITE = c.d.limite || this.LIMITE; this.ALERTA = c.d.alerta || this.ALERTA;
+      if (!c.d.agregados.some(a => a.id === this.agId)) this.agId = c.d.agregados.length ? c.d.agregados[0].id : null;
+      this.render();
+    });
+    ini.then(() => { this._ini = null; this.render(); }).catch(async e => {
+      await lida;      // sem internet o erro vem antes da cópia: espera por ela
+      if (this._ini !== ini || App.sessao !== s) return; this._ini = null;
+      if (this.copia && Telas.semRede(e)) { this._erro = e.message; this.render(); return; }
+      this.d = null; this.copia = null; limpar(this.raiz).append(h('div', { class: 'mei-box' }, h('b', { text: 'Não consegui abrir o Controle MEI.' }), h('p', { text: API.explicar ? API.explicar(e.message) : e.message }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); });
   },
   /** Ordem de compra (PDF): o arquivo dela só é baixado na primeira vez que a aba abre. */
   telaOrdem() {
@@ -54,11 +75,12 @@ const Mei = {
     if (d.vazio) { r.append(this.telaVazia()); return; }
     r.append(this.cabecalho());
     if (this.aba === 'resumo') r.append(this.telaResumo()); else r.append(this.telaDetalhes());
+    if (this.copia) r.append(Telas.faixa(this.copia, this._erro, () => this.abrir()));
   },
 
   cabecalho() {
     const d = this.d, anoInfo = d.anos.find(a => a.ano === d.ano) || {};
-    const selAno = h('select', { id: 'meiAno', 'aria-label': 'Ano', onchange: () => { this.carregar(Number(selAno.value)).then(() => this.render()).catch(e => toast(e.message, true)); } },
+    const selAno = h('select', { id: 'meiAno', 'aria-label': 'Ano', disabled: this.copia ? true : null, onchange: () => { this.carregar(Number(selAno.value)).then(() => this.render()).catch(e => toast(e.message, true)); } },
       ...d.anos.map(a => h('option', { value: a.ano, text: a.ano + (a.status === 'ABERTO' ? ' (aberto)' : ' (encerrado)') })));
     selAno.value = d.ano;
     const ags = d.agregados, sel = h('select', { id: 'agregadoSelect', onchange: () => { this.agId = sel.value; this.render(); } }, ...ags.map(a => h('option', { value: a.id, text: a.nome })));
@@ -67,7 +89,7 @@ const Mei = {
     if (this.editavel) {
       acoes.append(h('button', { class: 'btn-action btn-purple', type: 'button', onclick: () => this.novoAgregado() }, '➕ Novo Agregado'));
       acoes.append(h('button', { class: 'btn-action btn-orange', type: 'button', id: 'meiEncerrar', onclick: () => this.encerrar() }, '🔒 Encerrar ano ' + d.ano));
-    } else if (App.sessao.perfil === 'master' && anoInfo.status === 'ENCERRADO' && d.aberto === d.ano + 1) {
+    } else if (!this.copia && App.sessao.perfil === 'master' && anoInfo.status === 'ENCERRADO' && d.aberto === d.ano + 1) {
       acoes.append(h('button', { class: 'btn-action btn-blue', type: 'button', onclick: () => this.reabrir() }, '↩️ Reabrir ' + d.ano));
     }
     const painel = h('div', { class: 'control-panel' },
@@ -122,7 +144,7 @@ const Mei = {
     if (tr) { tr.classList.remove('mei-ok', 'mei-erro'); tr.classList.add('mei-salvando'); }
     this.salvando++;
     this.fila = this.fila.then(() => API.chamar('meiSalvar', Object.assign({ ano, agregadoId: agId, n }, campos), { mudo: true }))
-      .then(() => { if (tr) { tr.classList.remove('mei-salvando'); tr.classList.add('mei-ok'); setTimeout(() => tr.classList.remove('mei-ok'), 1600); } if (typeof MeiPainel !== 'undefined') MeiPainel.reiniciar(); })
+      .then(() => { if (tr) { tr.classList.remove('mei-salvando'); tr.classList.add('mei-ok'); setTimeout(() => tr.classList.remove('mei-ok'), 1600); } if (typeof MeiPainel !== 'undefined') MeiPainel.reiniciar(); this.guardar(); })
       .catch(e => { if (antes) Object.assign(v, antes); else d.valores.splice(d.valores.indexOf(v), 1); this.atualizarTotais(); if (tr) { tr.classList.remove('mei-salvando'); tr.classList.add('mei-erro'); }
         toast('Não salvou a quinzena ' + n + ': ' + (e.message || e), true); if (!this.ocupado()) this.render(); })
       .then(() => { this.salvando--; });
@@ -214,7 +236,7 @@ const Mei = {
       h('p', { class: 'hint', text: 'O backup só pode ser importado uma vez. Depois disso tudo salva sozinho.' }),
       msg, h('div', { class: 'actions-group' }, bt, this.editavel ? h('button', { class: 'btn-action btn-purple', type: 'button', onclick: () => this.novoAgregado() }, '➕ Começar do zero (Novo Agregado)') : null), inp);
   },
-  reiniciar() { this.d = null; this.agId = null; if (typeof MeiOrdem !== 'undefined') MeiOrdem.reiniciar(); }
+  reiniciar() { this.d = null; this.copia = null; this._ini = null; this._erro = ''; this.agId = null; if (typeof MeiOrdem !== 'undefined') MeiOrdem.reiniciar(); }
 };
 
 /* Painel: aviso de agregado perto do teto do MEI (a partir de R$ 230 mil no ano aberto). Carrega sob demanda, em segundo plano. */

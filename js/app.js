@@ -124,7 +124,7 @@ const App = {
   sessao: null, dados: null, aba: 'inicio',
 
   async iniciar(login) {
-    if (login.token) { API.guardar(login.token, login); const m = Local.marca(); if (m && m.u !== String(login.usuario || '').toLowerCase()) Local.apagar(); }     // outra pessoa neste aparelho: o que era da anterior sai
+    if (login.token) { API.guardar(login.token, login); const m = Local.marca(); if (!m || m.u !== String(login.usuario || '').toLowerCase()) Local.apagar(); }     // outra pessoa neste aparelho: o que era da anterior sai
     let me = login.me || ((login.token && login.usuario && login.acessos) ? login : null);     // o login já traz tudo: poupa uma ida ao servidor (~4 s)
     if (!me) {
       // sessão salva sem nada guardado no aparelho: os dados e o "quem sou eu" numa ida só
@@ -196,7 +196,7 @@ const App = {
       const ocupado = () => { const a = document.activeElement; return !!$('.overlay.show') || this._sujo || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#hubConteudo, #gfRoot')); };
       this._recFundo = vez().then(async d => {
         if (!this.sessao) return;
-        if (d.me) { const antes = JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]); this.aplicarMe(d.me); delete d.me;
+        if (d.me) { const antes = JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]); this.aplicarMe(d.me); delete d.me; Telas.conferir();
           if (JSON.stringify([this.sessao.perfil, this.sessao.sistemas, this.sessao.modo]) !== antes) { this.montarUsuario(); this.montarNavegacao(); } }
         this.dados = d; this._local = false; this.guardarLocal(); this.adiantarChecks();
         // Pessoa preenchendo algo: atualiza números e menus, mas não redesenha a tela por baixo dela.
@@ -488,7 +488,7 @@ const App = {
     caixa.append(item('🚪', 'Sair do sistema', () => this.sair()));
   },
 
-  async sair() { Local.apagar(); try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); },
+  async sair() { Local.apagar(); try { await API.chamar('logout', {}, { semExpirar: true }); } catch (e) {} this.limparSessao(); Local.apagar(); },      // de novo no fim: uma resposta que chegou durante a saída não fica guardada
   limparSessao() {
     this._ver = ''; this._ordemUso = null; if (typeof Usuarios !== 'undefined') { Usuarios.lista = null; Usuarios._pref = false; }      // a lista de usuários é do master que saiu
     clearTimeout(this._tLocal); this._me = null; this._local = false;
@@ -583,7 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '147',
+  VERSAO: '148',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

@@ -784,8 +784,14 @@ const Motorista = {
         par.append(h('button', { type: 'button', class: 'oc-par-bt', 'aria-pressed': 'false', dataset: { v: x.id }, text: 'É a mesma: juntar' }));
       });
       if (cand.length) {
+        if (cand.length > 1) par.append(h('small', { class: 'oc-par-dica', text: 'O relato fala de mais de um problema? Marque todas as que forem a mesma.' }));
         par.append(h('button', { type: 'button', class: 'oc-par-bt', 'aria-pressed': 'false', dataset: { v: 'nao' }, text: 'É outra: deixar separada' }));
-        $$('.oc-par-bt', par).forEach(b => { b.onclick = () => { e.juntar = b.dataset.v; e.falta = false; par.classList.remove('falta'); $$('.oc-par-bt', par).forEach(y => { y.classList.toggle('on', y === b); y.setAttribute('aria-pressed', y === b ? 'true' : 'false'); }); }; });
+        $$('.oc-par-bt', par).forEach(b => { b.onclick = () => {
+          // dá para juntar com mais de uma; "É outra" vale sozinha. Tocar de novo desmarca.
+          const v = b.dataset.v, tinha = [].concat(e.juntar || []), l = tinha.indexOf(v) >= 0 ? tinha.filter(x => x !== v) : v === 'nao' ? ['nao'] : tinha.filter(x => x !== 'nao').concat(v);
+          e.juntar = l; e.falta = !l.length; if (l.length) par.classList.remove('falta');
+          $$('.oc-par-bt', par).forEach(y => { const on = l.indexOf(y.dataset.v) >= 0; y.classList.toggle('on', on); y.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        }; });
       } else if (!igual) par.hidden = true;
       e.par = par;
       return h('div', { class: 'oc-bloco' }, h('div', { class: 'hist-lin oc-lin' }, h('div', {}, h('b', { text: '⚠️ ' + e.item }), h('small', { text: e.descricao })), seg), par);
@@ -831,7 +837,9 @@ const Motorista = {
         if (falta) { falta.par.classList.add('falta'); falta.par.scrollIntoView({ block: 'center', behavior: 'smooth' }); return mensagem(msg, 'Diga se "' + falta.item.replace(/^Outro:\s*/i, '') + '" é a mesma ocorrência que já está aberta ou se é outra.'); }
         mensagem(msg, ''); ok.disabled = no.disabled = true;
         const so = o => estado[o.id].length === 1 ? estado[o.id][0] : {}, juntar = {}, partes = {};
-        ocs.forEach(o => { const l = estado[o.id]; if (l.length > 1) partes[o.id] = l.map(e => ({ item: e.item, descricao: e.descricao, sit: e.sit, juntar: e.juntar })); else if (l[0].juntar) juntar[o.id] = l[0].juntar; });
+        // juntou com duas ou mais: vai uma parte para cada, e o servidor soma o relato em todas
+        ocs.forEach(o => { const l = [].concat(...estado[o.id].map(e => { const j = e.sit === 'pendente' ? [].concat(e.juntar || []) : []; return (j.length ? j : ['']).map(v => ({ item: e.item, descricao: e.descricao, sit: e.sit, juntar: v })); }));
+          if (l.length > 1) partes[o.id] = l; else if (l[0].juntar) juntar[o.id] = l[0].juntar; });
         if (decisao === 'devolver' && !mot.value.trim()) { ok.disabled = no.disabled = false; mot.focus(); return mensagem(msg, 'Explique o motivo para o motorista.'); }
         // some da tela na hora; a gravação segue por trás e, se der erro, o checklist volta como estava
         const dados = { id: c.id, decisao, motivo: mot.value, juntar, partes, resolvidas: ocs.filter(o => so(o).sit === 'resolvido').map(o => o.id), descartar: ocs.filter(o => so(o).sit === 'visto').map(o => o.id), naoAplica: Array.from(naSel), fotosAval: aval, itensAval: ia.itens, itensObs: ia.obs, limpeza: ia.limpeza }, antes = { aprovacao: c.aprovacao, aprovadoPor: c.aprovadoPor, obsAprov: c.obsAprov };

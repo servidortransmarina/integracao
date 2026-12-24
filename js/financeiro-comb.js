@@ -4,21 +4,44 @@ const Comb = {
   d: null, pagId: null, fatId: null, posto: null, raiz: null, tipo: 'lanc', todos: false, recentes: [], etq: { fat: '', posto: '' }, busca: '', grupoCad: '',
 
   // ---------- dados ----------
-  mut: 0,
+  mut: 0, copia: null, _ini: null, _erro: '',      // copia = data dos dados guardados no aparelho que estão na tela (null = dados de agora)
   carregar(id, vez) {
-    const m0 = this.mut;      // se algo for lançado/apagado enquanto a leitura corre, ela pode estar velha: lê de novo
+    const s = App.sessao, m0 = this.mut;      // se algo for lançado/apagado enquanto a leitura corre, ela pode estar velha: lê de novo
     return API.chamar('combCarregar', id ? { pagamentoId: id } : (this.pagId ? { pagamentoId: this.pagId } : {}), { mudo: !!this.d }).then(r => {
+      if (App.sessao !== s) throw new Error('A conta mudou.');
       if (this.mut !== m0 && (vez || 0) < 3) return this.carregar(id, (vez || 0) + 1);
       // lançamentos que ainda estão indo para o servidor continuam na tela
       const pend = this.d && this.d.lancamentos ? this.d.lancamentos.filter(l => l.salvando && r.pagamento && l.pagamentoId === r.pagamento.id) : []; if (pend.length) r.lancamentos = r.lancamentos.concat(pend);
-      this.d = r; this.t = Date.now(); if (typeof Financeiro !== 'undefined') Financeiro.resumoCombCache = null; this.pagId = r.pagamento ? r.pagamento.id : null;
+      this.d = r; this.copia = null; this.t = Date.now(); if (typeof Financeiro !== 'undefined') Financeiro.resumoCombCache = null; this.pagId = r.pagamento ? r.pagamento.id : null;
       if (!r.faturas.some(f => f.id === this.fatId)) this.fatId = r.faturas.length ? r.faturas[r.faturas.length - 1].id : null;
       if (!this.posto || r.postos.indexOf(this.posto) < 0) this.posto = r.postos[0] || null;
-      return r;
+      this.guardar(); return r;
     });
   },
-  reiniciar() { this.d = null; this.pagId = null; this.fatId = null; this.recentes = []; },
-  get aberto() { return !!(this.d && this.d.pagamento && this.d.pagamento.status === 'ABERTO') && !(App.sessao && App.sessao.chefe); },
+  /** Guarda no aparelho o pagamento que a tela mostra ao abrir (o aberto ou, sem nenhum aberto, o último). */
+  guardar() {
+    const d = this.d; if (!d || this.copia || !d.pagamento) return; const p = d.pagamentos.find(x => x.status === 'ABERTO') || d.pagamentos[0];
+    if (p && p.id === d.pagamento.id) Telas.gravar('comb', Object.assign({}, d, { lancamentos: d.lancamentos.filter(l => !l.salvando) }));
+  },
+  /** Primeira abertura: a cópia do aparelho aparece na hora (só para olhar) e o servidor é consultado ao mesmo tempo. */
+  abrir() {
+    if (this._ini) return; const s = App.sessao; this._erro = '';
+    if (this.copia) this.render();
+    const ini = this._ini = this.carregar();
+    const lida = this.d ? Promise.resolve() : Telas.ler('comb').then(c => {
+      if (!c || this.d || this._ini !== ini || App.sessao !== s) return;
+      this.d = c.d; this.copia = c.em; if (!c.d.faturas.some(f => f.id === this.fatId)) this.fatId = c.d.faturas.length ? c.d.faturas[c.d.faturas.length - 1].id : null;
+      if (!this.posto) this.posto = c.d.postos[0] || null; this.render();
+    });
+    ini.then(() => { this._ini = null; this.render(); }).catch(async e => {
+      await lida;      // sem internet o erro vem antes da cópia: espera por ela
+      if (this._ini !== ini || App.sessao !== s) return; this._ini = null;
+      if (this.copia && Telas.semRede(e)) { this._erro = e.message; this.render(); return; }
+      this.d = null; this.copia = null; limpar(this.raiz).append(h('div', { class: 'card' }, h('b', { text: 'Não consegui abrir o Combustível.' }), h('p', { text: e.message || String(e) }), h('button', { class: 'btn', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) })));
+    });
+  },
+  reiniciar() { this.copia = null; this._ini = null; this._erro = ''; this.d = null; this.pagId = null; this.fatId = null; this.recentes = []; },
+  get aberto() { return !!(this.d && !this.copia && this.d.pagamento && this.d.pagamento.status === 'ABERTO') && !(App.sessao && App.sessao.chefe); },
   placaK: p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''),
   dt: iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—',
   dm: iso => iso ? String(iso).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '',
@@ -88,14 +111,13 @@ const Comb = {
     if (this.tipo !== tipo) this.foco = null;
     if (this.tipo !== tipo) this._lados = null;
     this.tipo = tipo; this.raiz = h('div', { class: 'cb cb-t-' + tipo, onfocusin: e => { if (e.target.id) { this.foco = e.target.id; this.focoT = Date.now(); } }, onkeydown: () => { this.focoT = Date.now(); } }, h('div', { class: 'cb-carr', text: 'Carregando combustível…' }));
-    const velho = this.d && Date.now() - (this.t || 0) > 60000, raiz = this.raiz;
+    const velho = this.d && !this.copia && Date.now() - (this.t || 0) > 60000, raiz = this.raiz;
     // guarda a posição da barra deslizante das tabelas enquanto a pessoa rola: a tela pode ser redesenhada por trás
     raiz.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('cb-tab') && this.raiz === raiz) this._lados = $$('.cb-tab', raiz).map(x => x.scrollLeft); }, true);
     if (velho) setTimeout(() => this.carregar().then(() => { const a = document.activeElement; if (this.raiz === raiz && raiz.isConnected && !$('.overlay.show') && !(a && raiz.contains(a) && a.value)) this.render(); }).catch(() => {}), 50);
     // com os dados já em mãos desenha na hora: assim a tela nunca fica curta ("Carregando…") e a rolagem não pula para o topo
-    if (this.d) { this.render(); return this.raiz; }
-    this.carregar().then(() => this.render()).catch(e => { limpar(this.raiz).append(h('div', { class: 'card' }, h('b', { text: 'Não consegui abrir o Combustível.' }), h('p', { text: e.message || String(e) }), h('button', { class: 'btn', type: 'button', text: 'Tentar de novo', onclick: () => { this.d = null; App.abrirAba(App.aba); } }))); });
-    return this.raiz;
+    if (this.d) { this.render(); if (this.copia) this.abrir(); return this.raiz; }
+    this.abrir(); return this.raiz;
   },
   /** Redesenha só quando a pessoa não está no meio de uma placa/valor (para não roubar o que ela digita). */
   renderSeLivre() {
@@ -105,7 +127,11 @@ const Comb = {
     this.render();
   },
   render() {
-    if (!this.raiz) return;
+    if (!this.raiz || !this.d) return;
+    this.desenhar();
+    if (this.copia) { Array.from(this.raiz.children).forEach(e => { e.inert = true; }); this.raiz.append(Telas.faixa(this.copia, this._erro, () => this.abrir())); }     // cópia do aparelho: dá para ver, não para mexer
+  },
+  desenhar() {
     const a0 = document.activeElement, foco = (a0 && a0 !== document.body && a0.id) || (Date.now() - (this.focoT || 0) < 4000 ? this.foco : null);
     // redesenhar não pode mexer na rolagem: guarda onde a tela estava e volta para lá
     const rolas = []; for (let el = this.raiz.parentElement; el; el = el.parentElement) if (el.scrollTop) rolas.push([el, el.scrollTop]);

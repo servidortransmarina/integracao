@@ -75,6 +75,8 @@ function osOcRelato(i) {
   if (i.ref !== 'oc') return ''; const x = (App.dados.ocorrencias || []).find(q => String(q.id) === String(i.id)); if (!x) return '';
   return `<div class="os-relato">${seloRepeticao(x)}${x.descricao ? escHtml(x.descricao) + ' · ' : ''}${fmtData(String(x.dataAbertura || '').slice(0, 10))}</div>`;
 }
+/** Observação do que já foi resolvido (OS, serviço ou ocorrência). */
+function obsFeito(t, rot) { t = String(t || '').trim(); return t && t !== '-' ? `<div class="os-obs">📝 ${rot ? `<b>${rot}</b> ` : ''}${escHtml(t)}</div>` : ''; }
 function cartaoOS(o) {
   const c = normCrit(o.criticidade) || 'P3', cr = CRITS[c], p = osPrazos(o), aberta = ['ABERTA', 'EM_ATENDIMENTO', 'AGUARDANDO_PECA'].includes(o.status), itens = osItensDe(o);
   let prazo = '';
@@ -101,7 +103,7 @@ function cartaoOS(o) {
     <ul class="os-itens">${itens.map(i => `<li>${escHtml(i.nome)}${i.crit && i.crit !== c ? ` <small>(${escHtml(i.crit)})</small>` : ''}${aberta ? osOcRelato(i) : ''}${o.status === 'AGUARDANDO_PECA' && i.pend ? `<div class="os-peca-mot">⏸️ ${escHtml(i.pend)}</div>` : ''}</li>`).join('')}</ul>
     ${o.status === 'AGUARDANDO_PECA' ? osPecaHtml(o) : ''}
     ${op.length ? `<div class="oport-faixa mini">♻️ Aproveite a parada: ${op.length} item(ns) P4 deste caminhão. <button type="button" class="btn-link" onclick="osAdicionarP4('${id}')">Incluir nesta OS</button></div>` : ''}
-    ${prazo}
+    ${aberta ? '' : obsFeito(o.servicoFeito) + obsFeito(o.obs, 'Na abertura:')}${prazo}
     <div class="os-meta">Aberta ${fmtQuando(o.abertaEm)}${o.abertaPor ? ' por ' + escHtml(o.abertaPor) : ''}${o.prestador ? ' · ' + escHtml(o.prestador) : ''}${o.agendadaPara ? ' · agendada para ' + fmtData(String(o.agendadaPara).slice(0, 10)) : ''}</div>
     <div class="os-acoes">${acoes}</div></div>`;
 }

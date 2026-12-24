@@ -140,14 +140,20 @@ function descreverFonte(info){
   return info.fonte==='arquivo' ? `Arquivo "${info.arquivo||''}" carregado por ${info.quem||'—'} em ${info.quando||'—'}` : `Planilha online lida em ${info.quando||'—'}${info.conferido&&info.conferido!==info.quando?` · conferida às ${String(info.conferido).slice(11,16)}`:''}`;
 }
 let LOJA_VER='';
-function aplicarDadosHub(r){
+/* Cópia guardada no aparelho: aparece na hora, só para olhar, até chegar a base de agora. */
+let LOJA_COPIA=0, LOJA_PRONTA=false, LOJA_FALHOU='';
+function travarLoja(em, erro){
+  LOJA_COPIA=em||0; const sim=!!LOJA_COPIA; document.querySelectorAll('body > *:not(script)').forEach(e => { e.inert = sim; });
+  hubFin().faixa('loja',LOJA_COPIA,erro,()=>{ travarLoja(LOJA_COPIA); carregarDaPlanilha(false,false); });
+}
+function aplicarDadosHub(r, copia){
   if(r.versao) LOJA_VER=r.versao;
   LOJA_DESTINOS={}; (r.destinos||[]).forEach(d=>{ const n=Number(d[0]); if(n&&d[1]) LOJA_DESTINOS[n]=String(d[1]); });
   const novas=buildFromCsvRows([CAB_BASE].concat((r.base||[]).map(l=>l.map(c=>c==null?'':c))));   // números seguem como número (parseBRL trata)
   novas.forEach(v=>v.kit.forEach(k=>{ if(LOJA_DESTINOS[k.loja]) k.destino=LOJA_DESTINOS[k.loja]; }));
   VIAGENS=novas; LEGS=gerarLegsDeViagens(VIAGENS);
   const deps=buildDepositosFromRows([['DATA DO DEPOSITO','VALOR']].concat(r.depositos||[])); deps.sort((a,b)=>a.data.localeCompare(b.data));
-  conferirNovosDepositos(deps); DEPOSITOS=deps; DEPOSITOS_CARREGADOS=deps.length>0;
+  if(!copia) conferirNovosDepositos(deps); DEPOSITOS=deps; DEPOSITOS_CARREGADOS=deps.length>0;
   LOJA_PREVISAO=r.previsao&&typeof r.previsao==='object'?r.previsao:{};
   const ign=Math.max(0,(r.base||[]).length-VIAGENS.length);
   document.getElementById('uploadStatus').textContent=`${descreverFonte(r.info)} · ${VIAGENS.length} viagem(ns) válidas${ign?` · ${ign} linha(s) não aproveitada(s)`:''}`;
@@ -160,9 +166,10 @@ async function carregarDaPlanilha(mostrarAlertaErro, online, fundo){
   if(!VIAGENS.length) statusEl.textContent='Carregando a base…';
   try{
     const r=await hubFin().chamar(online?'financeiroLojaAtualizar':'financeiroLojaCarregar',{},fundo?{fundo:true}:undefined);
-    aplicarDadosHub(r);
+    LOJA_PRONTA=true; LOJA_FALHOU=''; aplicarDadosHub(r); if(LOJA_COPIA) travarLoja(0); hubFin().guardar('loja',r);
     return true;
   }catch(err){
+    LOJA_FALHOU=err.message||'erro'; if(LOJA_COPIA) travarLoja(LOJA_COPIA,LOJA_FALHOU);
     console.error(err);
     statusEl.textContent=`Falha ao atualizar às ${new Date().toLocaleTimeString('pt-BR')} · ${VIAGENS.length?`mantendo os últimos ${VIAGENS.length} dados`:'nenhum dado disponível'} · ${err.message}`;
     if(mostrarAlertaErro) avisoLoja('Não consegui atualizar a base da Loja.\n\nMotivo: '+err.message+'\n\nVocê ainda pode usar "Carregar arquivo" com a planilha FATURAMENT_LOJA.');
@@ -1179,7 +1186,9 @@ async function iniciar(){
   initWeekSelector();
   populateFilters();
   render();
-  await carregarDaPlanilha(false,false);
+  const p=carregarDaPlanilha(false,false);
+  hubFin().copia('loja').then(c=>{ if(!c||LOJA_PRONTA) return; aplicarDadosHub(c.d,true); travarLoja(c.em,LOJA_FALHOU); }).catch(()=>{});
+  await p;
 }
 iniciar();
 // confere a base a cada 5 min com a tela visível (o robô do servidor lê a planilha a cada 30 min)

@@ -125,7 +125,7 @@ var Servicos = (function () {
     ['Pneu', /\bpneus?\b|\bestepe\b/g], ['Roda', /\brodas?\b/g], ['Embreagem', /\bembreagem\b/g], ['Câmbio', /\bcambio\b|\bcaixa (de |da )?marchas?\b|\bmarchas?\b/g], ['Motor de partida', /\bmotor (de |do )?(partida|arranque)\b|\barranque\b/g],
     ['Turbina', /\bturbinas?\b/g], ['Radiador', /\bradiador\b/g], ['Correia', /\bcorreias?\b/g], ['Bateria', /\bbaterias?\b/g], ['Alternador', /\balternador\b/g], ['Motor', /\bmotor\b|\bsuperaquec\w*/g], ['Arla', /\barla\b/g],
     ['Freios', /\bfreios?\b|\blonas? (de |do )?freio\b|\bpastilhas?\b|\bcuicas?\b/g], ['Baú', /\bbau\b|\bcarroceria\b/g], ['Porta', /\bportas?\b/g], ['Tacógrafo', /\b(crono)?tacografos?\b/g], ['Mangueira', /\bmangueiras?\b/g], ['Escapamento', /\bescapamento\b/g], ['Tanque', /\btanques?\b/g],
-    ['Cadeado', /\bcadeados?\b/g], ['Extintor', /\bextintor\w*/g], ['Triângulo', /\btriangulos?\b/g], ['Buzina', /\bbuzinas?\b/g], ['Cinto', /\bcintos?\b/g], ['Alçapão', /\balcapao\b/g], ['Teto solar', /\bteto solar\b/g], ['Carrinho', /\bcarrinhos?\b/g], ['Vidro', /\bvidros?\b/g],
+    ['Cadeado', /\bcadeados?\b/g], ['Extintor', /\bextintor\w*/g], ['Triângulo', /\btriangulos?\b/g], ['Buzina', /\bbuzinas?\b/g], ['Cinto', /\bcintos?\b/g], ['Alçapão', /\balcapao\b/g], ['Teto solar', /\bteto solar\b/g], ['Carrinho', /\bcarrinhos?\b/g], ['Vidro', /\bvidros?\b/g], ['Lubrificação', /\blubrific\w*|\bengrax\w*/g],
     ['Elétrica', /\beletric[ao]s?\b|\bfusive(l|is)\b|\bcurto\b|\bfiacao\b/g]];
   /** Partes do caminhão citadas no texto, na ordem em que aparecem: ["Suspensão", "Vazamento"]. */
   function temas(texto) {
@@ -134,10 +134,26 @@ var Servicos = (function () {
     return ach.sort(function (a, b) { return a[0] - b[0]; }).map(function (a) { return a[1]; });
   }
   function fluido(n) { return ['oleo', 'agua', 'ar', 'combustivel', 'diesel', 'arla'].filter(function (f) { return new RegExp('\\b' + f + '\\b').test(n.replace(/\bar ?condicionado\b/g, '')); }).map(function (f) { return f === 'diesel' ? 'combustivel' : f; }); }
+  /** Pedaço sem vírgula com mais de uma parte do caminhão ("barulho na suspensão traseira ar condicionado não funciona lubrificação"): corta antes de cada parte nova.
+      Não corta quando a palavra está ligada à anterior ("mangueira do radiador", "barulho no freio") nem quando antes só há uma palavra ("direção puxando"), nem em par que costuma ser um problema só (vazamento, mangueira, elétrica…). */
+  var LIGA = /(^|\s)(d[eoa]s?|n[oa]s?|em|ao?s?|com|sem|para|pr[ao]|pel[oa]s?|e|ou)$/i, JUNTO = ['Vazamento', 'Mangueira', 'Elétrica', 'Correia', 'Roda', 'Vidro', 'Cadeado'];
+  function cortar(ped) {
+    var pal = ped.split(/\s+/), saida = [], atual = [], tAtual = null;
+    pal.forEach(function (w, i) {
+      var antes = atual.join(' '), t = null, k, g;
+      // a parte do caminhão que começa exatamente nesta palavra (até 4 palavras: "ar condicionado", "luz de freio")
+      for (k = Math.min(4, pal.length - i); k > 0 && !t; k--) { g = temas(pal.slice(i, i + k).join(' ')); if (g.length === 1 && !temas(pal.slice(i + 1, i + k).join(' ')).length) t = g[0]; }
+      if (t && tAtual && t !== tAtual && atual.length > 1 && !LIGA.test(antes) && JUNTO.indexOf(t) < 0 && JUNTO.indexOf(tAtual) < 0) { saida.push(antes); atual = []; tAtual = t; }
+      else if (t && !tAtual) tAtual = t;
+      atual.push(w);
+    });
+    if (atual.length) saida.push(atual.join(' '));
+    return saida;
+  }
   /** O motorista escreveu vários problemas de uma vez ("suspensão com barulho, vazamento de ar, ar-condicionado não gela"):
       devolve um por parte do caminhão, [{item, descricao}]. Pedaço que não diz a parte fica junto do anterior. */
   function problemas(texto) {
-    var peds = String(texto || '').replace(/\s+(?=(?:luz (?:d[oe] )?)?filtro (?:d[oe] )?part[ií]cula)/i, ', ').split(/\s*(?:[,;\n]+|\.(?!\d)|\+|\s[eE](?=\s))\s*/).map(function (p) { return p.trim(); }).filter(Boolean), saida = [], solto = [], ult = null;
+    var peds = String(texto || '').replace(/\s+(?=(?:luz (?:d[oe] )?)?filtro (?:d[oe] )?part[ií]cula)/i, ', ').split(/\s*(?:[,;\n]+|\.(?!\d)|\+|\s[eE](?=\s))\s*/).map(function (p) { return p.trim(); }).filter(Boolean).reduce(function (l, p) { return l.concat(cortar(p)); }, []), saida = [], solto = [], ult = null;
     peds.forEach(function (p) {
       var t = temas(p)[0];
       if (!t) { if (ult) ult.t.push(p); else solto.push(p); return; }
