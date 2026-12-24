@@ -620,8 +620,9 @@ function escolherCapaAba(aba) {
   APP.capaAba=aba;
   document.querySelectorAll('.capa-aba').forEach(b=>{const on=b.dataset.capa===aba;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');});
   $('capa-cartas').hidden=aba!=='cartas';
+  $('capa-papel').hidden=aba!=='papel';
   $('capa-cartoes').hidden=aba!=='cartoes';
-  if(aba==='cartas')renderCapa(); else carregarCartoes();
+  if(aba==='cartas')renderCapa(); else if(aba==='papel')CP.render(); else carregarCartoes();
 }
 
 // Administração de contas — leitura e decisões sempre validadas no Apps Script.
@@ -1174,9 +1175,10 @@ function ordenarCartasPorLancamento(cartas) {
 async function carregarCartas() {
   if(APP.sessao?.perfil!=='ADM')return false;
   try{
-    APP.cartas=ordenarCartasPorLancamento((await api('getDadosADM')).dados||[]);
+    const dadosADM=await api('getDadosADM');
+    APP.cartas=ordenarCartasPorLancamento(dadosADM.dados||[]);CP.almocos=dadosADM.almocos||CP.almocos;
     renderCartas();
-    if(APP.subaba==='capa')renderCapa();
+    if(APP.subaba==='capa'){renderCapa();CP.render();}
     if(APP.subaba==='relatorios')renderRelatorios();
     atualizarResponsaveis();
     // Dados frescos do servidor devem prevalecer sobre o cache da lista.
@@ -1373,7 +1375,7 @@ function atualizarEmpresaCarta() {
   const p=$('carta-empresa-info');
   p.textContent=empresa?'Empresa identificada automaticamente: '+empresa:(podePreservar?'Carta histórica sem empresa informada. É possível editar mantendo a informação original.':(ident.naoCadastrado?'Nome não encontrado na base: é permitido salvar a carta sem empresa identificada.':(nome?ident.erro:'Digite o nome do funcionário. As sugestões são opcionais.')));
   p.classList.toggle('carta-empresa-aviso',!empresa&&!!nome);
-  aplicarAprendizadoResponsavelCarta();
+  aplicarAprendizadoResponsavelCarta();CP.aoTrocarNome();
   return empresa;
 }
 function definirModoCarta(c=null) {
@@ -1393,11 +1395,11 @@ function definirModoCarta(c=null) {
   $('carta-responsavel').value=c?.responsavel||'';
   $('carta-assinado').value=c?.status||'NÃO';
   $('carta-obs').value=c?textoComplementarCarta(c):'';
-  atualizarEmpresaCarta();
+  CP.preencher(c);atualizarEmpresaCarta();
   if(c){$('form-carta').scrollIntoView({behavior:'smooth',block:'center'});$('carta-funcionario').focus({preventScroll:true});}
 }
 function reexibirCartasLocais() {
-  renderCartas();if(APP.subaba==='capa')renderCapa();if(APP.subaba==='relatorios')renderRelatorios();atualizarResponsaveis();
+  renderCartas();if(APP.subaba==='capa'){renderCapa();CP.render();}if(APP.subaba==='relatorios')renderRelatorios();atualizarResponsaveis();
   atualizarPendentesAdmLocal();
 }
 // V30.2 — registro imediato no navegador; a confirmação vem somente do servidor.
@@ -1507,7 +1509,7 @@ async function salvarCarta(e) {
       dataOcorrencia:dataParaISO($('carta-ocorrencia').value),responsavel:$('carta-responsavel').value.trim(),
       dataCorrecao:dataParaISO($('carta-correcao').value),assinado:$('carta-assinado').value,
       observacoes:$('carta-obs').value.trim(),
-      ordemCriacao:new Date().toISOString()};
+      ordemCriacao:new Date().toISOString(),impressao:CP.ler()};
     if(!dados.dataOcorrencia)throw Error('Informe a data da ocorrência.');
     const editando=APP.cartaEditando;
     if(editando){
@@ -1518,6 +1520,7 @@ async function salvarCarta(e) {
       ordenarCartasPorLancamento(APP.cartas);
       definirModoCarta();reexibirCartasLocais();
       feedbackAtualizacao('Alterações da carta salvas no Google Sheets.');
+      if(r.carta.imp?.arq)CP.regravar(r.carta.imp.arq);   // já tinha Word na pasta: troca pelo corrigido
       return true;
     }
     // Não bloquear o formulário enquanto o Apps Script grava a carta.
@@ -1572,11 +1575,12 @@ function confirmarExclusaoCarta(nome) {
 }
 async function excluirCarta(id) {
   try {
+    const arqWord=APP.cartas.find(c=>c.id===id)?.imp?.arq;
     await api('excluirCarta',{idCarta:id});
     APP.cartas=APP.cartas.filter(c=>c.id!==id);
     APP.selecionadas.delete(id);
     if(APP.cartaEditando===id)definirModoCarta();
-    reexibirCartasLocais();feedbackAtualizacao('Carta excluída com sucesso.');
+    reexibirCartasLocais();feedbackAtualizacao('Carta excluída com sucesso.');if(arqWord)CP.regravar(arqWord);
     return true;
   }catch(e){showMessage(e.message,'Falha ao excluir carta',true);return false;}
 }
@@ -2530,7 +2534,8 @@ function registrarEventos() {
   $('filtro-controle-enc').addEventListener('change',renderPendentes);
   $('busca-cartas-pendentes').addEventListener('input',renderPendentes);
   $('ordenar-cartas-pendentes').addEventListener('change',renderPendentes);
-  $('form-carta').addEventListener('submit',e=>{e.preventDefault();if(APP.cartaEditando)comBotaoCarregando($('btn-salvar-carta'),()=>salvarCarta(e),'Salvando alterações…');else salvarCarta(e);});
+  CP.ligar();
+  $('form-carta').addEventListener('submit',e=>{e.preventDefault();if(APP.cartaEditando)comBotaoCarregando($('btn-salvar-carta'),()=>salvarCarta(e),'Salvando alterações…').then(()=>{$('btn-salvar-carta').textContent=APP.cartaEditando?'Salvar alterações':'Salvar carta';});else salvarCarta(e);});
   ['filtro-cartas','filtro-cartas-status','filtro-cartas-mes'].forEach(id=>$(id).addEventListener(id==='filtro-cartas'?'input':'change',renderCartas));
   $('limpar-filtro-cartas').addEventListener('click',()=>{$('filtro-cartas').value='';$('filtro-cartas-status').value='';$('filtro-cartas-mes').value='';renderCartas();});
   document.querySelectorAll('.capa-aba').forEach(b=>b.addEventListener('click',()=>escolherCapaAba(b.dataset.capa)));

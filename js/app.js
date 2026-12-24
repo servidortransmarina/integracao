@@ -176,7 +176,7 @@ const App = {
     if (this._adiantou) return; this._adiantou = true;
     const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     const v = '?v=' + Online.VERSAO, sis = this.sistemasDoPerfil().map(x => x.id), lista = [];
-    if (sis.indexOf('ponto') >= 0) lista.push('ponto/index.html', 'ponto/ponto.css' + v, 'ponto/ponto.js' + v);
+    if (sis.indexOf('ponto') >= 0) lista.push('ponto/index.html', 'ponto/ponto.css' + v, 'ponto/cartas.js' + v, 'ponto/ponto.js' + v);
     if (sis.indexOf('escalas') >= 0) lista.push('escalas/index.html', 'escalas/escalas.css' + v, 'escalas/escalas.js' + v);
     if (sis.indexOf('financeiro') >= 0) lista.push('financeiro/rota.html', 'financeiro/rota.css' + v, 'financeiro/rota.js' + v, 'financeiro/loja.html', 'financeiro/loja.css' + v, 'financeiro/loja.js' + v);
     if (!lista.length) return;
@@ -583,7 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '150',
+  VERSAO: '151',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
