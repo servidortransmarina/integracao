@@ -167,12 +167,15 @@ const MeiOrdem = {
   // ---------- o papel ----------
   /** Linhas da ordem. Cada trecho é [texto, estilo, tamanho, coluna]; estilo: N negrito, S sublinhado, A amarelo. */
   linhas(ag, o, p, t) {
-    const c1 = Math.min(56, Math.max(36, ag.razao.length + 4)), c2 = 94 - c1, e = (s, n) => String(s).slice(0, n).padEnd(n), d = (s, n) => String(s).padStart(n), rep = (c, n) => c.repeat(n);
+    // a coluna do prestador acompanha o texto mais comprido (nome, rua, bairro ou CEP com cidade), senão a borda sai torta
+    const maior = Math.max(ag.razao.length, ag.endereco.length + 1, ag.bairro.length + 8, ag.cep.length + ag.cidade.length + 7, ag.ie.length + 12, ag.fone.length + 10);
+    const c1 = Math.min(56, Math.max(36, maior + 4)), c2 = 94 - c1, e = (s, n) => String(s).slice(0, n).padEnd(n), d = (s, n) => String(s).padStart(n), rep = (c, n) => c.repeat(n);
     const val = Mei.num2(o.valor), T1 = '+' + rep('-', 110) + '+', T2 = '+' + rep('-', 186) + '+', l = [];
     const cab = (a, est, meio, fim, extra) => { const x = [['|   '], [a, est], [e('', c1 - 3 - a.length) + '|']]; let col = c1 + 2; meio.forEach(m => { x.push(m); col += m[0].length; }); x.push([e('', c1 + 2 + c2 - col) + '|']); x.push(...(fim || [[e('', 14)]]), ['|']); if (extra) x.push(extra); l.push(x); };
     l.push([['VENDA A CLIENTE']], [[T1]]);
     cab('DADOS DO PRESTADOR DE SERVIÇO:', 'NS', [], [['   EMISSÃO    ']]);
-    cab(ag.razao, 'N', [['       '], ['ORDEM DE COMPRA', 'A'], [e('', Math.max(1, c2 - 24 - o.numero.length))], [o.numero, 'A']], [[rep('-', 14)]], ['NF-S', 'NSA', 24, 113]);
+    const rec = Math.min(7, c2 - 16 - o.numero.length);      // número comprido: come o recuo, não a borda
+    cab(ag.razao, 'N', [[e('', rec)], ['ORDEM DE COMPRA', 'A'], [e('', Math.max(1, c2 - 17 - rec - o.numero.length))], [o.numero, 'A']], [[rep('-', 14)]], ['NF-S', 'NSA', 24, 113]);
     cab('CNPJ: ' + ag.cnpj, 'N', []);
     cab(ag.ie ? 'INSCR. EST: ' + ag.ie : '', 'N', []);
     cab(ag.endereco ? ag.endereco + ',' : '', 'N', []);
