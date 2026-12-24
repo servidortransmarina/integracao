@@ -657,11 +657,16 @@ const Motorista = {
   },
   linhaCheck(c) {
     const s = this.statusCheck(c), itens = (this.d().checklistItens || []).filter(i => String(i.checklistId) === String(c.id));
-    return h('div', { class: 'hist-lin click', onclick: () => this.detalheCheck(c, itens) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo + ((c.aprovacao === 'REJEITADO' || c.aprovacao === 'APROVADO') && c.obsAprov ? ' · Recado: ' + c.obsAprov : '') })), h('span', { class: 'badge ' + s[1], text: s[0] }));
+    return h('div', { class: 'hist-lin click', onclick: () => this.detalheCheck(c, itens) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo }), this.recadoDe(c)), h('span', { class: 'badge ' + s[1], text: s[0] }));
+  },
+  /** Recado que a gestão escreveu ao aprovar ou devolver: por inteiro e com a data, para consultar depois. */
+  recadoDe(c) {
+    if (['APROVADO', 'REJEITADO'].indexOf(c.aprovacao) < 0 || !c.obsAprov) return null; const em = String(c.aprovadoEm || '');
+    return h('div', { class: 'ck-recado' }, h('b', { text: '💬 Recado da gestão' + (em ? ' · ' + this.dia(em) + (em.length > 10 ? ' às ' + em.slice(11, 16) : '') : '') }), h('span', { text: c.obsAprov }));
   },
   detalheCheck(c, itens) {
     const ruins = itens.filter(i => i.status !== 'ok' && i.status), cx = h('div', {}, h('p', {}, h('b', { text: c.protocolo }), ' · ' + c.placa + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + Number(c.km).toLocaleString('pt-BR') + ' km'),
-      h('p', { text: c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' }));
+      h('p', { text: c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' }), this.recadoDe(c));
     ruins.forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: i.item }), h('small', { text: i.descricao })), h('span', { class: 'badge ' + (i.status === 'bad' ? 'red' : 'amber'), text: i.status === 'bad' ? 'ruim' : 'atenção' }))));
     itens.filter(i => i.quantidade !== '' && i.quantidade != null).forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('b', { text: i.item }), h('span', { text: String(i.quantidade) }))));
     if (!ruins.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' })); cx.append(this.galeria(c, c.aprovacao === 'APROVADO' ? c.avaliacao : '', { fotosCfg: (this.d().checklistModelo || {}).fotos })); abrirModal('Checklist', cx);

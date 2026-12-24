@@ -1498,6 +1498,15 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .mh-feito{padding:14px;border-radius:14px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-weight:700;text-align:center;margin:0 0 10px}
 .mh .ck-semana-falta{margin:0 0 4px}
 .mh-av-t{margin-top:18px}
+/* checklist avaliado: um card para a aprovação e outro, mais forte, para o recado da gestão */
+.av-card{background:#fff;border:1px solid rgba(208,32,42,.45);border-radius:14px;padding:14px;margin-top:10px}
+.av-card.recado{border:2px solid var(--trm-vermelho);box-shadow:0 10px 24px -16px rgba(208,32,42,.55)}
+.av-cab{display:flex;align-items:center;gap:8px;font-size:16px}.av-card.recado .av-cab b{color:#b0141e}
+.av-card>p{margin:6px 0 12px;font-size:15px;line-height:1.45;color:#1f2937;overflow-wrap:anywhere;white-space:pre-line}
+.av-pe{display:flex;align-items:center;justify-content:space-between;gap:12px}.av-pe small{color:var(--dim);font-size:12px;line-height:1.35}.av-pe .btn{flex-shrink:0;min-height:44px;padding:8px 16px;font-size:14px}
+.av-card.recado .btn{background:var(--trm-vermelho);border-color:var(--trm-vermelho);color:#fff}
+.ck-recado{border-left:3px solid var(--trm-vermelho);background:#fff5f5;border-radius:0 8px 8px 0;padding:7px 10px;margin:6px 0 2px;font-size:13px;line-height:1.4;color:#1f2937;overflow-wrap:anywhere}
+.ck-recado b{display:block;font-size:12px;color:#b0141e}
 @media (max-width:360px){.mh-topo{gap:8px}.mh-card{padding:12px 10px}.mh-num{font-size:26px}}
 /* abastecimento: "Abasteceu Arla 32 também?" — duas opções grandes, a escolhida fica cheia */
 .ab-arla{margin-top:12px}

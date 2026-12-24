@@ -102,7 +102,7 @@ const Inicio = {
   quando(ts) { if (!ts) return ''; const t = typeof ts === 'number' ? ts : Date.parse(ts); if (!t || t < 1.5e12 || t > Date.now() + 864e5) return ''; const m = Math.floor((Date.now() - t) / 60000);
     return m < 2 ? 'agora' : m < 60 ? 'há ' + m + ' min' : m < 1440 ? 'há ' + Math.floor(m / 60) + ' h' : 'há ' + Math.floor(m / 1440) + ' d'; },
 
-  icAviso(n) { return { escala: '📅', podio: '🏆', checklist: '✅', resgate: '🗓️', frota: '🚛', defeito: '🛠️', multa: '🚨' }[n.tipo] || '🔔'; },
+  icAviso(n) { return { escala: '📅', podio: '🏆', recado: '💬', checklist: /devolvido/i.test(n.titulo || '') ? '↩️' : '✅', resgate: '🗓️', frota: '🚛', defeito: '🛠️', multa: '🚨' }[n.tipo] || '🔔'; },
   /** Abre o aviso inteiro; depois de visto ele some do Painel (no servidor também). */
   /** Avisos ainda não lidos. O que a pessoa acabou de abrir não volta, mesmo se os dados chegarem do servidor antes de ele anotar a leitura. */
   _lidos: {},
@@ -217,6 +217,28 @@ const Inicio = {
     return col;
   },
 
+  /** Avisos do motorista, com os recados na frente. Aviso antigo, que trazia aprovação e recado no mesmo texto, vira dois. */
+  avisosMotorista() {
+    const l = [].concat(...this.avisos().map(n => {
+      const p = n.tipo === 'checklist' ? String(n.texto || '').split(' Recado da gestão: ') : []; if (p.length < 2) return [n];
+      n._falta = n._falta || ['recado', 'checklist'];
+      return n._falta.map(t => Object.assign({}, n, { _de: n, tipo: t, titulo: t === 'recado' ? 'Recado da gestão' : n.titulo, texto: t === 'recado' ? p.slice(1).join(' Recado da gestão: ') : p[0] }));
+    })), peso = n => n.tipo === 'recado' || /devolvido/i.test(n.titulo) ? 0 : 1;
+    return l.map((n, i) => [n, i]).sort((a, b) => peso(a[0]) - peso(b[0]) || a[1] - b[1]).map(x => x[0]);
+  },
+  /** O motorista tocou no botão do card: sai do Painel. O recado continua no histórico do checklist. */
+  avisoVisto(n) {
+    const o = n._de; if (o) { o._falta = o._falta.filter(t => t !== n.tipo); if (!o._falta.length) this.marcarLido(o); } else this.marcarLido(n);
+    if (App.aba === 'inicio') App.abrirAba('inicio');
+  },
+  cardAviso(n, cls, botao, dica) {
+    const c = ((App.dados && App.dados.checklists) || []).find(x => String(x.id) === String(n.refId)), de = c ? 'Checklist ' + (c.tipo === 'DIARIO' ? 'diário' : 'semanal') + ' de ' + Motorista.dia(c.data) + ' · ' + c.placa : '';
+    return h('section', { class: 'av-card ' + cls }, h('div', { class: 'av-cab' }, h('span', { 'aria-hidden': 'true', text: this.icAviso(n) }), h('b', { text: n.titulo })), h('p', { text: n.texto || '' }),
+      h('div', { class: 'av-pe' }, h('small', { text: [de, this.quando(n.criadoEm)].filter(Boolean).join(' · ') }), h('button', { type: 'button', class: 'btn small' + (cls === 'recado' ? '' : ' secondary'), text: botao, onclick: () => { this.avisoVisto(n); if (dica) toast(dica); } })));
+  },
+  cardRecado(n) { return this.cardAviso(n, 'recado', 'Li o recado', 'O recado fica guardado no seu Histórico.'); },
+  cardAprovado(n) { return this.cardAviso(n, 'aprovado', 'Ok'); },
+
   /** Painel do motorista, de cima para baixo: caminhão e pontos (lado a lado) → botão do checklist → o que falta → avisos. */
   renderMotorista(raiz, saud) {
     const S = App.sessao, d = App.dados, M = Motorista, e = d.escalaHoje, saldo = Pontos.saldo(), pode = saldo >= Pontos.custo();
@@ -239,10 +261,10 @@ const Inicio = {
     // 3) o que ainda falta
     { const st = M.situacaoCk(); if (d.checklistModelo && d.checklistModelo.diario && !st.semanaFeita) box.append(h('button', { class: 'ck-semana-falta', type: 'button', onclick: () => { M.tipoCk = 'SEMANAL'; App.abrirAba('checklists'); } }, '🗂️ Falta o checklist semanal desta semana', h('small', { text: 'Toque para fazer (já vale como o de hoje)' }))); }
     // 4) avisos: resposta de erro no sistema, avaliação do checklist, escala nova, pódio…
-    const av = this.avisos();
+    const av = this.avisosMotorista();
     box.append(h('div', { class: 'sec-t mh-av-t', text: 'Avisos' + (av.length ? ' (' + av.length + ')' : '') }));
     if (!av.length) box.append(h('div', { class: 'vazio-ok', text: 'Nenhum aviso novo. Aqui aparecem a avaliação do seu checklist, escala nova e respostas da gestão.' }));
-    av.forEach(n => box.append(this.linha({ nivel: n.tipo === 'escala' ? 'warn' : 'info', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso · toque para abrir', quando: n.criadoEm, acao: () => this.abrirAviso(n) })));
+    av.forEach(n => box.append(n.tipo === 'recado' || /devolvido/i.test(n.titulo) ? this.cardRecado(n) : n.tipo === 'checklist' ? this.cardAprovado(n) : this.linha({ nivel: n.tipo === 'escala' ? 'warn' : 'info', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso · toque para abrir', quando: n.criadoEm, acao: () => this.abrirAviso(n) })));
     return raiz;
   }
 };
