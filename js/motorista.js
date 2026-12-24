@@ -657,19 +657,31 @@ const Motorista = {
   },
   linhaCheck(c) {
     const s = this.statusCheck(c), itens = (this.d().checklistItens || []).filter(i => String(i.checklistId) === String(c.id));
-    return h('div', { class: 'hist-lin click', onclick: () => this.detalheCheck(c, itens) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo }), this.recadoDe(c)), h('span', { class: 'badge ' + s[1], text: s[0] }));
+    // só avisa que há recado; o texto aparece com o checklist aberto
+    const rec = this.temRecado(c) ? h('span') : null, pinta = () => { if (rec) { const novo = this.leituraRecado(c) === 'ainda não lido'; rec.className = 'ck-tem-rec' + (novo ? ' novo' : ''); rec.textContent = novo ? '💬 Recado novo' : '💬 Tem recado'; } }; pinta();
+    return h('div', { class: 'hist-lin click', onclick: () => { this.detalheCheck(c, itens); pinta(); } }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.protocolo }), rec), h('span', { class: 'badge ' + s[1], text: s[0] }));
   },
-  /** Recado que a gestão escreveu ao aprovar ou devolver: por inteiro e com a data, para consultar depois. */
-  recadoDe(c) {
-    if (['APROVADO', 'REJEITADO'].indexOf(c.aprovacao) < 0 || !c.obsAprov) return null; const em = String(c.aprovadoEm || '');
-    return h('div', { class: 'ck-recado' }, h('b', { text: '💬 Recado da gestão' + (em ? ' · ' + this.dia(em) + (em.length > 10 ? ' às ' + em.slice(11, 16) : '') : '') }), h('span', { text: c.obsAprov }));
+  temRecado(c) { return ['APROVADO', 'REJEITADO'].indexOf(c.aprovacao) >= 0 && !!c.obsAprov; },
+  hm(t) { t = String(t || ''); return this.dia(t) + (t.length > 10 ? ' às ' + t.slice(11, 16) : ''); },
+  /** Recado que a gestão escreveu ao aprovar ou devolver: só aparece com o checklist aberto. */
+  recadoDe(c) { return this.temRecado(c) ? h('div', { class: 'ck-recado' }, h('b', { text: '💬 Recado da gestão' + (c.aprovadoEm ? ' · ' + this.hm(c.aprovadoEm) : '') }), h('span', { text: c.obsAprov })) : null; },
+  /** O motorista abriu o recado: o servidor guarda quando (só a primeira vez) e o aviso sai do Painel. Sem internet, o aviso volta e conta na próxima vez. */
+  lerRecado(id) {
+    if (App.sessao.perfil !== 'motorista') return; const d = App.dados, c = (d.checklists || []).find(x => String(x.id) === String(id));
+    const av = (d.notificacoes || []).filter(n => String(n.refId) === String(id) && (n.tipo === 'recado' || /devolvido/i.test(n.titulo))); if (c && c.recadoLidoEm && !av.length) return;
+    (d.notificacoes || []).forEach(n => { if (String(n.refId) === String(id) && n._falta) n._falta = n._falta.filter(t => t !== 'recado'); });
+    d.notificacoes = (d.notificacoes || []).filter(n => av.indexOf(n) < 0 && !(n._falta && !n._falta.length)); av.forEach(n => { Inicio._lidos[n.id] = 1; });
+    const antes = c && c.recadoLidoEm; if (c && !antes) { const x = new Date(), p = v => String(v).padStart(2, '0'); c.recadoLidoEm = this.hoje() + ' ' + p(x.getHours()) + ':' + p(x.getMinutes()) + ':00'; }
+    API.chamar('lerRecado', { id }, { fundo: true }).then(r => { if (c && r.em) c.recadoLidoEm = r.em; }).catch(() => { if (c && !antes) c.recadoLidoEm = ''; av.forEach(n => { delete Inicio._lidos[n.id]; if (App.dados === d) d.notificacoes.push(n); }); });
   },
+  /** Para a gestão: o motorista já abriu o recado? (antes de 23/12/2026 a hora não era guardada) */
+  leituraRecado(c) { return !this.temRecado(c) ? '' : c.recadoLidoEm ? 'lido em ' + this.hm(c.recadoLidoEm) : String(c.aprovadoEm || '') < '2026-12-23' ? 'sem registro de leitura' : 'ainda não lido'; },
   detalheCheck(c, itens) {
     const ruins = itens.filter(i => i.status !== 'ok' && i.status), cx = h('div', {}, h('p', {}, h('b', { text: c.protocolo }), ' · ' + c.placa + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + Number(c.km).toLocaleString('pt-BR') + ' km'),
       h('p', { text: c.totalOk + ' ok · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' }), this.recadoDe(c));
     ruins.forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: i.item }), h('small', { text: i.descricao })), h('span', { class: 'badge ' + (i.status === 'bad' ? 'red' : 'amber'), text: i.status === 'bad' ? 'ruim' : 'atenção' }))));
     itens.filter(i => i.quantidade !== '' && i.quantidade != null).forEach(i => cx.append(h('div', { class: 'hist-lin' }, h('b', { text: i.item }), h('span', { text: String(i.quantidade) }))));
-    if (!ruins.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' })); cx.append(this.galeria(c, c.aprovacao === 'APROVADO' ? c.avaliacao : '', { fotosCfg: (this.d().checklistModelo || {}).fotos })); abrirModal('Checklist', cx);
+    if (!ruins.length) cx.append(h('div', { class: 'empty', text: 'Nenhum problema relatado.' })); cx.append(this.galeria(c, c.aprovacao === 'APROVADO' ? c.avaliacao : '', { fotosCfg: (this.d().checklistModelo || {}).fotos })); abrirModal('Checklist', cx); if (this.temRecado(c)) this.lerRecado(c.id);
   },
   /** Fotos guardadas no Drive: miniaturas que abrem em tamanho grande. */
   galeria(c, avaliacao, det) {
@@ -742,7 +754,7 @@ const Motorista = {
     const np = l.filter(pend).length, cx = h('div', { class: 'card' }, h('h2', { text: 'Checklists enviados' }), np && gestor ? h('div', { class: 'aviso-aprov', text: np + (np > 1 ? ' checklists aguardam' : ' checklist aguarda') + ' sua aprovação' }) : null);
     if (!l.length) cx.append(h('div', { class: 'empty', text: 'Nenhum checklist enviado ainda. O do dia fica no Início: cada um enviado aparece aqui, com as fotos e a avaliação da gestão.' }));
     l.forEach(c => { const s = this.statusCheck(c);
-      cx.append(h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: c.placa + ' · ' + this.nomeMot(c.motoristaId) }), h('small', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' })), h('span', { class: 'badge ' + s[1], text: s[0] }))); });
+      cx.append(h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: c.placa + ' · ' + this.nomeMot(c.motoristaId) }), h('small', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' + (this.temRecado(c) ? ' · 💬 recado ' + this.leituraRecado(c) : '') })), h('span', { class: 'badge ' + s[1], text: s[0] }))); });
     return cx;
   },
   /* Detalhes dos checklists pendentes já buscados: {id: {det, marca}}. A marca muda quando as ocorrências dele mudam (aí busca de novo). */
@@ -832,7 +844,7 @@ const Motorista = {
     }
     // ---- fotos: a gestão avalia (boa, meia boca, ruim); cada foto boa vale pontos ----
     corpo.append(decide ? this.galeriaAvaliar(c, aval, recalc, det, ia) : this.galeria(c, c.avaliacao, det));
-    if (c.aprovacao === 'APROVADO' || c.aprovacao === 'REJEITADO') corpo.append(h('p', { class: 'hint', text: (c.aprovacao === 'APROVADO' ? 'Aprovado' : 'Devolvido') + ' por ' + c.aprovadoPor + (c.aprovadoEm ? ' em ' + String(c.aprovadoEm).slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().join('/')).join(' ') : '') + (c.obsAprov ? ' · ' + c.obsAprov : '') }));
+    if (c.aprovacao === 'APROVADO' || c.aprovacao === 'REJEITADO') corpo.append(h('p', { class: 'hint', text: (c.aprovacao === 'APROVADO' ? 'Aprovado' : 'Devolvido') + ' por ' + c.aprovadoPor + (c.aprovadoEm ? ' em ' + String(c.aprovadoEm).slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().join('/')).join(' ') : '') + (c.obsAprov ? ' · ' + c.obsAprov : '') }), this.temRecado(c) ? h('p', { class: 'ck-leitura' + (c.recadoLidoEm ? ' lido' : ''), text: (c.recadoLidoEm ? '✓ ' : '💬 ') + 'Recado ' + this.leituraRecado(c) + (c.recadoLidoEm ? ' pelo motorista' : '') + '.' }) : '');
     if (decide) {
       const msg = h('div', { class: 'msg' }), mot = h('input', { type: 'text', id: 'ckMotivo', placeholder: 'Ex.: em "Outros", diga onde é o problema', maxlength: 200 });
       const ok = h('button', { class: 'btn', type: 'button', text: 'Aprovar e liberar pontos' }), no = h('button', { class: 'btn sec', type: 'button', text: 'Devolver' });
@@ -925,7 +937,7 @@ const Motorista = {
   },
   linhaCheckGestao(c, gestor) {
     const s = this.statusCheck(c);
-    return h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' })), h('span', { class: 'badge ' + s[1], text: s[0] }));
+    return h('div', { class: 'hist-lin click', onclick: () => this.abrirCheckGestao(c, gestor) }, h('div', {}, h('b', { text: (c.tipo === 'DIARIO' ? 'Diário' : 'Semanal') + ' · ' + c.placa }), h('small', { text: this.dia(c.data) + ' ' + (c.hora || '') + ' · ' + c.totalWarn + ' atenção · ' + c.totalBad + ' ruins' + (this.temRecado(c) ? ' · 💬 recado ' + this.leituraRecado(c) : '') })), h('span', { class: 'badge ' + s[1], text: s[0] }));
   },
   linhaAbastGestao(a) {
     const l = Number(a.litros) || 0, v = Number(a.valor) || 0, r = a._arla;

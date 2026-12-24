@@ -226,18 +226,26 @@ const Inicio = {
     })), peso = n => n.tipo === 'recado' || /devolvido/i.test(n.titulo) ? 0 : 1;
     return l.map((n, i) => [n, i]).sort((a, b) => peso(a[0]) - peso(b[0]) || a[1] - b[1]).map(x => x[0]);
   },
-  /** O motorista tocou no botão do card: sai do Painel. O recado continua no histórico do checklist. */
+  /** O motorista viu o aviso: sai do Painel. */
   avisoVisto(n) {
     const o = n._de; if (o) { o._falta = o._falta.filter(t => t !== n.tipo); if (!o._falta.length) this.marcarLido(o); } else this.marcarLido(n);
     if (App.aba === 'inicio') App.abrirAba('inicio');
   },
-  cardAviso(n, cls, botao, dica) {
-    const c = ((App.dados && App.dados.checklists) || []).find(x => String(x.id) === String(n.refId)), de = c ? 'Checklist ' + (c.tipo === 'DIARIO' ? 'diário' : 'semanal') + ' de ' + Motorista.dia(c.data) + ' · ' + c.placa : '';
-    return h('section', { class: 'av-card ' + cls }, h('div', { class: 'av-cab' }, h('span', { 'aria-hidden': 'true', text: this.icAviso(n) }), h('b', { text: n.titulo })), h('p', { text: n.texto || '' }),
-      h('div', { class: 'av-pe' }, h('small', { text: [de, this.quando(n.criadoEm)].filter(Boolean).join(' · ') }), h('button', { type: 'button', class: 'btn small' + (cls === 'recado' ? '' : ' secondary'), text: botao, onclick: () => { this.avisoVisto(n); if (dica) toast(dica); } })));
+  deQual(n) { const c = ((App.dados && App.dados.checklists) || []).find(x => String(x.id) === String(n.refId)); return [c ? 'Checklist ' + (c.tipo === 'DIARIO' ? 'diário' : 'semanal') + ' de ' + Motorista.dia(c.data) + ' · ' + c.placa : '', this.quando(n.criadoEm)].filter(Boolean).join(' · '); },
+  /** Recado: o card só avisa. O texto aparece ao tocar, e é esse toque que conta como lido (com data e hora no servidor). */
+  cardRecado(n) {
+    const dev = /devolvido/i.test(n.titulo);
+    return h('button', { type: 'button', class: 'av-card recado', onclick: () => this.abrirRecado(n) }, h('span', { class: 'av-cab' }, h('span', { 'aria-hidden': 'true', text: this.icAviso(n) }), h('b', { text: dev ? n.titulo : 'Você tem um recado da gestão' })),
+      h('span', { class: 'av-pe' }, h('small', { text: this.deQual(n) }), h('span', { class: 'av-ler', text: dev ? 'Ler o motivo' : 'Ler recado' })));
   },
-  cardRecado(n) { return this.cardAviso(n, 'recado', 'Li o recado', 'O recado fica guardado no seu Histórico.'); },
-  cardAprovado(n) { return this.cardAviso(n, 'aprovado', 'Ok'); },
+  abrirRecado(n) {
+    abrirModal(this.icAviso(n) + ' ' + n.titulo, h('div', { class: 'aviso-ab' }, h('p', { class: 'rec-tx', text: n.texto || '' }), h('p', { class: 'hint', text: this.deQual(n) + '. Fica guardado no seu Histórico.' })), { aoFechar: () => { if (App.aba === 'inicio') App.abrirAba('inicio'); } });
+    Motorista.lerRecado(n.refId);
+  },
+  cardAprovado(n) {
+    return h('section', { class: 'av-card aprovado' }, h('div', { class: 'av-cab' }, h('span', { 'aria-hidden': 'true', text: this.icAviso(n) }), h('b', { text: n.titulo })), h('p', { text: n.texto || '' }),
+      h('div', { class: 'av-pe' }, h('small', { text: this.deQual(n) }), h('button', { type: 'button', class: 'btn small secondary', text: 'Ok', onclick: () => this.avisoVisto(n) })));
+  },
 
   /** Painel do motorista, de cima para baixo: caminhão e pontos (lado a lado) → botão do checklist → o que falta → avisos. */
   renderMotorista(raiz, saud) {
