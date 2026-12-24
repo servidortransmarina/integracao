@@ -134,17 +134,25 @@ const Visor = {
 
 /** Sugestões enquanto digita (o mesmo jeito do campo de nomes das cartas do Ponto): lista bonita embaixo do campo,
     setas escolhem, Enter confirma, Esc fecha. fonte() devolve textos ou {v, d (detalhe), busca (texto extra para achar)}.
-    op.enterPrimeiro: Enter sem nada marcado pega a primeira sugestão. op.aoEscolher(item). Devolve o embrulho do campo
+    op.enterPrimeiro: Enter sem nada marcado pega a primeira sugestão. op.aoEscolher(item). op.nome: nome de peça, serviço, marca ou loja, mostrado como no histórico (maiúsculas em destaque, só na tela). Devolve o embrulho do campo
     (se o campo já está na página, ele é embrulhado no mesmo lugar). */
 /** Campo de texto que não é dado de pessoa (peça, serviço, loja). O Chrome ignora autocomplete="off" e oferece nome/endereço salvos no Google;
     um valor que ele não conhece desliga isso, e o name sorteado evita o histórico de digitação. Não usar "Nome" no rótulo: ele também lê o texto. */
 const SEM_AUTOFILL = "item-oficina";
 function semAutofill(input) { input.setAttribute("autocomplete", SEM_AUTOFILL); if (!input.name) input.name = "cp_" + Math.random().toString(36).slice(2, 9); return input; }
+/** Nome de marca, loja ou peça na tela: em maiúsculas, como no histórico. Na planilha fica como a pessoa escreveu. */
+const nomeAlto = t => String(t == null ? '' : t).toLocaleUpperCase('pt-BR');
+/** Junta o mesmo nome escrito de jeitos diferentes ("Auto Peças Sul" / "autopeças sul"): fica o jeito mais usado, em ordem alfabética. */
+function nomesUnicos(lista) {
+  const g = {};
+  (lista || []).forEach(n => { n = String(n || '').replace(/\s+/g, ' ').trim(); const k = n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!k) return; const x = g[k] = g[k] || {}; x[n] = (x[n] || 0) + 1; });
+  return Object.keys(g).map(k => Object.keys(g[k]).reduce((a, b) => g[k][b] > g[k][a] ? b : a)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
 function sugestoes(input, fonte, op) {
   op = op || {};
   const k = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false'); semAutofill(input); input.removeAttribute('list');
-  const box = h('div', { class: 'ax-ac-lista', role: 'listbox', hidden: true }), wrap = h('div', { class: 'ax-ac' });
+  const box = h('div', { class: 'ax-ac-lista' + (op.nome ? ' ax-ac-nome' : ''), role: 'listbox', hidden: true }), wrap = h('div', { class: 'ax-ac' });
   if (input.parentNode) input.parentNode.insertBefore(wrap, input);
   wrap.append(input, box);
   let itens = [], ativo = -1;

@@ -6,18 +6,22 @@ const Almox = {
   AREAS: ['Motor', 'Filtros', 'Lubrificantes', 'Freio', 'Suspensão', 'Direção', 'Elétrica', 'Iluminação', 'Arrefecimento', 'Transmissão', 'Pneus e rodas', 'Carroceria', 'Cabine', 'Ar e pneumática', 'Ferramentas', 'Limpeza'],
   /** Campo de texto sem o preenchimento automático do navegador (endereço, nome...). */
   txt(a) { return h('input', Object.assign({ type: 'text', autocomplete: SEM_AUTOFILL, autocorrect: 'off', spellcheck: 'false', name: 'ax_' + Math.random().toString(36).slice(2, 9), 'data-lpignore': 'true', 'data-form-type': 'other' }, a)); },
-  fontePecas() { return this.pecas().map(p => ({ v: p.nome, d: [this.num(this.qtd(p)) + ' ' + this.un(p), p.marca, p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })); },
+  fontePecas() { return this.pecas().map(p => ({ v: p.nome, d: [this.num(this.qtd(p)) + ' ' + this.un(p), nomeAlto(p.marca), p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })); },
   fonteForn() { return this.fornecedores(); },
   fonteAreas() { return Array.from(new Set(this.todasPecas().map(p => p.categoria).filter(Boolean).concat(this.AREAS))).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
-  fonteMarcas() { return Array.from(new Set(this.todasPecas().map(p => p.marca).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
+  fonteMarcas() { return nomesUnicos(this.todasPecas().map(p => p.marca)); },
   /** Sugestões enquanto digita (igual ao campo de nomes do Ponto): lista embaixo do campo, setas para escolher, Enter confirma, Esc fecha. */
   ac(input, fonte, aoEscolher) { return sugestoes(input, fonte, { aoEscolher }); },
+  /** Campo de marca ou loja: sugestões com o nome igual ao do histórico. */
+  acNome(input, fonte) { return sugestoes(input, fonte, { nome: true }); },
+  /** Campo de peça: sugestões do almoxarifado com o nome igual ao do histórico. */
+  acPeca(input) { return sugestoes(input, () => this.fontePecas(), { nome: true }); },
   /** Campos de peça nova (unidade, área, marca): aparecem só quando a peça digitada ainda não está no almoxarifado. */
   extrasNova(d) {
     d = d || {};
     const un = this.selUnidade(d.unidade || 'un'), area = this.txt({ maxlength: 40, placeholder: 'Ex.: Freio, Elétrica', value: d.categoria || '', 'aria-label': 'Área' }), marca = this.txt({ maxlength: 40, placeholder: 'Ex.: Mann, Bosch', value: d.marca || '', 'aria-label': 'Marca' });
     const tit = h('span', { class: 'ax-nova-t', text: 'Peça nova:' }), lUn = h('label', {}, 'Unidade', un);
-    const el = h('div', { class: 'ax-nova', hidden: true }, tit, lUn, h('label', {}, 'Área', this.ac(area, () => this.fonteAreas())), h('label', {}, 'Marca', this.ac(marca, () => this.fonteMarcas())));
+    const el = h('div', { class: 'ax-nova', hidden: true }, tit, lUn, h('label', {}, 'Área', this.ac(area, () => this.fonteAreas())), h('label', {}, 'Marca', this.acNome(marca, () => this.fonteMarcas())));
     let deQuem = null;
     return { el, dados: () => ({ unidade: un.value, categoria: area.value.trim(), marca: marca.value.trim() }), mostrar: v => { el.hidden = !v; },
       /** Peça que já existe: mostra a área e a marca do cadastro (dá para corrigir); a unidade não muda aqui. */
@@ -61,7 +65,8 @@ const Almox = {
   /** Situação do estoque: sem (zerado), baixo (no mínimo ou abaixo), ok. Peça sem mínimo definido nunca fica "baixa". */
   situacao(p) { const q = this.qtd(p), m = this.min(p); if (m > 0 && q <= 0) return 'sem'; if (m > 0 && q <= m) return 'baixo'; return 'ok'; },
   baixas() { return this.pecas().filter(p => this.situacao(p) !== 'ok'); },
-  fornecedores() { const s = new Set(); this.movs().forEach(m => { if (m.fornecedor && String(m.fornecedor).toLowerCase() !== 'oficina') s.add(String(m.fornecedor)); }); return Array.from(s).sort((a, b) => a.localeCompare(b, 'pt-BR')); },
+  fornecedores() { return nomesUnicos(this.lojasUsadas()); },
+  lojasUsadas() { return this.movs().map(m => String(m.fornecedor || '').trim()).filter(n => n && n.toLowerCase() !== 'oficina'); },
   /** Compras (com preço) de uma peça, mais nova primeiro. */
   compras(pid) { return this.recentes(this.idx().ent.get(String(pid)) || []); },
   /** Mais novo primeiro: data, hora do lançamento e, no empate, a ordem da planilha. */
@@ -127,12 +132,12 @@ const Almox = {
       h('p', { text: 'Comece lançando o que já está na prateleira: uma linha por peça, com quantas tem hoje. Dá até para colar uma lista do Excel. Depois, cada compra entra pela "Entrada de compra", e as peças usadas na manutenção saem daqui sozinhas.' }),
       this.soLeitura() ? null : h('button', { type: 'button', class: 'btn', text: '📋 Lançar estoque atual', onclick: () => this.abrirInventario() })));
     const linhas = lista.map(p => {
-      const ult = p.ultimoPreco > 0 ? h('div', {}, this.moeda(p.ultimoPreco), h('small', { text: this.dt(p.ultimaCompra) + (p.ultimoFornecedor ? ' · ' + p.ultimoFornecedor : '') })) : h('span', { class: 'ax-dim', text: '—' });
+      const ult = p.ultimoPreco > 0 ? h('div', {}, this.moeda(p.ultimoPreco), h('small', { text: this.dt(p.ultimaCompra) + (p.ultimoFornecedor ? ' · ' + nomeAlto(p.ultimoFornecedor) : '') })) : h('span', { class: 'ax-dim', text: '—' });
       const acoes = this.soLeitura() ? h('td') : h('td', { class: 'ax-tdacoes' },
         h('button', { type: 'button', class: 'btn small secondary', text: 'Saída', title: 'Tirar do estoque', onclick: e => { e.stopPropagation(); this.abrirSaida(p); } }),
         h('button', { type: 'button', class: 'btn small secondary', text: 'Contar', title: 'Corrigir a quantidade pela contagem da prateleira', onclick: e => { e.stopPropagation(); this.abrirContagem(p); } }));
       return h('tr', { class: 'ax-lin ' + this.situacao(p), tabindex: '0', dataset: { k: chaveBusca(p) }, hidden: q && !chaveBusca(p).includes(q) ? true : null, onclick: () => this.abrirPeca(p), onkeydown: e => { if (e.key === 'Enter') this.abrirPeca(p); } },
-        h('td', { class: 'ax-nome' }, h('b', { text: p.nome }), h('small', { text: [p.marca, p.codigo, p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })),
+        h('td', { class: 'ax-nome' }, h('b', { text: p.nome }), h('small', { text: [nomeAlto(p.marca), p.codigo, p.categoria, p.localizacao ? '📍 ' + p.localizacao : ''].filter(Boolean).join(' · ') })),
         h('td', { class: 'ax-q' }, h('b', { text: this.num(this.qtd(p)) + ' ' + this.un(p) }), this.selo(p), this.min(p) ? h('small', { text: 'mínimo ' + this.num(this.min(p)) }) : null),
         h('td', { class: 'ax-n', dataset: { rot: 'Custo médio' } }, Number(p.custoUnit) > 0 ? this.moeda(p.custoUnit) : h('span', { class: 'ax-dim', text: '—' })),
         h('td', { class: 'ax-n ax-ult', dataset: { rot: 'Último preço' } }, ult), acoes);
@@ -149,11 +154,11 @@ const Almox = {
   },
   linhaMov(m, comPeca) {
     const p = this.porId(m.pecaId), q = Number(m.quantidade) || 0, sinal = m.tipo === 'SAIDA' ? -1 : 1, qq = sinal * q;
-    const extra = [m.placa ? '🚛 ' + m.placa : '', m.fornecedor ? '🏪 ' + m.fornecedor : '', m.notaNum ? 'nota ' + m.notaNum : '', m.obs || '', m.nome ? 'por ' + m.nome : ''].filter(Boolean).join(' · ');
+    const extra = [m.placa ? '🚛 ' + m.placa : '', m.fornecedor ? '🏪 ' + nomeAlto(m.fornecedor) : '', m.notaNum ? 'nota ' + m.notaNum : '', m.obs || '', m.nome ? 'por ' + m.nome : ''].filter(Boolean).join(' · ');
     const del = this.podeApagar() && !m.manutencaoId ? h('button', { type: 'button', class: 'ax-del', title: 'Apagar esta movimentação', 'aria-label': 'Apagar esta movimentação', text: '✕', onclick: e => { e.stopPropagation(); this.apagarMov(m, e.currentTarget); } }) : null;
     return h('div', { class: 'ax-mov ' + (qq < 0 ? 'sai' : 'ent') },
       h('div', { class: 'ax-mov-q', text: (qq > 0 ? '+' : '') + this.num(qq) }),
-      h('div', { class: 'ax-mov-t' }, h('b', { text: (comPeca ? (p ? p.nome : 'Peça apagada') + ' — ' : '') + this.rotuloMov(m) }), h('small', { text: this.dt(m.data) + (Number(m.valorUnit) > 0 ? ' · ' + this.moeda(m.valorUnit) + '/' + this.un(p) : '') + (extra ? ' · ' + extra : '') })), del);
+      h('div', { class: 'ax-mov-t' }, h('b', { text: (comPeca ? (p ? nomeAlto(p.nome) : 'Peça apagada') + ' — ' : '') + this.rotuloMov(m) }), h('small', { text: this.dt(m.data) + (Number(m.valorUnit) > 0 ? ' · ' + this.moeda(m.valorUnit) + '/' + this.un(p) : '') + (extra ? ' · ' + extra : '') })), del);
   },
   async apagarMov(m, btn) {
     if (!btn.dataset.conf) { btn.dataset.conf = '1'; btn.textContent = 'Apagar?'; btn.classList.add('conf'); setTimeout(() => { if (btn.isConnected) { delete btn.dataset.conf; btn.textContent = '✕'; btn.classList.remove('conf'); } }, 4000); return; }
@@ -188,7 +193,7 @@ const Almox = {
         h('tbody', {}, linhas.map(x => h('tr', { class: 'ax-lin' + (x.fora ? ' fora' : ''), tabindex: '0', onclick: () => this.abrirPeca(x.p), onkeydown: e => { if (e.key === 'Enter') this.abrirPeca(x.p); } },
           h('td', { class: 'ax-nome' }, h('b', { text: x.p.nome }), x.fora ? h('span', { class: 'ax-selo baixo', text: 'Fora do normal' }) : null),
           h('td', { class: 'ax-n', dataset: { rot: 'Preço médio' }, text: this.moeda(x.medio) }),
-          h('td', { class: 'ax-n', dataset: { rot: 'Último preço' } }, h('div', {}, this.moeda(x.ult.valorUnit), x.varia != null && Math.abs(x.varia) >= 0.05 ? h('small', { class: x.varia > 0 ? 'sobe' : 'desce', text: (x.varia > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(x.varia) * 100) + '% do normal' }) : null, h('small', { text: this.dt(x.ult.data) + (x.ult.fornecedor ? ' · ' + x.ult.fornecedor : '') }))),
+          h('td', { class: 'ax-n', dataset: { rot: 'Último preço' } }, h('div', {}, this.moeda(x.ult.valorUnit), x.varia != null && Math.abs(x.varia) >= 0.05 ? h('small', { class: x.varia > 0 ? 'sobe' : 'desce', text: (x.varia > 0 ? '▲ ' : '▼ ') + Math.round(Math.abs(x.varia) * 100) + '% do normal' }) : null, h('small', { text: this.dt(x.ult.data) + (x.ult.fornecedor ? ' · ' + nomeAlto(x.ult.fornecedor) : '') }))),
           h('td', { class: 'ax-n', dataset: { rot: 'Menor · maior' }, text: this.moeda(x.min) + ' · ' + this.moeda(x.max) }),
           h('td', { class: 'ax-n', dataset: { rot: 'Compras' }, text: String(x.cs.length) }))))))));
   },
@@ -243,7 +248,7 @@ const Almox = {
     const ativo = p ? h('label', { class: 'ax-check' }, h('input', { type: 'checkbox', checked: String(v('ativo', 'SIM')).toUpperCase() !== 'NAO' ? true : null }), ' Peça em uso (desmarque para esconder da lista)') : null;
     const msg = h('div', { class: 'msg' }), salvar = h('button', { type: 'button', class: 'btn', text: p ? 'Salvar alterações' : 'Cadastrar peça' });
     const ro = this.soLeitura();
-    const form = h('div', { class: 'ax-form' }, this.campo('Peça *', nome), h('div', { class: 'row' }, this.campo('Marca', this.ac(marca, () => this.fonteMarcas())), this.campo('Código', codigo), this.campo('Unidade', un)),
+    const form = h('div', { class: 'ax-form' }, this.campo('Peça *', nome), h('div', { class: 'row' }, this.campo('Marca', this.acNome(marca, () => this.fonteMarcas())), this.campo('Código', codigo), this.campo('Unidade', un)),
       h('div', { class: 'row' }, this.campo('Área (onde é usada)', this.ac(cat, () => this.fonteAreas())), this.campo('Estoque mínimo', min, 'Abaixo disso aparece "estoque baixo" aqui e no Painel.'), this.campo('Onde fica', local)),
       ini ? this.campo('Quantas tem na prateleira hoje?', ini, 'Opcional. Entra como contagem inicial.') : null, ativo, msg, ro ? null : h('div', { class: 'modal-actions' }, salvar));
     const corpo = h('div', {}, form);
@@ -252,12 +257,12 @@ const Almox = {
       corpo.append(h('div', { class: 'ax-sec' }, h('h4', { text: 'Estoque' }), h('p', { class: 'ax-grande' }, h('b', { text: this.num(this.qtd(p)) + ' ' + this.un(p) }), ' ', this.selo(p), Number(p.custoUnit) > 0 ? h('small', { text: ' · custo médio ' + this.moeda(p.custoUnit) }) : null)));
       if (cs.length) corpo.append(h('div', { class: 'ax-sec' }, h('h4', { text: 'Preço nas compras' }),
         h('div', { class: 'ax-precos' }, cs.slice(0, 12).map(m => { const r = this.refPreco(p, m.id), fora = cs.length > 1 && r && (Number(m.valorUnit) > r * 2.5 || Number(m.valorUnit) < r / 2.5);
-          return h('div', { class: 'ax-preco' + (fora ? ' fora' : '') }, h('b', { text: this.moeda(m.valorUnit) }), h('span', { text: this.dt(m.data) + ' · ' + this.num(m.quantidade) + ' ' + this.un(p) + (m.fornecedor ? ' · ' + m.fornecedor : '') }), fora ? h('em', { text: 'fora do normal' }) : null); })),
+          return h('div', { class: 'ax-preco' + (fora ? ' fora' : '') }, h('b', { text: this.moeda(m.valorUnit) }), h('span', { text: this.dt(m.data) + ' · ' + this.num(m.quantidade) + ' ' + this.un(p) + (m.fornecedor ? ' · ' + nomeAlto(m.fornecedor) : '') }), fora ? h('em', { text: 'fora do normal' }) : null); })),
         ref ? h('small', { class: 'hint', text: 'Preço normal (mediana): ' + this.moeda(ref) }) : null));
       const ms = this.recentes(this.movs().filter(m => String(m.pecaId) === String(p.id)));
       corpo.append(h('div', { class: 'ax-sec' }, h('h4', { text: 'Movimentações' }), ms.length ? ms.slice(0, 30).map(m => this.linhaMov(m, false)) : h('p', { class: 'hint', text: 'Nenhuma ainda.' })));
     }
-    const md = abrirModal(p ? p.nome : 'Cadastrar peça', corpo, { largo: !!p });
+    const md = abrirModal(p ? nomeAlto(p.nome) : 'Cadastrar peça', corpo, { largo: !!p });
     if (ro) form.querySelectorAll('input,select').forEach(i => { i.disabled = true; });
     if (!p) nome.focus();
     salvar.onclick = async () => {
@@ -310,6 +315,7 @@ const Almox = {
     const linhas = h('div', { class: 'ax-ent-linhas' }), tot = h('div', { class: 'ax-ent-tot' }), msg = h('div', { class: 'msg' }), ok = h('button', { type: 'button', class: 'btn', text: 'Dar entrada' });
     const rows = [], podeCam = App.sistemasDoPerfil().some(x => x.chave === 'manutencao'), placas = podeCam ? ((typeof db !== 'undefined' && db.veiculos.length && db.veiculos) || App.dados.veiculos || []).map(v => v.placa).sort() : [];
     const somar = () => {
+      rows.forEach((r, i) => { r.peca.placeholder = 'Peça ' + (i + 1); r.peca.setAttribute('aria-label', 'Peça ' + (i + 1)); });
       const t = rows.reduce((s, r) => s + (r.q() * r.v() || 0), 0), por = {}, soma = (k, v) => { por[k] = (por[k] || 0) + (v || 0); }; rows.forEach(r => { const u = r.u(), q = r.q(); soma(r.dest.value, u * r.v()); if (u < q) soma('', (q - u) * r.v()); });
       const ks = Object.keys(por), cam = ks.filter(Boolean); limpar(tot);
       tot.append(h('div', { text: 'Total da compra: ' + this.moeda(t) }), cam.length ? h('small', { text: (ks.length > 1 ? ks.sort().map(k => (k || 'Estoque') + ' ' + this.moeda(por[k])).join(' · ') + '. ' : '') + 'O que foi usado entra no histórico e no custo do caminhão.' }) : '');
@@ -328,14 +334,14 @@ const Almox = {
         info.textContent = info.hidden ? '' : mais ? 'Usou mais do que comprou.' : this.num(u) + ' no ' + pl + ' e ' + this.num(Math.round((q - u) * 1000) / 1000) + ' no estoque.'; };
       const checar = () => { partir(); ex.mostrar(peca.value.trim().length > 1 && !this.porNome(peca.value)); sub.textContent = r.q() > 0 && r.v() >= 0 ? '= ' + this.moeda(r.q() * r.v()) : ''; const p = this.porNome(peca.value), c = p ? this.checarPreco(p, r.v(), r.q()) : null; r.ok = !c; this.mostrarAviso(aviso, c, vu, () => { checar(); somar(); }); somar(); };
       [peca, qtd, vu, us].forEach(i => i.addEventListener('input', checar)); dest.addEventListener('change', () => { if (!dest.value) us.value = ''; checar(); });
-      const el = h('div', { class: 'ax-ent-lin' }, this.ac(peca, () => this.fontePecas()), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), usaEl, sub, info, ex.el, aviso, x); usaEl.hidden = !placas.length; partir(); rows.push(r); linhas.append(el);
+      const el = h('div', { class: 'ax-ent-lin' }, this.acPeca(peca), qtd, vu, h('label', { class: 'ax-ent-dest', hidden: !placas.length }, h('span', { text: 'Vai para' }), dest), usaEl, sub, info, ex.el, aviso, x); usaEl.hidden = !placas.length; partir(); rows.push(r); linhas.append(el);
       x.onclick = () => { if (rows.length === 1) return; rows.splice(rows.indexOf(r), 1); el.remove(); somar(); };
       vu.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nova().focus(); } });
       somar(); return peca;
     };
     nova();
     const el = h('div', { class: 'ax-form' },
-      h('div', { class: 'row' }, this.campo('Data', data), this.campo('Onde comprou *', this.ac(forn, () => this.fonteForn())), this.campo('Nº da nota', nota)),
+      h('div', { class: 'row' }, this.campo('Data', data), this.campo('Onde comprou *', this.acNome(forn, () => this.fonteForn())), this.campo('Nº da nota', nota)),
       h('div', { class: 'ax-ent-cab' }, h('span', { text: 'Peça' }), h('span', { text: 'Comprou' }), h('span', { text: 'Valor de UMA' }), h('span', { text: placas.length ? 'Vai para' : '' }), h('span', { text: placas.length ? 'Usou' : '' })),
       linhas, h('button', { type: 'button', class: 'btn secondary small', text: '＋ Outra peça', onclick: () => nova().focus() }), tot, msg, h('div', { class: 'modal-actions' }, ok));
     ok.onclick = async () => {
@@ -387,13 +393,13 @@ const Almox = {
       const r = { peca, qtd, un, min, local, vu, area, marca, el: null };
       const pinta = () => { const p = this.porNome(peca.value), q = this.valor(qtd.value); info.className = 'ax-ed-info';
         if (!peca.value.trim()) info.textContent = '';
-        else if (p) { un.value = this.un(p); un.disabled = true; if (!area.value) area.placeholder = p.categoria || 'Área (ex.: Freio)'; if (!marca.value) marca.placeholder = p.marca || 'Marca'; info.textContent = 'Já cadastrada: o sistema diz ' + this.num(this.qtd(p)) + ' ' + this.un(p) + (qtd.value.trim() && !isNaN(q) ? ' → vai ficar ' + this.num(q) + '.' : '.'); }
+        else if (p) { un.value = this.un(p); un.disabled = true; if (!area.value) area.placeholder = p.categoria || 'Área (ex.: Freio)'; if (!marca.value) marca.placeholder = nomeAlto(p.marca) || 'Marca'; info.textContent = 'Já cadastrada: o sistema diz ' + this.num(this.qtd(p)) + ' ' + this.un(p) + (qtd.value.trim() && !isNaN(q) ? ' → vai ficar ' + this.num(q) + '.' : '.'); }
         else { un.disabled = false; info.textContent = 'Peça nova: vai ser cadastrada.'; } contar(); };
       [peca, qtd].forEach(i => i.addEventListener('input', pinta));
       // colar uma lista do Excel no nome: vira várias linhas
       peca.addEventListener('paste', e => { const t = (e.clipboardData || window.clipboardData).getData('text'); if (!/[\t\n]/.test(t)) return; e.preventDefault(); colar(t, r); });
       vu.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); nova(null, r).peca.focus(); } });
-      r.el = h('div', { class: 'ax-inv-lin' }, this.ac(peca, () => this.fontePecas()), qtd, un, vu, x, h('div', { class: 'ax-inv-l2' }, this.ac(area, () => this.fonteAreas()), this.ac(marca, () => this.fonteMarcas()), min, local), info);
+      r.el = h('div', { class: 'ax-inv-lin' }, this.acPeca(peca), qtd, un, vu, x, h('div', { class: 'ax-inv-l2' }, this.ac(area, () => this.fonteAreas()), this.acNome(marca, () => this.fonteMarcas()), min, local), info);
       x.onclick = () => { if (rows.length === 1) { [peca, qtd, min, local, vu, area, marca].forEach(i => { i.value = ''; }); pinta(); return; } rows.splice(rows.indexOf(r), 1); r.el.remove(); contar(); };
       if (depois) { rows.splice(rows.indexOf(depois) + 1, 0, r); depois.el.after(r.el); } else { rows.push(r); linhas.append(r.el); }
       pinta(); return r;
@@ -467,7 +473,7 @@ const Almox = {
       const vu = this.txt({ inputmode: 'decimal', placeholder: 'R$ de UMA', value: l.valorUnit ? String(l.valorUnit).replace('.', ',') : '', 'aria-label': 'Valor de uma unidade' });
       const info = h('div', { class: 'ax-ed-info' }), aviso = h('div', { class: 'ax-aviso', hidden: true });
       const rotC = h('span'), rotF = h('span'), rotV = h('span'), rotQ = h('span');
-      const fCompra = h('div', { class: 'ax-ed-compra' }, h('label', {}, rotC, comp), h('label', { class: 'ax-ed-forn' }, rotF, this.ac(forn, () => this.fonteForn())), h('label', {}, rotV, vu));
+      const fCompra = h('div', { class: 'ax-ed-compra' }, h('label', {}, rotC, comp), h('label', { class: 'ax-ed-forn' }, rotF, this.acNome(forn, () => this.fonteForn())), h('label', {}, rotV, vu));
       const x = h('button', { type: 'button', class: 'ax-x', 'aria-label': 'Tirar esta peça', title: 'Tirar esta peça', text: '✕' });
       const r = {
         peca, qtd, ex, el: null,
@@ -501,13 +507,13 @@ const Almox = {
       };
       ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; pinta(); mudou(); } })));
       [peca, qtd, comp, forn, vu].forEach(i => i.addEventListener('input', () => { pinta(); mudou(); }));
-      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, h('span', { text: 'Peça' }), this.ac(peca, () => this.fontePecas())), h('label', { class: 'ax-ed-q' }, rotQ, qtd)), fCompra, ex.el, seg, info, aviso, x);      // Tab: peça → quantas → comprou → valor → dados da peça; a origem (vale para as próximas) e o ✕ ficam por último
+      r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, r.rotN = h('span', { text: 'Peça' }), this.acPeca(peca)), h('label', { class: 'ax-ed-q' }, rotQ, qtd)), fCompra, ex.el, seg, info, aviso, x);      // Tab: peça → quantas → comprou → valor → dados da peça; a origem (vale para as próximas) e o ✕ ficam por último
       x.onclick = () => { rows.splice(rows.indexOf(r), 1); r.el.remove(); pinta(); mudou(); botao(); };
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;
     };
     const btnAdd = h('button', { type: 'button', class: 'btn secondary small ax-ed-add', onclick: () => { const ult = rows[rows.length - 1], o = ult ? ult.origem() : (op.origemInicial ? op.origemInicial() : ''); const r = add(o ? { origem: o } : null); mudou(); r.peca.focus(); } });      // a próxima peça segue a opção da anterior
-    const botao = () => { btnAdd.textContent = rows.length ? '＋ Outra peça' : (plano() ? '🔩 Vai precisar de peças? Adicionar' : '🔩 Usou peças? Adicionar'); caixa.classList.toggle('vazio', !rows.length); };
+    const botao = () => { rows.forEach((r, i) => { r.rotN.textContent = 'Peça ' + (i + 1); r.peca.setAttribute('aria-label', 'Peça ' + (i + 1)); }); btnAdd.textContent = rows.length ? '＋ Outra peça' : (plano() ? '🔩 Vai precisar de peças? Adicionar' : '🔩 Usou peças? Adicionar'); caixa.classList.toggle('vazio', !rows.length); };
     caixa.append(lista, btnAdd);
     (op.linhas || []).forEach(l => add(l)); botao();
     return {

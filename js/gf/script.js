@@ -472,7 +472,7 @@ function renderDetalhe() {
       + (m.garantia ? ` <button type="button" class="btn-nota" title="Ver a foto da garantia" onclick="verNota('${escAttr(m.garantia)}', '${escAttr(nomeManutencao(m))}', 'Garantia')">🛡️ Garantia</button>` : '');
     const qq = m._abs ? (m.nome ? 'Lançado por ' + m.nome : '') : quemQuando(m, 'Lançado');
     const pcs = m._abs || typeof Almox === 'undefined' ? [] : Almox.movs().filter(x => String(x.manutencaoId) === String(m.id) && x.tipo === 'SAIDA').map(x => { const p = Almox.porId(x.pecaId); return (p ? p.nome.toUpperCase() : 'peça') + (Number(x.quantidade) !== 1 ? ' ×' + Almox.num(x.quantidade) : ''); });
-    const origemNota = [m.notaNum ? '🧾 Nota ' + m.notaNum : (m.lote ? '🧾 Lançado junto com outros serviços' : ''), m.oficina, pcs.length ? '🔩 ' + pcs.join(', ') + (m.valorPecas > 0 ? ' (' + fmtMoeda(m.valorPecas) + ' no valor)' : '') : '', m.desconto > 0 ? '🏷️ Desconto da nota ' + fmtMoeda(m.desconto) + ' (sem ele: ' + fmtMoeda(m.valor + m.desconto) + ')' : ''].filter(Boolean).join(' · ');
+    const origemNota = [m.notaNum ? '🧾 Nota ' + m.notaNum : (m.lote ? '🧾 Lançado junto com outros serviços' : ''), nomeAlto(m.oficina), pcs.length ? '🔩 ' + pcs.join(', ') + (m.valorPecas > 0 ? ' (' + fmtMoeda(m.valorPecas) + ' no valor)' : '') : '', m.desconto > 0 ? '🏷️ Desconto da nota ' + fmtMoeda(m.desconto) + ' (sem ele: ' + fmtMoeda(m.valor + m.desconto) + ')' : ''].filter(Boolean).join(' · ');
     // no celular cada linha vira um cartão (CSS): nome e valor em cima, data e KM embaixo, depois obs, quem lançou e os botões
     return `<tr><td class="h-tipo"><span class="h-nome">${nomeManutencao(m)}</span><div class="hist-tags">${cl}${nota}</div><div class="h-quem">${qq ? `<div class="quem-quando">👤 ${escHtml(qq)}</div>` : ''}${origemNota ? `<div class="quem-quando">${escHtml(origemNota)}</div>` : ''}</div></td><td class="h-data">${fmtData(m.data)}</td><td class="h-km">${colKm}</td><td class="h-val">${fmtMoeda(m.valor)}</td><td class="h-obs">${m.observacao || '-'}</td><td class="h-acao"><button class="btn secondary small" onclick="editarManutencao('${m.id}')">Editar</button> </td></tr>`;
   }).join('');
@@ -588,7 +588,7 @@ function manutMotoristaPendentes() { return (((typeof App !== 'undefined' && App
 function montarCardManutMotorista(x) {
   const val = Number(x.valor) > 0 ? ' · ' + fmtMoeda(Number(x.valor)) : '', km = Number(x.km) > 0 ? ' · ' + fmtKm(Number(x.km)) : '';
   return `<div class="alert-card pendente mm-card"><div class="alert-info"><div class="alert-title">${placaClicavel(x.placa)} 🔧 ${escHtml(x.servico)}</div>
-    <div class="alert-sub">${fmtData(String(x.data).slice(0, 10))}${km}${val}${x.local ? ' · ' + escHtml(x.local) : ''}</div>
+    <div class="alert-sub">${fmtData(String(x.data).slice(0, 10))}${km}${val}${x.local ? ' · ' + escHtml(nomeAlto(x.local)) : ''}</div>
     <div class="alert-sub">Lançado por ${escHtml(x.motoristaNome || 'motorista')}${x.nota ? ' · 🧾 com nota' : ' · sem nota'}${x.garantia ? ' · 🛡️ com garantia' : ''}${x.obs ? ' — ' + escHtml(x.obs) : ''}</div></div>
     <div class="alert-actions">${x.nota ? `<button class="btn small secondary ver" onclick="verNota('${escAttr(x.nota)}','${escAttr(x.servico)}')">🧾 Nota</button>` : ''}${x.garantia ? `<button class="btn small secondary ver" onclick="verNota('${escAttr(x.garantia)}','${escAttr(x.servico)}','Garantia')">🛡️ Garantia</button>` : ''}<button class="btn small" onclick="abrirAprovarManut('${escAttr(x.id)}')">Conferir</button></div></div>`;
 }
@@ -605,8 +605,8 @@ function abrirAprovarManut(id) {
   const ok = h('button', { class: 'btn', type: 'button', text: '✅ Aprovar e pôr no histórico' }), nao = h('button', { class: 'btn danger secondary', type: 'button', text: 'Recusar' });
   const campo = (rot, el) => h('div', { class: 'field' }, h('label', { text: rot }), el);
   const corpo = h('div', { class: 'mm-conferir' }, fotoEl,
-    h('p', { class: 'hint', text: x.placa + ' · lançado por ' + (x.motoristaNome || 'motorista') + ' em ' + fmtQuando(x.criadoEm) + (x.local ? ' · ' + x.local : '') + (x.obs ? ' — ' + x.obs : '') }),
-    campo('Serviço ou peça', sugestoes(serv, fonteServicos)), h('div', { class: 'row' }, campo('KM', km), campo('Valor (R$)', valor), campo('Classificação', classe)),
+    h('p', { class: 'hint', text: x.placa + ' · lançado por ' + (x.motoristaNome || 'motorista') + ' em ' + fmtQuando(x.criadoEm) + (x.local ? ' · ' + nomeAlto(x.local) : '') + (x.obs ? ' — ' + x.obs : '') }),
+    campo('Serviço ou peça', sugestoes(serv, fonteServicos, { nome: true })), h('div', { class: 'row' }, campo('KM', km), campo('Valor (R$)', valor), campo('Classificação', classe)),
     campo('Motivo (se for recusar)', motivo), h('div', { class: 'modal-actions' }, nao, ok));
   const m = abrirModal('Conferir manutenção do motorista', corpo); let divisao = null;
   const decidir = async aprovar => {
@@ -686,9 +686,7 @@ function pneusDaManutencao(pecas, m) {
 }
 /** Lojas e oficinas já usadas (manutenções, notas e compras do almoxarifado), para as sugestões ao digitar. */
 function fonteLojas() {
-  const vistos = {}, out = [];
-  [].concat(db.manutencoes.map(m => m.oficina), typeof Almox !== 'undefined' ? Almox.fornecedores() : []).forEach(n => { n = String(n || '').trim(); const k = n.toLowerCase(); if (n && k !== 'oficina' && !vistos[k]) { vistos[k] = 1; out.push(n); } });
-  return out.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return nomesUnicos(db.manutencoes.map(m => m.oficina).concat(typeof Almox !== 'undefined' ? Almox.lojasUsadas() : []).filter(n => String(n || '').trim().toLowerCase() !== 'oficina'));
 }
 /** KM do caminhão num dia passado, pela Sascar (servidor). null se não tiver leitura perto daquele dia. */
 async function kmDoDiaSascar(placa, data, opc) { try { const r = await apiPost('kmNoDia', { placa, data }, opc); return r && Number(r.km) > 0 ? r : null; } catch (e) { return null; } }
@@ -696,7 +694,7 @@ async function kmDoDiaSascar(placa, data, opc) { try { const r = await apiPost('
 function fonteServicos() { return Array.from(document.querySelectorAll('#listaServicos option')).map(o => o.value).filter(Boolean); }
 function abrirModalManut(placa, manut, modo) {
   veiculoSel = placa; manutEditId = manut ? manut.id : null;
-  atualizarDatalistServicos(); { const t = document.getElementById('mTipoInput'); if (!t.closest('.ax-ac')) sugestoes(t, fonteServicos); }
+  atualizarDatalistServicos(); { const t = document.getElementById('mTipoInput'); if (!t.closest('.ax-ac')) sugestoes(t, fonteServicos, { nome: true }); }
   document.getElementById('manutTitle').textContent = (manut ? 'Editar' : 'Marcar') + ' manutenção — ' + placa;
   document.getElementById('mModo').value = modo || 'realizada'; document.getElementById('mModo').disabled = !!manut; document.getElementById('mModo').title = manut ? 'Um lançamento já feito não vira agendamento (e vice-versa): exclua e lance de novo se precisar.' : '';
   let valTipo = ''; 
@@ -713,7 +711,7 @@ function abrirModalManut(placa, manut, modo) {
   document.getElementById('mData').value = manut ? manut.data : hojeISO(); document.getElementById('mDataPrevista').value = ''; 
   document.getElementById('mValor').value = (manut && manut.valor > 0) ? Number(manut.valor).toLocaleString('pt-BR', {minimumFractionDigits: 2}) : ''; 
   document.getElementById('mObs').value = manut ? (manut.observacao || '') : '';
-  { const lj = document.getElementById('mLoja'); if (!lj.closest('.ax-ac')) sugestoes(lj, fonteLojas); lj.value = manut ? (manut.oficina || '') : ''; }
+  { const lj = document.getElementById('mLoja'); if (!lj.closest('.ax-ac')) sugestoes(lj, fonteLojas, { nome: true }); lj.value = manut ? (manut.oficina || '') : ''; }
   { const sel = document.getElementById('mClasse'); delete sel.dataset.mexeu; sel.onchange = () => { sel.dataset.mexeu = '1'; };
     sel.value = manut ? classeDe(manut) : 'CORR-PL'; if (manut && manut.classe) sel.dataset.mexeu = '1'; if (!manut) sugerirClasse();
     document.getElementById('mCrit').value = (manut && normCrit(manut.criticidade)) || 'P3'; }
@@ -793,7 +791,7 @@ function abrirNotaServicos(op) {
   crit.value = op.criticidade || 'P3';
   const obs = inp({ maxlength: 500, placeholder: edt ? 'Opcional' : 'Opcional (vale para todos os serviços)', value: op.obs || '' });
   const campo = (rot, el, cls) => h('div', { class: 'field' + (cls ? ' ' + cls : '') }, h('label', { text: rot }), el);
-  const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag'), fOfi = campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.ac(oficina, () => oficinas) : oficina);
+  const fData = campo('Data *', data, 'nt-real'), fPrev = campo('Data prevista', dataPrev, 'nt-ag'), fKm = campo('KM do caminhão', km, 'nt-real'), fCrit = campo('Criticidade', crit, 'nt-ag'), fOfi = campo('Oficina / onde foi feito', typeof Almox !== 'undefined' ? Almox.acNome(oficina, () => oficinas) : oficina);
   const lista = h('div', { class: 'nt-linhas' }), rodape = h('div', { class: 'nt-soma' }), msg = h('div', { class: 'msg' });
   const salvar = h('button', { type: 'button', class: 'btn', text: 'Salvar' }), rows = [];
   const soResolver = oc ? h('button', { type: 'button', class: 'btn secondary', text: 'Só marcar como resolvida', title: 'Resolve a ocorrência e registra no histórico do caminhão, sem valor' }) : null;
@@ -875,7 +873,7 @@ function abrirNotaServicos(op) {
     serv.addEventListener('blur', () => { if (edt) return; const lr = r.ler(); if (!lr.erro && lr.itens.length > 1) { serv.value = lr.itens[0].nome; let ant = r; lr.itens.slice(1).forEach(i => { ant = novaLinha({ texto: i.nome }, ant); }); atualizar(); toast('Separei em ' + lr.itens.length + ' serviços. Divida o valor entre eles.'); } });
     serv.addEventListener('input', atualizar); valor.addEventListener('input', atualizar);
     valor.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (edt) return obs.focus(); const i = rows.indexOf(r); if (rows[i + 1]) rows[i + 1].serv.focus(); else novaLinha(null, r).serv.focus(); atualizar(); } });
-    r.el = h('div', { class: 'nt-linha' }, h('div', { class: 'nt-l1' }, h('span', { class: 'nt-n' }), sugestoes(serv, fonteServicos), h('label', { class: 'nt-val' }, h('span', null, h('i', { class: 'nt-val-rot', text: 'Mão de obra ' }), 'R$'), valor), classe, x), leitura, pecasBox);
+    r.el = h('div', { class: 'nt-linha' }, h('div', { class: 'nt-l1' }, h('span', { class: 'nt-n' }), sugestoes(serv, fonteServicos, { nome: true }), h('label', { class: 'nt-val' }, h('span', null, h('i', { class: 'nt-val-rot', text: 'Mão de obra ' }), 'R$'), valor), classe, x), leitura, pecasBox);
     x.onclick = () => { if (rows.length === 1) { serv.value = ''; valor.value = ''; atualizar(); return; } rows.splice(rows.indexOf(r), 1); r.el.remove(); numerar(); atualizar(); };
     if (depoisDe && depoisDe.el) { rows.splice(rows.indexOf(depoisDe) + 1, 0, r); depoisDe.el.after(r.el); } else { rows.push(r); lista.append(r.el); }
     numerar(); r.pintar();

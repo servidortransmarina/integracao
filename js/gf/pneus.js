@@ -228,7 +228,7 @@ function pneusEditarCfg() {
 }
 function rotuloVida(p) { const r = p.recapagens || 0; return r === 0 ? 'Novo (1ª vida)' : `${r}ª recapagem (${r + 1}ª vida)`; }
 function swatchPneu(p) { return `<span class="pn-swatch" style="background:${rgbCss(corDesgaste(pneuDesgaste(p)))}"></span>`; }
-function textoPneu(p) { return [p.marca, p.modelo, p.medida].filter(Boolean).join(' · ') || '-'; }
+function textoPneu(p) { return [nomeAlto(p.marca), p.modelo, p.medida].filter(Boolean).join(' · ') || '-'; }
 
 /* ---------- COMUNICAÇÃO (uma tentativa só: operações de pneu não podem repetir sozinhas) ---------- */
 function pneusPost(action, data) {

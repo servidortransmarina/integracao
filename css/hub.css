@@ -1021,7 +1021,7 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-tab td{padding:10px 14px;border-bottom:1px solid #f0f2f5;vertical-align:top}
 .ax-tab tr:last-child td{border-bottom:0}
 .ax-lin{cursor:pointer}@media (hover:hover){.ax-lin:hover td{background:#fafbff}}.ax-lin:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
-.ax-nome b{display:block;font-weight:600}.ax-nome small,.ax-q small,.ax-ult small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.ax-nome b{display:block;font-weight:700;text-transform:uppercase;letter-spacing:.02em}.ax-nome small,.ax-q small,.ax-ult small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
 .ax-q b{font-variant-numeric:tabular-nums;margin-right:6px}
 .ax-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ax-ult small.sobe{color:#b91c1c}.ax-ult small.desce,.ax-n small.desce{color:#047857}.ax-n small.sobe{color:#b91c1c}.ax-n small{display:block;font-size:12px;color:var(--dim)}
@@ -1167,6 +1167,9 @@ body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-ri
 .ax-ac-item{padding:9px 11px;border-radius:7px;font-size:13px;color:#334b62;cursor:pointer;display:flex;flex-direction:column;gap:1px}
 .ax-ac-item small{font-size:11px;color:#7b8a99;font-weight:500}
 .ax-ac-item.ativa,.ax-ac-item:hover{background:#e9f2fc;color:#154f83;font-weight:650}
+/* peça, serviço, marca ou loja sugerida: igual ao nome no histórico (.h-nome) */
+.ax-ac-nome .ax-ac-item>span{text-transform:uppercase;font-weight:700;letter-spacing:.02em;color:#111827}
+.ax-ac-nome .ax-ac-item.ativa>span,.ax-ac-nome .ax-ac-item:hover>span{color:#154f83}
 /* peça nova: unidade, área e marca */
 .ax-nova{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;background:#f3f4ff;border-radius:10px;padding:8px 10px}
 .ax-nova-t{grid-column:1/-1}.ax-nova label>*{width:100%;min-width:0}.ax-nova .ax-ac{display:block;width:100%}
@@ -1437,7 +1440,7 @@ p.hint,.card>p,.modal p{max-width:78ch}
 .axg-lista{display:flex;flex-direction:column}
 .axg-lin{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(140px,2fr) minmax(96px,auto);align-items:center;gap:14px;width:100%;padding:9px 6px;border:0;border-bottom:1px solid #eef0f3;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:8px}
 .axg-lin:hover{background:#f6f7f9}.axg-lin:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
-.axg-nome{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.axg-nome{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .axg-trilho{position:relative;height:22px}
 .axg-trilho::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#eceef2;border-radius:2px}
 .axg-faixa{position:absolute;top:50%;height:10px;margin-top:-5px;border-radius:6px;background:linear-gradient(90deg,#c7d2fe,#a5b4fc)}

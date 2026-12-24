@@ -104,7 +104,7 @@ function cartaoOS(o) {
     ${o.status === 'AGUARDANDO_PECA' ? osPecaHtml(o) : ''}
     ${op.length ? `<div class="oport-faixa mini">♻️ Aproveite a parada: ${op.length} item(ns) P4 deste caminhão. <button type="button" class="btn-link" onclick="osAdicionarP4('${id}')">Incluir nesta OS</button></div>` : ''}
     ${aberta ? '' : obsFeito(o.servicoFeito) + obsFeito(o.obs, 'Na abertura:')}${prazo}
-    <div class="os-meta">Aberta ${fmtQuando(o.abertaEm)}${o.abertaPor ? ' por ' + escHtml(o.abertaPor) : ''}${o.prestador ? ' · ' + escHtml(o.prestador) : ''}${o.agendadaPara ? ' · agendada para ' + fmtData(String(o.agendadaPara).slice(0, 10)) : ''}</div>
+    <div class="os-meta">Aberta ${fmtQuando(o.abertaEm)}${o.abertaPor ? ' por ' + escHtml(o.abertaPor) : ''}${o.prestador ? ' · ' + escHtml(nomeAlto(o.prestador)) : ''}${o.agendadaPara ? ' · agendada para ' + fmtData(String(o.agendadaPara).slice(0, 10)) : ''}</div>
     <div class="os-acoes">${acoes}</div></div>`;
 }
 
@@ -166,7 +166,7 @@ function osPecasCampos(iniciais, motivoGeral, msg) {
     motSel.onchange = () => { mensagem(msg, ''); el.classList.remove('falta'); if (motSel.value === 'Outro') det.focus(); };
     const pinta = () => { const pc = tem ? Almox.porNome(nome.value) : null, q = parseNumeroBR(qtd.value) || 1; info.textContent = pc ? (Almox.qtd(pc) >= q ? '✓ Tem ' + Almox.num(Almox.qtd(pc)) + ' ' + Almox.un(pc) + ' no estoque' : 'No estoque: ' + Almox.num(Almox.qtd(pc)) + ' ' + Almox.un(pc)) : ''; info.className = 'osp-info' + (pc && Almox.qtd(pc) >= q ? ' ok' : ''); };
     [nome, qtd].forEach(i => i.addEventListener('input', pinta));
-    const el = h('div', { class: 'osp-item' }, h('div', { class: 'osp-lin' }, tem ? Almox.ac(nome, () => Almox.fontePecas()) : nome, qtd, x, info), h('div', { class: 'osp-mot' }, motSel, det));
+    const el = h('div', { class: 'osp-item' }, h('div', { class: 'osp-lin' }, tem ? Almox.acPeca(nome) : nome, qtd, x, info), h('div', { class: 'osp-mot' }, motSel, det));
     x.onclick = () => { if (rows.length === 1) { nome.value = ''; qtd.value = ''; pinta(); return; } rows.splice(rows.indexOf(r), 1); el.remove(); };
     linhas.append(el); pinta(); if (foco) nome.focus(); return r;
   };

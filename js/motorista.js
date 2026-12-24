@@ -494,7 +494,7 @@ const Motorista = {
       l.parado = h('input', { type: 'checkbox' }); const lp = h('label', { class: 'df-parado', hidden: true }, l.parado, ' Sem condição de rodar (bloqueia o caminhão e abre OS)');
       const seg = h('div', { class: 'oc-seg df-seg' }, [['warn', '! Dá para rodar com cuidado'], ['bad', '✕ Grave']].map(([v, t]) => h('button', { type: 'button', class: 'oc-op ' + (v === 'warn' ? 'pendente on' : 'ruim'), text: t, onclick: e => { l.grav = v; lp.hidden = v !== 'bad'; seg.querySelectorAll('.oc-op').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
       l.tit = h('b'); l.x = h('button', { type: 'button', class: 'ld-x', text: 'Tirar', onclick: () => { linhas.splice(linhas.indexOf(l), 1); l.el.remove(); pinta(); } });
-      l.el = h('div', { class: 'ld-item' }, h('div', { class: 'ld-cab' }, l.tit, l.x), h('div', { class: 'ld-campos' }, sugestoes(l.item, itens), l.desc), seg, lp);
+      l.el = h('div', { class: 'ld-item' }, h('div', { class: 'ld-cab' }, l.tit, l.x), h('div', { class: 'ld-campos' }, sugestoes(l.item, itens, { nome: true }), l.desc), seg, lp);
       linhas.push(l); lista.append(l.el); pinta();
     };
     const campo = (rot, el) => h('div', { class: 'field' }, h('label', { text: rot }), el), temAlgo = () => linhas.some(l => l.item.value.trim() || l.desc.value.trim());
@@ -560,7 +560,7 @@ const Motorista = {
     const card = h('div', { class: 'card' }), rasc = this._rascMm = this.rascForm('manut', card, { placa, data, serv, km, val, local, obs });
     card.append(h('h2', { text: 'Lançar manutenção' }), rasc.aviso || '', lista || '',
       h('p', { class: 'hint', text: 'Fez algum serviço no caminhão na rua (engraxamento, lâmpada, borracharia…)? Lance aqui. Ele só entra no histórico do caminhão depois que a gestão aprovar.' }),
-      campo('Caminhão', this.caminhaoCampo(placa)), campo('Data', data), campo('O que foi feito', sugestoes(serv, () => SUG)),
+      campo('Caminhão', this.caminhaoCampo(placa)), campo('Data', data), campo('O que foi feito', sugestoes(serv, () => SUG, { nome: true })),
       h('div', { class: 'row' }, campo('KM', km), campo('Valor', val)), campo('Onde foi feito', local), campo('Observação', obs),
       campo('Nota / recibo', caixa), campoGar, msg, h('div', { class: 'modal-actions' }, env));
     return h('div', {}, card,
@@ -950,7 +950,7 @@ const Motorista = {
     const gestor = ['master', 'admin'].indexOf(this.d().perfil) >= 0 && !App.sessao.chefe;
     const bt = (t, f) => h('button', { type: 'button', class: 'btn small secondary', text: t, onclick: e => { e.stopPropagation(); f(); } });
     return h('div', { class: 'hist-lin' }, h('div', {}, h('b', { text: x.placa + ' · ' + x.servico + (comNome ? ' · ' + (nomeBonito(x.motoristaNome) || this.nomeMot(x.motoristaId)) : '') }),
-      h('small', { text: [this.dia(x.data), Number(x.km) > 0 ? Number(x.km).toLocaleString('pt-BR') + ' km' : '', Number(x.valor) > 0 ? fmtMoeda(Number(x.valor)) : '', x.local || '', x.status !== 'PENDENTE' && x.decididoPor ? (x.status === 'APROVADA' ? 'aprovada' : 'recusada') + ' por ' + x.decididoPor : '', x.status === 'RECUSADA' && x.motivo ? 'Motivo: ' + x.motivo : ''].filter(Boolean).join(' · ') })),
+      h('small', { text: [this.dia(x.data), Number(x.km) > 0 ? Number(x.km).toLocaleString('pt-BR') + ' km' : '', Number(x.valor) > 0 ? fmtMoeda(Number(x.valor)) : '', nomeAlto(x.local), x.status !== 'PENDENTE' && x.decididoPor ? (x.status === 'APROVADA' ? 'aprovada' : 'recusada') + ' por ' + x.decididoPor : '', x.status === 'RECUSADA' && x.motivo ? 'Motivo: ' + x.motivo : ''].filter(Boolean).join(' · ') })),
       h('div', { class: 'hist-acoes' }, x.nota ? bt('🧾 Nota', () => verNota(x.nota, x.servico)) : null, x.garantia ? bt('🛡️ Garantia', () => verNota(x.garantia, x.servico, 'Garantia')) : null,
         x.status === 'PENDENTE' && gestor ? h('button', { type: 'button', class: 'btn small', text: 'Conferir', onclick: e => { e.stopPropagation(); $$('.overlay.show').forEach(o => o.remove()); abrirAprovarManut(x.id); } }) : null,
         h('span', { class: 'badge ' + st[1], text: st[0] })));
