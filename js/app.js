@@ -342,7 +342,7 @@ const App = {
   /* ---- navegação ---- */
   badge(a) { try { return a.contador ? a.contador() : 0; } catch (e) { return 0; } },
   montarNavegacao() {
-    const lado = limpar($('#sideNav')), atual = this.abaAtual(), sisAtual = atual ? atual.sis : 'painel';
+    const lado = Desliza.limpar($('#sideNav')), atual = this.abaAtual(), sisAtual = atual ? atual.sis : 'painel';
     const item = (id, ic, nome, ativo, futuro, n, clique) => h('button', { class: 'side-item' + (futuro ? ' futuro' : '') + (ativo ? ' active' : ''), 'aria-current': ativo ? 'page' : null, dataset: { aba: id }, title: nome, onclick: futuro ? null : clique },
       h('span', { class: 'ic', text: ic }), nome, n ? h('span', { class: 'n', text: String(n) }) : null, futuro ? h('span', { class: 'tag', text: 'em breve' }) : null);
     lado.append(item('inicio', '🏠', 'Painel Transmarina', sisAtual === 'painel', false, 0, () => this.tocarAba('inicio')));
@@ -360,7 +360,7 @@ const App = {
     { const at = $('.subtab.active', topo); if (at && topo.scrollWidth > topo.clientWidth) { const e0 = at.offsetLeft - topo.offsetLeft, d0 = e0 + at.offsetWidth;
       if (e0 < topo.scrollLeft) topo.scrollLeft = Math.max(0, e0 - 24); else if (d0 > topo.scrollLeft + topo.clientWidth) topo.scrollLeft = d0 - topo.clientWidth + 24; } }
     // barra inferior (celular): Painel + um botão por sistema ativo + Mais. As abas do sistema aparecem numa faixa no topo.
-    const barra = limpar($('#bottombar'));
+    const barra = Desliza.limpar($('#bottombar'));
     // Os botões do meio são os atalhos que a pessoa escolheu (sistemas ou telas); sem escolha, um por sistema.
     const bt = (id, ic, nome, ativo, n, clique) => h('button', { dataset: { aba: id }, class: ativo ? 'active' : '', 'aria-current': ativo ? 'page' : null, onclick: clique }, h('span', { class: 'ic' }, icone(ic)), nome, n ? h('span', { class: 'n', text: String(n) }) : null);
     barra.append(bt('inicio', '🏠', 'Painel', sisAtual === 'painel', 0, () => this.tocarAba('inicio')));
@@ -368,6 +368,7 @@ const App = {
     ats.forEach(o => barra.append(o.tipo === 's' ? bt(o.x.id, o.ic, o.nome, sisAtual === o.x.id && !telaFixa, this.badge(o.x), () => this.abrirSistema(o.x.id))
       : bt(o.a.id, o.ic, o.nome, this.aba === o.a.id, this.badge(o.a), () => this.tocarAba(o.a.id))));
     barra.append(bt('mais', '⋯', 'Mais', false, 0, () => this.abrirMais()));
+    Desliza.por(lado); Desliza.por(barra);
   },
   /* ---- atalhos da barra de baixo (celular): cada pessoa escolhe quais sistemas/telas ficam em destaque ---- */
   ATALHOS_MAX: 5,
@@ -614,7 +615,7 @@ Uso.olhar(document); document.addEventListener('load', e => { if (e.target && e.
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '157',
+  VERSAO: '158',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */

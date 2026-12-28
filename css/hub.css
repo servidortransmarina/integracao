@@ -13,7 +13,13 @@ button{font-family:inherit}
 .side-sec{font-size:11px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;padding:16px 10px 6px}
 .side-item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;text-align:left;padding:10px;border-radius:10px;font-size:14px;font-weight:600;color:var(--text);cursor:pointer;position:relative}
 .side-item:hover{background:#f3f4f6}
-.side-item.active{background:rgba(79,70,229,.1);color:var(--primary)}
+.side-item.active,.side-item.active:hover{background:none;color:var(--primary)}
+/* fundo do selecionado: um só por barra, desliza de um sistema para o outro (Desliza, em ui.js) */
+#sideNav{position:relative}
+.nav-fundo{position:absolute;opacity:0;border-radius:10px;background:rgba(79,70,229,.1);pointer-events:none;will-change:transform;transition:background-color .35s ease,opacity .2s ease}
+.nav-fundo::before{content:'';position:absolute;left:-12px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:transparent;transition:background-color .35s ease}
+.bottombar .nav-fundo::before{display:none}
+.side-item,.bottombar button{-webkit-tap-highlight-color:transparent}
 .side-item .ic{width:22px;text-align:center;font-size:17px}
 .side-item .n{margin-left:auto;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:rgba(241,54,54,.12);color:#b91c1c;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .side-item.futuro{opacity:.55;cursor:default}.side-item .tag{margin-left:auto;font-size:10px;font-weight:600;color:var(--dim)}
@@ -282,12 +288,12 @@ body.sem-scroll{overflow:hidden}
 body[data-sis="ponto"] { --primary: #173a57; --acento-fundo: rgba(23,58,87,.10); }
 body[data-sis="fleet"] { --primary: #c0262d; --acento-fundo: rgba(192,38,45,.09); }
 body[data-sis="financeiro"] { --primary: #1e7a4c; --acento-fundo: rgba(30,122,76,.10); }
-body[data-sis="ponto"] .side-item.active, body[data-sis="fleet"] .side-item.active , body[data-sis="financeiro"] .side-item.active { background: var(--acento-fundo); }
+body[data-sis="ponto"] .nav-fundo, body[data-sis="fleet"] .nav-fundo, body[data-sis="financeiro"] .nav-fundo { background: var(--acento-fundo); }
 body[data-sis="ponto"] .grupo-cab .cnt, body[data-sis="fleet"] .grupo-cab .cnt , body[data-sis="financeiro"] .grupo-cab .cnt { background: var(--acento-fundo); }
 body[data-sis="ponto"] .hub-head, body[data-sis="fleet"] .hub-head , body[data-sis="financeiro"] .hub-head { border-top: 4px solid var(--primary); }
 body[data-sis="ponto"] .grupo, body[data-sis="fleet"] .grupo, body[data-sis="financeiro"] .grupo,
 body[data-sis="ponto"] .card, body[data-sis="fleet"] .card , body[data-sis="financeiro"] .card { border-top: 3px solid var(--primary); }
-body[data-sis="ponto"] .hub-side .side-item.active::before, body[data-sis="fleet"] .hub-side .side-item.active::before , body[data-sis="financeiro"] .hub-side .side-item.active::before { content: ''; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--primary); }
+body[data-sis="ponto"] .hub-side .nav-fundo::before, body[data-sis="fleet"] .hub-side .nav-fundo::before, body[data-sis="financeiro"] .hub-side .nav-fundo::before { background: var(--primary); }
 
 /* pontos do motorista */
 .chip-pontos{background:#fff7e0;border:1px solid #f1d58a;color:#8a5a00;font-weight:700;font-size:13px;border-radius:999px;padding:6px 12px;cursor:pointer}
