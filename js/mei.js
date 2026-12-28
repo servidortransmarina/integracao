@@ -248,7 +248,7 @@ const MeiPainel = {
     API.chamar('meiAlertas', {}, { fundo: true }).then(r => {
       const l = r.lista || [], exc = l.filter(x => x.excedido).length;
       this.item = l.length ? {
-        nivel: exc ? 'bad' : 'warn', sis: 'mei', ic: '🚛', origem: 'Controle MEI', ordem: 4, k: 'mei:teto:' + r.ano,
+        nivel: exc ? 'bad' : 'warn', sis: 'mei', ic: '🚛', origem: 'Controle MEI', ordem: 4, k: 'mei:teto:' + r.ano, ids: [].concat(...l.map(x => x.excedido ? [String(x.id), x.id + '!'] : [String(x.id)])),
         t: l.length + (l.length > 1 ? ' agregados perto do teto do MEI' : ' agregado perto do teto do MEI') + (exc ? ' (' + exc + (exc > 1 ? ' excederam)' : ' excedeu)') : ''),
         p: l.slice(0, 4).map(x => x.nome + ': ' + Mei.moeda(x.total)).join(' · ') + (l.length > 4 ? ' e mais ' + (l.length - 4) + '.' : '.') + ' Teto: R$ 251.000,00.',
         acao: () => { if (Mei.d && Mei.d.ano !== r.ano) Mei.reiniciar(); if (l.length === 1) { Mei.agId = l[0].id; App.abrirAba('mei-detalhes'); } else App.abrirAba('mei-resumo'); }

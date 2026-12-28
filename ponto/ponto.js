@@ -1811,7 +1811,7 @@ function renderCapa() {
 }
 // V30.10 — Os cartões vêm do backend em ordem inversa ao lançamento
 // (o mais recente primeiro). A capa deve seguir a sequência ORIGINAL de
-// lançamento, mas aproximando todas as cartas de um mesmo funcionário.
+// lançamento, mas aproximando todas as cartas de um mesmo funcionário (por data).
 // (FALTA) é um tipo de carta, não um funcionário diferente.
 function agruparCartasCapaPorLancamento(cartas) {
   const porFuncionario=new Map();
@@ -1822,14 +1822,15 @@ function agruparCartasCapaPorLancamento(cartas) {
     if(!porFuncionario.has(grupo))porFuncionario.set(grupo,[]);
     porFuncionario.get(grupo).push(carta);
   }
-  return [...porFuncionario.values()].flat();
+  // Os funcionários seguem o lançamento; as cartas de cada um, a data da ocorrência.
+  return [...porFuncionario.values()].flatMap(g=>g.sort((a,b)=>String(a.dataOcorrencia).localeCompare(String(b.dataOcorrencia))));
 }
 function imprimirCapa() {
   // Imprimir apenas as cartas NÃO assinadas que foram marcadas.
   // APP.cartas vem em ordem decrescente de lançamento; reverter recoloca
   // na ordem original da planilha (do lançamento mais antigo ao mais novo).
   // O Map preserva a posição da primeira carta de cada colaborador e agrupa
-  // as demais, mantendo a ordem de lançamento dentro de cada grupo.
+  // as demais, em ordem de data dentro de cada grupo.
   const itens=agruparCartasCapaPorLancamento(APP.cartas.slice().reverse()
     .filter(c=>norm(c.status)==='NAO'&&APP.selecionadas.has(c.id)));
   if(!itens.length)return showMessage('Selecione pelo menos uma carta não assinada.','Atenção',true);

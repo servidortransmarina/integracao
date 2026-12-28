@@ -24,7 +24,7 @@ const PontoPainel = {
         return { nome: f.nome, dias: this._dias(f.nome, total), total };
       }).filter(x => x.dias > 0).sort((a, b) => b.dias - a.dias || b.total - a.total);
       this.item = lista.length ? {
-        nivel: 'warn', sis: 'ponto', ic: '⏱️', origem: 'Ponto', ordem: 6, k: 'pt:folgas', acompanhar: false,
+        nivel: 'warn', sis: 'ponto', ic: '⏱️', origem: 'Ponto', ordem: 6, k: 'pt:folgas', ids: lista.map(x => this._norm(x.nome)), acompanhar: false,
         t: lista.length + (lista.length > 1 ? ' funcionários com horas para folga' : ' funcionário com horas para folga'),
         p: lista.slice(0, 4).map(x => nomeBonito(x.nome).split(' ').slice(0, 2).join(' ') + ' (' + x.dias + (x.dias > 1 ? ' dias' : ' dia') + ')').join(', ') + (lista.length > 4 ? ' e mais ' + (lista.length - 4) + '.' : '.'),
         acao: () => App.abrirAba('ponto-folgas')

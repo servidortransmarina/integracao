@@ -3,7 +3,7 @@
 const CP = {
   CAMPOS: ['re', 'rs', 'ce', 'cs', 'ra1', 'ra2', 'ca1', 'ca2'],
   MOTIVOS: ['FALTA NÃO JUSTIFICADA', 'CONSUMO DE BEBIDAS ALCOÓLICAS DURANTE O EXPEDIENTE DE TRABALHO'],
-  almocos: {}, sel: new Set(), justManual: false, pessoa: null,
+  almocos: {}, sel: new Set(), ancora: null, pessoas: new Map(), justManual: false, pessoa: null,
 
   // ---------- regras ----------
   adv(funcionario) { return /^(FALTA|ADV)/.test(norm(separarNomeCarta(funcionario).tag || '')); },
@@ -75,9 +75,9 @@ const CP = {
     ['cp-busca', 'cp-mes', 'cp-mostrar'].forEach(i => $(i).addEventListener('input', () => this.render()));
     $('tbody-cp').addEventListener('click', e => {
       const b = e.target.closest('[data-cp-editar]'); if (b) { escolherSubaba('controle'); const c = APP.cartas.find(x => x.id === b.dataset.cpEditar); if (c) definirModoCarta(c); return; }
-      const ck = e.target.closest('input[data-id]'); if (ck) { ck.checked ? this.sel.add(ck.dataset.id) : this.sel.delete(ck.dataset.id); this.total(); }
+      const ck = e.target.closest('input[data-id]'); if (ck) this.marcar(ck.dataset.id, ck.checked, e.shiftKey);
     });
-    $('cp-todas').addEventListener('change', e => { this.lista().filter(c => this.pronta(c)).slice(0, 250).forEach(c => e.target.checked ? this.sel.add(c.id) : this.sel.delete(c.id)); this.render(); });
+    $('cp-todas').addEventListener('change', e => { this.lista().filter(c => this.pronta(c)).slice(0, 250).forEach(c => e.target.checked ? this.sel.add(c.id) : this.sel.delete(c.id)); this.ancora = null; this.render(); });
     $('cp-imprimir').addEventListener('click', () => this.imprimir());
   },
 
@@ -86,32 +86,62 @@ const CP = {
     const m = $('cp-mostrar').value;
     return filtroDeCartas({ texto: $('cp-busca').value, mes: $('cp-mes').value }).filter(c => m === 'todas' || (norm(c.status) === 'NAO' && (m === 'abertas' || !(c.imp && c.imp.vezes))));
   },
-  total() { const v = new Set(APP.cartas.filter(c => this.pronta(c)).map(c => c.id)); this.sel.forEach(i => { if (!v.has(i)) this.sel.delete(i); }); $('cp-total').textContent = this.sel.size; $('cp-imprimir').disabled = !this.sel.size; },
+  /** Marca uma carta; com Shift, todas entre a última clicada e esta (como na capa). Carta sem horários no meio fica de fora. */
+  marcar(id, liga, comShift) {
+    const l = this.lista().slice(0, 250), b = l.findIndex(c => c.id === id), a = comShift ? l.findIndex(c => c.id === this.ancora) : -1, faixa = a >= 0 && b >= 0 ? l.slice(Math.min(a, b), Math.max(a, b) + 1).filter(c => this.pronta(c)).map(c => c.id) : [id];
+    faixa.forEach(i => liga ? this.sel.add(i) : this.sel.delete(i)); this.ancora = id;
+    $('tbody-cp').querySelectorAll('input[data-id]').forEach(i => { i.checked = this.sel.has(i.dataset.id); }); this.todasMarcadas(l); this.total();
+  },
+  todasMarcadas(arr) { const pr = arr.filter(c => this.pronta(c)); $('cp-todas').checked = pr.length > 0 && pr.every(c => this.sel.has(c.id)); },
+  total() { const v = new Set(APP.cartas.filter(c => this.pronta(c)).map(c => c.id)); this.sel.forEach(i => { if (!v.has(i)) this.sel.delete(i); }); $('cp-total').textContent = this.sel.size; $('cp-imprimir').disabled = !this.sel.size; this.adiantar(); },
   render() {
     if (!$('tbody-cp')) return; const l = this.lista(), arr = l.slice(0, 250), quando = t => String(t || '').slice(0, 16).split(' ').map((x, i) => i ? x : x.split('-').reverse().slice(0, 2).join('/')).join(' ');
     $('tbody-cp').innerHTML = arr.length ? arr.map(c => {
       const i = c.imp || {}, ok = this.pronta(c), adv = this.adv(c.funcionario), v = i.vezes || 0;
-      return `<tr><td><input type="checkbox" data-id="${esc(c.id)}" ${this.sel.has(c.id) ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="Imprimir a carta de ${esc(c.funcionario)}"></td><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td>
+      return `<tr><td><input type="checkbox" data-id="${esc(c.id)}" ${this.sel.has(c.id) ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="Imprimir a carta de ${esc(c.funcionario)}" title="Shift + clique: selecionar intervalo"></td><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td>
         <td class="cp-diz">${ok ? esc(adv ? this.motivoDe(c) : i.just) : '<span class="cp-falta">' + (adv ? 'Falta o motivo' : 'Faltam os horários') + '</span>'}</td>
         <td>${v ? v + (v > 1 ? ' vezes' : ' vez') + '<small class="cp-quando">' + esc(quando(i.ultima)) + '</small>' : '—'}</td><td>${i.arq ? '<a href="https://drive.google.com/file/d/' + encodeURIComponent(i.arq) + '/view" target="_blank" rel="noopener">Abrir</a>' : '—'}</td>
         <td><button type="button" class="btn tiny ${ok ? 'subtle' : 'secondary'}" data-cp-editar="${esc(c.id)}">${ok ? 'Editar' : 'Preencher'}</button></td></tr>`; }).join('')
       : '<tr><td colspan="7" class="empty">Nenhuma carta aqui. Troque o filtro para ver as outras.</td></tr>';
     if (l.length > arr.length) $('tbody-cp').innerHTML += `<tr><td colspan="7" class="empty">Exibindo ${arr.length} de ${l.length}. Filtre por mês ou nome.</td></tr>`;
-    const pr = arr.filter(c => this.pronta(c)); $('cp-todas').checked = pr.length > 0 && pr.every(c => this.sel.has(c.id)); this.total();
+    this.todasMarcadas(arr); this.total();
   },
 
   // ---------- impressão ----------
   /** Uma folha por carta; faltas da mesma pessoa pelo mesmo motivo podem sair numa folha só. */
   grupos(l, juntar) {
     const g = new Map(); l.forEach(x => { const k = x.advertencia && juntar ? [norm(x.nome), x.empresa, x.motivo].join('|') : x.id; if (!g.has(k)) g.set(k, Object.assign({}, x, { ids: [], datas: [] })); const y = g.get(k); y.ids.push(x.id); if (y.datas.indexOf(x.data) < 0) y.datas.push(x.data); });
-    return [...g.values()].map(x => { x.datas.sort(); return x; }).sort((a, b) => a.datas[0].localeCompare(b.datas[0]) || a.nome.localeCompare(b.nome));
+    return [...g.values()].map(x => { x.datas.sort(); return x; });      // na ordem em que as cartas chegam aqui
   },
-  async buscar(ids) {
-    const r = await api('cartasParaImprimir', { ids }); if (!Array.isArray(r.dados)) throw Error('Resposta incompleta do servidor.');
-    return r.dados.map(x => { const c = APP.cartas.find(y => y.id === x.id); return Object.assign(x, { motivo: this.motivoDe(Object.assign({}, c, { imp: x.imp })) }); });
+  chavePessoa(c) { return norm(separarNomeCarta(c.funcionario).nomeBase).replace(/\s+/g, ' ') + '|' + norm(c.empresa); },
+  /** CPF, função e cabeçalho já buscados nesta tela (só na memória, por 15 minutos). O resto da carta a tela já tem. */
+  pessoaDe(c) { const p = this.pessoas.get(this.chavePessoa(c)); return p && Date.now() - p.em < 9e5 ? p : null; },
+  faltam(cs) { const v = {}; return cs.filter(c => { const k = this.chavePessoa(c); return !this.pessoaDe(c) && !v[k] && (v[k] = 1); }).map(c => c.id); },
+  guardar(r) {
+    if (!Array.isArray(r.dados)) throw Error('Resposta incompleta do servidor.');
+    r.dados.forEach(x => { const c = APP.cartas.find(y => y.id === x.id); if (c) this.pessoas.set(this.chavePessoa(c), { em: Date.now(), nome: x.nome, cpf: x.cpf, funcao: x.funcao, empresa: x.empresa, cabecalho: x.cabecalho }); });
+    return r.dados;
+  },
+  /** Marcou a carta: já busca o que só o servidor sabe, para o papel abrir na hora ao clicar em Imprimir. */
+  adiantar() {
+    clearTimeout(this._tAd); if (!this.sel.size || this.sel.size > 60 || (window.parent.HubPonto.sessao() || {}).chefe) return;
+    this._tAd = setTimeout(() => {
+      if (this._prep) return; const ids = this.faltam(APP.cartas.filter(c => this.sel.has(c.id))).slice(0, 60); if (!ids.length) return;
+      this._prep = window.parent.HubPonto.chamar('cartasParaImprimir', { ids }, { mudo: true }).then(r => this.guardar(r)).then(() => { this._prep = null; this.adiantar(); }, () => { this._prep = null; });      // deu errado: o Imprimir busca de novo e mostra o motivo
+    }, 200);
+  },
+  /** fresco = lê tudo de novo no servidor (Word de uma carta que acabou de ser corrigida). */
+  async buscar(ids, fresco) {
+    const comMotivo = x => { const c = APP.cartas.find(y => y.id === x.id); return Object.assign(x, { motivo: this.motivoDe(Object.assign({}, c, { imp: x.imp })) }); };
+    if (fresco) return this.guardar(await api('cartasParaImprimir', { ids })).map(comMotivo);
+    const cs = ids.map(i => APP.cartas.find(c => c.id === i)).filter(Boolean); if (this._prep && this.faltam(cs).length) await this._prep;
+    const falta = this.faltam(cs); if (falta.length) this.guardar(await api('cartasParaImprimir', { ids: falta }));
+    return cs.map(c => { const p = this.pessoaDe(c); if (!p) throw Error('Uma das cartas não existe mais. Atualize a lista.');
+      return comMotivo({ id: c.id, nome: p.nome, cpf: p.cpf, funcao: p.funcao, empresa: p.empresa, cabecalho: p.cabecalho, data: c.dataOcorrencia, advertencia: this.adv(c.funcionario), imp: c.imp }); });
   },
   async imprimir() {
-    const ids = [...this.sel]; if (!ids.length) return; if (ids.length > 60) return showMessage('Imprima no máximo 60 cartas de cada vez.', 'Impressão', true);
+    // a mesma ordem da capa: a de lançamento, com as cartas da mesma pessoa juntas e por data
+    const ids = agruparCartasCapaPorLancamento(APP.cartas.slice().reverse().filter(c => this.sel.has(c.id))).map(c => c.id); if (!ids.length) return; if (ids.length > 60) return showMessage('Imprima no máximo 60 cartas de cada vez.', 'Impressão', true);
     const win = window.open('', '_blank'); if (!win) return showMessage('Seu navegador bloqueou a janela de impressão. Libere pop-ups para este site.', 'Impressão bloqueada', true);
     win.document.write('<!doctype html><title>Cartas</title><p style="font:16px Arial;padding:40px">Montando as cartas…</p>');
     let gs; try { gs = this.grupos(await this.buscar(ids), $('cp-juntar').checked); } catch (e) { win.close(); return showMessage(e.message, 'Não consegui montar as cartas', true); }
@@ -127,14 +157,15 @@ const CP = {
     catch (e) { showMessage('A impressão saiu, mas não ficou contada: ' + e.message, 'Atenção', true); }
     this.render();
     const falta = gs.filter(g => { const a = g.ids.map(i => ((APP.cartas.find(c => c.id === i) || {}).imp || {}).arq || ''); return !a[0] || a.some(x => x !== a[0]); }); let erro = '';
-    for (const g of falta) try { aplica(await this.enviarWord(g)); } catch (e) { erro = e.message; }
+    const fila = falta.slice(), enviar = async g => { try { aplica(await this.enviarWord(g)); } catch (e) { erro = e.message; } }, um = async () => { while (fila.length) await enviar(fila.shift()); };
+    if (fila.length) await enviar(fila.shift()); await Promise.all([um(), um(), um()]);      // três por vez; o primeiro vai sozinho para criar as pastas do mês, se faltarem
     if (falta.length) feedbackAtualizacao(erro ? 'Algum Word não foi salvo: ' + erro : falta.length > 1 ? falta.length + ' arquivos Word salvos na pasta.' : 'Word salvo na pasta.', !!erro); this.render();
   },
   async enviarWord(g) { return api('salvarWordCarta', { ids: g.ids, arquivo: await this.docx(g) }); },
   /** Mudou uma carta que já tem Word: o arquivo da pasta é trocado (se eram faltas juntas, todas entram de novo). */
   async regravar(arq) {
     const ids = APP.cartas.filter(c => c.imp && c.imp.arq === arq).map(c => c.id); if (!ids.length) return;
-    try { const l = await this.buscar(ids), gs = this.grupos(l, true); for (const g of gs) { const r = await this.enviarWord(g); (r.cartas || []).forEach(x => { const c = APP.cartas.find(y => y.id === x.id); if (c) c.imp = x.imp; }); } feedbackAtualizacao('Word da pasta atualizado.'); this.render(); }
+    try { const l = await this.buscar(ids, true), gs = this.grupos(l, true); for (const g of gs) { const r = await this.enviarWord(g); (r.cartas || []).forEach(x => { const c = APP.cartas.find(y => y.id === x.id); if (c) c.imp = x.imp; }); } feedbackAtualizacao('Word da pasta atualizado.'); this.render(); }
     catch (e) { feedbackAtualizacao('A carta foi salva, mas o Word da pasta não: ' + e.message, true); }
   },
 
@@ -171,7 +202,7 @@ const CP = {
 ${gs.map(g => this.folha(g)).join('')}
 <script>(()=>{const q=i=>document.getElementById(i),pergunta=()=>{q('sim').hidden=q('nao').hidden=false;q('imp').textContent='Imprimir de novo'};q('imp').onclick=()=>window.print();window.addEventListener('afterprint',pergunta);
 q('sim').onclick=()=>{try{window.opener.postMessage({tipo:'CP_IMPRIMIU',id:${JSON.stringify(chave)}},location.origin)}catch(e){}window.close()};q('nao').onclick=()=>window.close();
-const im=[...document.images];Promise.all(im.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>setTimeout(()=>window.print(),250))})()<\/script></body></html>`;
+const im=[...document.images];Promise.all(im.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>setTimeout(()=>window.print(),60))})()<\/script></body></html>`;
   },
 
   // ---------- o Word ----------
