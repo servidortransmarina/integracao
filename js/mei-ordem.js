@@ -101,7 +101,7 @@ const MeiOrdem = {
       const M = Mei.d; if (M && !Mei.copia && M.ano === v.ano) { const x = Mei.valor(dados.agregadoId, v.n); if (x) x.valor = v.valor; else M.valores.push({ agregadoId: dados.agregadoId, n: v.n, cte: '', valor: v.valor }); Mei.guardar(); }
       MeiPainel.reiniciar();
     }
-    const T = { preenchido: '✅ Visão Detalhada preenchida: ' + q + ' = ' + Mei.moeda(v.valor) + '.' + (v.aberto ? (v.temCte ? '' : ' Falta só o CTE/NF.') : ' Essa quinzena é do ano ' + v.ano + ': aparece quando ele for aberto.'), igual: '✅ A Visão Detalhada já está com ' + Mei.moeda(v.valor) + ' em ' + q + '.', mantido: 'A Visão Detalhada ficou com ' + Mei.moeda(v.valor) + ' em ' + q + '.', encerrado: '⚠️ O ano ' + v.ano + ' está encerrado: a Visão Detalhada não mudou.' }[v.situacao];
+    const T = { preenchido: '✅ Visão Detalhada preenchida: ' + q + ' = ' + Mei.moeda(v.valor) + '.' + (v.temCte ? '' : ' Falta só o CTE/NF.'), igual: '✅ A Visão Detalhada já está com ' + Mei.moeda(v.valor) + ' em ' + q + '.', mantido: 'A Visão Detalhada ficou com ' + Mei.moeda(v.valor) + ' em ' + q + '.', futuro: '⚠️ ' + q + ' é do ano ' + v.ano + ', que ainda não foi aberto: o valor não foi para a Visão Detalhada. Lance quando ele abrir.', encerrado: '⚠️ O ano ' + v.ano + ' está encerrado: a Visão Detalhada não mudou.' }[v.situacao];
     if (!T) return; const a = $('.mo-visao', onde); if (a) a.remove(); if (onde.isConnected && onde.firstChild) onde.append(h('p', { class: 'mo-visao', role: 'status', text: T })); else toast(T);
   },
   perguntar(v, dados, onde, q, nome) {

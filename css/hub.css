@@ -1787,3 +1787,8 @@ button.av-card{display:block;width:100%;text-align:left;font:inherit;color:inher
 
 .os-obs{color:#374151;font-size:13px;line-height:1.4;margin:6px 0 2px;overflow-wrap:anywhere;white-space:pre-line}
 .os-relato{color:var(--dim);font-size:12.5px;line-height:1.4;margin:2px 0 4px;overflow-wrap:anywhere}
+/* aviso de versão nova, no canto da tela */
+#novaVersao{position:fixed;z-index:900;right:18px;bottom:18px;width:min(320px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px;padding:14px 16px;background:#fff;color:#1f2937;border:1px solid #c7d2fe;border-left:5px solid var(--primary);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.2);font-size:14px;line-height:1.4}
+#novaVersao .nv-bts{display:flex;gap:8px;margin-top:4px}
+@media (max-width:760px){#novaVersao{right:12px;left:12px;width:auto;bottom:calc(var(--nv-base,130px) + env(safe-area-inset-bottom))}}
+@media print{#novaVersao{display:none}}

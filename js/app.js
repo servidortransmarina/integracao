@@ -581,14 +581,45 @@ document.addEventListener('DOMContentLoaded', () => {
   pede();
 })();
 
+/* A pessoa está usando o sistema? Vale para o Painel e para as telas que rodam em quadros (Ponto, Financeiro, Escalas).
+   Serve para a versão nova não recarregar a página em cima de quem está lançando algo. */
+const Uso = {
+  LIMITE: 5 * 60000, ult: Date.now(), mexidos: new Set(), _vistos: new WeakSet(),
+  olhar(doc) {
+    if (!doc || this._vistos.has(doc)) return; this._vistos.add(doc);
+    const viu = () => { this.ult = Date.now(); };
+    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => doc.addEventListener(ev, viu, { capture: true, passive: true }));
+    ['input', 'change'].forEach(ev => doc.addEventListener(ev, e => { viu(); const t = e.target; if (this.conta(t)) this.mexidos.add(t); }, true));
+  },
+  /** Campo de lançamento (busca e filtro não contam). */
+  conta(t) {
+    if (!t || !/^(INPUT|TEXTAREA)$/.test(t.tagName) || /^(search|button|submit|hidden|file)$/.test(t.type)) return false;
+    return !/busca|filtro|buscar|pesquis/i.test([t.id, t.className, t.name, t.placeholder, t.getAttribute('aria-label')].join(' '));
+  },
+  olharQuadros() { this.olhar(document); document.querySelectorAll('iframe').forEach(f => { try { this.olhar(f.contentDocument); } catch (e) { /* de fora: não dá para ver */ } }); },
+  docs() { const l = [document]; document.querySelectorAll('iframe').forEach(f => { try { if (f.contentDocument) l.push(f.contentDocument); } catch (e) { /* idem */ } }); return l; },
+  parado() { return Date.now() - this.ult >= this.LIMITE; },
+  visivel: e => e.getClientRects().length > 0,
+  /** Tem algo pela metade: gravação em andamento, janela aberta ou campo digitado que continua na tela. */
+  ocupado(soCampos) {
+    let campo = false;
+    this.mexidos.forEach(t => { if (!t.isConnected || !t.ownerDocument.defaultView) { this.mexidos.delete(t); return; }
+      const jan = t.closest('.overlay, .modal-overlay'); if (jan && !this.visivel(jan) && t.ownerDocument === document) return;      // janela já fechada: o que ficou nela não conta
+      if (/^(checkbox|radio)$/.test(t.type) ? t.checked !== t.defaultChecked : String(t.value).trim() && t.value !== t.defaultValue) campo = true; });
+    if (campo || API._frente > 0) return true; if (soCampos) return false;
+    return App._sujo || this.docs().some(d => Array.from(d.querySelectorAll('.overlay.show, .modal-overlay, dialog[open], [role="dialog"], #perfilPop')).some(this.visivel) || (d.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(d.activeElement.tagName) && this.conta(d.activeElement) && !!String(d.activeElement.value).trim()));
+  }
+};
+Uso.olhar(document); document.addEventListener('load', e => { if (e.target && e.target.tagName === 'IFRAME') Uso.olharQuadros(); }, true);
+
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '155',
+  VERSAO: '156',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
   montar() {
-    if (!App.sessao) return;
+    if (!App.sessao) return; this.posAviso();
     const cria = () => { const b = h('button', { class: 'online-ind', type: 'button' }, h('span', { class: 'on-barras', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('b', { class: 'on-n' })); b.onclick = () => this.abrirLista(); this.pintar(b); return b; };
     const tog = document.getElementById('sideToggle');
     if (tog && !tog.parentElement.classList.contains('side-linha')) { const l = h('div', { class: 'side-linha' }); tog.before(l); l.append(cria(), tog); }
@@ -612,23 +643,36 @@ const Online = {
     if (Number(d.versaoApi) > Number(this.VERSAO)) this.atualizarSite(String(d.versaoApi));
     if (!this._timer) this._timer = setInterval(() => this.pingar(), 30000);      // também é o que traz a versão dos dados (atualização automática)
   },
-  /** Recarrega a página uma vez por versão, quando ninguém está no meio de nada (janela aberta ou digitando). Rascunhos e fotos do checklist ficam no aparelho. */
-  atualizarSite(v) {
-    let ja = ''; try { ja = sessionStorage.getItem('trm.recarregou') || ''; } catch (e) {}
-    if (ja === v || this._recarregando) return;
-    const livre = () => { const a = document.activeElement; return !document.querySelector('.overlay.show, #perfilPop') && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && API._frente === 0; };
-    const tenta = n => {
-      if (!livre() && n < 120) { setTimeout(() => tenta(n + 1), 5000); return; }
-      this._recarregando = true; try { sessionStorage.setItem('trm.recarregou', v); } catch (e) {}
-      toast('Atualizando o sistema para a versão nova…'); setTimeout(() => location.reload(), 900);
-    };
-    tenta(0);
+  /** Saiu versão nova: avisa no canto e só recarrega sozinho com a pessoa parada há 5 minutos e sem nada pela metade.
+      Quem está usando atualiza quando quiser (botão ou F5). Rascunhos e fotos do checklist ficam no aparelho. */
+  async atualizarSite(v) {
+    if (this._nova === v || this._recarregando) return;
+    // o servidor troca de versão um pouco antes do site: só vale quando o site novo já está no ar (senão recarregava e voltava a versão velha)
+    try { const m = /trm-(\d+)/.exec(await (await fetch('sw.js', { cache: 'no-store' })).text()); if (!m || Number(m[1]) < Number(v)) return; } catch (e) { return; }
+    if (this._nova === v || !App.sessao) return; this._nova = v; this.avisoVersao();
+    if (!this._tNova) this._tNova = setInterval(() => this.tentarNova(), 15000); this.tentarNova();
   },
+  tentarNova() {
+    Uso.olharQuadros(); this.posAviso(); if (this._recarregando || !this._nova || !Uso.parado() || Uso.ocupado()) return;
+    let ja = ''; try { ja = sessionStorage.getItem('trm.recarregou') || ''; } catch (e) {}
+    if (ja !== this._nova) this.recarregar();      // sozinho, só uma vez por versão
+  },
+  recarregar() { this._recarregando = true; try { sessionStorage.setItem('trm.recarregou', this._nova || ''); } catch (e) {} location.reload(); },
+  avisoVersao() {
+    const antigo = $('#novaVersao'); if (antigo) antigo.remove();
+    const toque = matchMedia('(pointer:coarse)').matches, el = h('div', { id: 'novaVersao', role: 'status' }, h('b', { text: '✨ Versão nova do sistema' }), h('span', { text: 'Termine o que está fazendo e atualize quando puder' + (toque ? '.' : ' (ou aperte F5).') }),
+      h('div', { class: 'nv-bts' }, h('button', { type: 'button', class: 'btn small', text: 'Atualizar agora', onclick: async () => {
+        if (Uso.ocupado(true) && !(await confirmarCustom('Atualizar agora?', 'Tem algo preenchido que ainda não foi salvo. Se atualizar, você perde o que digitou.'))) return; this.recarregar(); } }),
+        h('button', { type: 'button', class: 'btn small secondary', text: 'Depois', onclick: () => { el.remove(); setTimeout(() => { if (App.sessao && this._nova) this.avisoVersao(); }, 30 * 60000); } })));
+    document.body.append(el); this.posAviso();
+  },
+  /** No celular o aviso fica acima da barra de baixo e das abas. */
+  posAviso() { const el = $('#novaVersao'); if (el) el.style.setProperty('--nv-base', alturaRodape() + 12 + 'px'); },
   async pingar() {
     if (!App.sessao || document.hidden) return;
     try { const r = await API.chamar('presenca', {}, { fundo: true }); this.atualizar(r); } catch (e) { /* indicador é só informativo */ }
   },
-  parar() { if (this._timer) clearInterval(this._timer); this._timer = null; this._dados = { online: 0 }; document.querySelectorAll('.online-ind').forEach(b => b.remove()); },
+  parar() { if (this._timer) clearInterval(this._timer); this._timer = null; clearInterval(this._tNova); this._tNova = null; this._nova = ''; Uso.mexidos.clear(); { const n = $('#novaVersao'); if (n) n.remove(); } this._dados = { online: 0 }; document.querySelectorAll('.online-ind').forEach(b => b.remove()); },
   abrirLista() {
     const n = this._dados.online || 1, nomes = this._dados.nomes;
     if (!nomes) { toast(n === 1 ? 'Só você está online agora.' : n + ' pessoas estão online agora.'); return; }
