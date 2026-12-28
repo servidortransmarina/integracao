@@ -1064,9 +1064,10 @@ async function salvarFolga(e) {
     if(!funcionario){atualizarEmpresaFolga();throw Error('Selecione um funcionário da lista para identificar a empresa.');}
     if(!normalizarAnoDaData($('folga-data')))throw Error('Confira a data da folga.');
     const abono=folgaEhAbono();
-    if(abono&&!normalizarAnoDaData($('folga-ate')))throw Error('Confira a data final do atestado.');
-    const de=dataParaISO($('folga-data').value),ate=abono?(dataParaISO($('folga-ate').value)||de):'';
-    if(abono&&ate<de)throw Error('A data final do atestado é antes da inicial.');
+    const oque=abono?'do atestado':'da folga';
+    if(!normalizarAnoDaData($('folga-ate')))throw Error('Confira a data final '+oque+'.');
+    const de=dataParaISO($('folga-data').value),fim=dataParaISO($('folga-ate').value)||de,ate=abono||fim!==de?fim:'';
+    if(fim<de)throw Error('A data final '+oque+' é antes da inicial.');
     const dados={funcionario:funcionario.nome,empresa:funcionario.empresa,cpf:funcionario.cpf||'',
       tipo:abono?'ABONO':'FOLGA',ate,dataFolga:de,horasPlanejadas:$('folga-horas').value.trim(),
       observacoes:$('folga-obs').value.trim()};
@@ -1083,7 +1084,7 @@ function folgaEhAbono() { return APP.sessao?.perfil==='ADM'&&$('folga-tipo').val
 // Horas que o formulário sugere: 08:24; só uma folga que termina antes de 16/12/2026 ainda vale 07:20.
 function horasSugeridasFolga() {
   const iso=id=>{try{return dataParaISO($(id).value);}catch(_){return '';}};
-  return horaPadraoFolga((folgaEhAbono()&&iso('folga-ate'))||iso('folga-data')||JORNADA_NOVA.desde);
+  return horaPadraoFolga(iso('folga-ate')||iso('folga-data')||JORNADA_NOVA.desde);
 }
 function sugerirHorasFolga() {
   const horas=$('folga-horas'),v=horas.value.trim(),pad=horasSugeridasFolga();
@@ -1092,11 +1093,10 @@ function sugerirHorasFolga() {
 }
 function atualizarTipoFolga() {
   const abono=folgaEhAbono();
-  $('folga-ate-campo').hidden=$('folga-abono-dica').hidden=!abono;
-  if(!abono)$('folga-ate').value='';
+  $('folga-abono-dica').hidden=!abono;
   $('folga-titulo').textContent=abono?'Lançar atestado':'Programar folga';
-  $('folga-data-rotulo').textContent=abono?'De (primeiro dia)':'Data da folga';
-  $('folga-horas-rotulo').textContent=abono?'Horas abonadas por dia':'Horas previstas';
+  $('folga-data-rotulo').textContent='De (primeiro dia)';
+  $('folga-horas-rotulo').textContent=abono?'Horas abonadas por dia':'Horas previstas por dia';
   $('folga-obs').setAttribute('placeholder',abono?'Atestado':'Banco de Horas');
   const botao=$('salvar-folga');if(!botao.disabled)botao.textContent=abono?'Salvar atestado':'Registrar planejamento';
   sugerirHorasFolga();
@@ -1135,7 +1135,7 @@ function renderFolgas() {
   const items=APP.folgas.filter(f=>!status||(status==='ABONO'?f.tipo==='ABONO':f.status===status));
   $('tbody-folgas').innerHTML=items.length?items.map(f=>{
     const op=f.status==='PLANEJADA' ? (APP.sessao?.perfil==='ADM'?`<button type="button" class="btn tiny primary folga-status" data-id="${esc(f.id)}" data-status="CONCEDIDA">Concedida</button><button type="button" class="btn tiny subtle folga-status" data-id="${esc(f.id)}" data-status="CANCELADA">Recusar</button>`:'<span class="tm-folga-aguarda">Aguardando aprovação do ADM</span>') : f.tipo==='ABONO'&&f.status!=='CANCELADA'&&APP.sessao?.perfil==='ADM'?`<button type="button" class="btn tiny subtle folga-status" data-id="${esc(f.id)}" data-status="CANCELADA">Cancelar</button>`:'<span class="tm-folga-concluida">—</span>';
-    const abono=f.tipo==='ABONO',dia=formatarDataHistoricoFolga(f.dataFolga),periodo=abono&&f.ate&&f.ate!==dataParaISO(f.dataFolga)?dia+' a '+formatarDataHistoricoFolga(f.ate):dia;
+    const abono=f.tipo==='ABONO',dia=formatarDataHistoricoFolga(f.dataFolga),periodo=f.ate&&f.ate!==dataParaISO(f.dataFolga)?dia+' a '+formatarDataHistoricoFolga(f.ate):dia;
     const observacao=String(f.observacoes||'').trim();
     return `<tr class="tm-folga-linha">
       <td class="tm-folga-pessoa"><strong>${esc(f.funcionario)}</strong><small class="block">${esc(f.empresa||'—')}</small></td>
