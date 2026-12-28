@@ -158,6 +158,7 @@ const Local = {
 /* Cópia das telas pesadas (Financeiro e Controle MEI) neste aparelho: abrem na hora com o que se viu da última vez, TRAVADAS para edição
    até chegar o dado de agora. Mesmo cofre e mesmas regras do Local: só da pessoa que entrou, desta versão do site, até 7 dias; "Sair" apaga. */
 const Telas = {
+  FORMATO: 1,      // suba quando mudar o formato dos dados de alguma tela guardada; versão nova do site sozinha não apaga a cópia (senão todo dia de publicação abriria devagar)
   SIS: { mei: 'mei', comb: 'financeiro', loja: 'financeiro', rota: 'financeiro', resumoRota: 'financeiro', resumoLoja: 'financeiro', resumoComb: 'financeiro' },
   quem() { return typeof App !== 'undefined' && App.sessao ? String(App.sessao.usuario || '').toLowerCase() : ''; },
   pode(nome) { return !!(typeof App !== 'undefined' && App.sessao && (App.sessao.sistemas || []).indexOf(this.SIS[nome]) >= 0); },
@@ -166,13 +167,13 @@ const Telas = {
     const u = this.quem(); if (!u || !this.pode(nome)) return null;
     try {
       const x = await Promise.race([Local._tx('readonly', st => st.get('tela:' + nome)), new Promise(r => setTimeout(() => r(null), 1500))]);
-      return x && x.d && x.u === u && this.quem() === u && x.v === Online.VERSAO && Date.now() - x.em < 7 * 864e5 ? { em: x.em, d: x.d } : null;
+      return x && x.d && x.u === u && this.quem() === u && x.f === this.FORMATO && Date.now() - x.em < 7 * 864e5 ? { em: x.em, d: x.d } : null;
     } catch (e) { return null; }
   },
   gravar(nome, d) {
     const u = this.quem(); if (!u || !this.pode(nome) || !d) return Promise.resolve();
     let txt; try { txt = JSON.parse(JSON.stringify(d)); } catch (e) { return Promise.resolve(); }      // retrato do momento: o que mudar depois na tela não entra
-    return Local._tx('readwrite', st => st.put({ u, v: Online.VERSAO, em: Date.now(), d: txt }, 'tela:' + nome)).catch(() => {});
+    return Local._tx('readwrite', st => st.put({ u, f: this.FORMATO, em: Date.now(), d: txt }, 'tela:' + nome)).catch(() => {});
   },
   tirar(nomes) { return Local._tx('readwrite', st => { nomes.forEach(n => st.delete('tela:' + n)); }).catch(() => {}); },
   /** O servidor confirmou os acessos: o que a pessoa não pode mais abrir sai do aparelho. */

@@ -11,10 +11,13 @@ const Mei = {
     const s = App.sessao;
     return API.chamar('meiCarregar', ano ? { ano } : {}, { mudo: !!this.d }).then(r => {
       if (App.sessao !== s) throw new Error('A conta mudou.');
-      this.d = r; this.copia = null; this.t = Date.now(); this.guardar(); this.ano = r.ano; this.LIMITE = r.limite || this.LIMITE; this.ALERTA = r.alerta || this.ALERTA;
-      if (!r.agregados.some(a => a.id === this.agId)) this.agId = r.agregados.length ? r.agregados[0].id : null;
-      return r;
+      return this.receber(r);
     });
+  },
+  receber(r) {
+    this.d = r; this.copia = null; this.t = Date.now(); this.guardar(); this.ano = r.ano; this.LIMITE = r.limite || this.LIMITE; this.ALERTA = r.alerta || this.ALERTA;
+    if (!r.agregados.some(a => a.id === this.agId)) this.agId = r.agregados.length ? r.agregados[0].id : null;
+    return r;
   },
   /** Guarda no aparelho o ano aberto (o que a tela mostra ao abrir). */
   guardar() { const d = this.d; if (d && !this.copia && !d.vazio && d.ano === d.aberto) Telas.gravar('mei', d); },
@@ -34,10 +37,10 @@ const Mei = {
 
   // ---------- tela ----------
   tela(aba) {
-    this.aba = aba || this.aba;
+    this.aba = aba || this.aba; this.adiantarOrdem();
     this.raiz = h('div', { class: 'mei' });
     const velho = this.d && Date.now() - this.t > 60000, raiz = this.raiz;
-    if (this.d && !this.copia) { this.render(); if (velho) this.carregar(this.ano).then(() => { if (this.raiz === raiz && raiz.isConnected && !this.ocupado()) this.render(); }).catch(() => {}); return raiz; }
+    if (this.d && !this.copia) { this.render(); if (velho) this.carregar(this.ano).then(() => { if (this.raiz === raiz && raiz.isConnected && !this.ocupado()) this.repintar(); }).catch(() => {}); return raiz; }
     if (this.d) this.render(); else raiz.append(h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' }));
     this.abrir(); return raiz;
   },
@@ -52,7 +55,7 @@ const Mei = {
       if (!c.d.agregados.some(a => a.id === this.agId)) this.agId = c.d.agregados.length ? c.d.agregados[0].id : null;
       this.render();
     });
-    ini.then(() => { this._ini = null; this.render(); }).catch(async e => {
+    ini.then(() => { this._ini = null; this.repintar(); }).catch(async e => {
       await lida;      // sem internet o erro vem antes da cópia: espera por ela
       if (this._ini !== ini || App.sessao !== s) return; this._ini = null;
       if (this.copia && Telas.semRede(e)) { this._erro = e.message; this.render(); return; }
@@ -61,17 +64,29 @@ const Mei = {
   /** Ordem de compra (PDF): o arquivo dela só é baixado na primeira vez que a aba abre. */
   telaOrdem() {
     if (typeof MeiOrdem !== 'undefined') return MeiOrdem.tela();
-    const raiz = h('div', { class: 'mei' }, h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' })), el = document.createElement('script');
-    el.src = 'js/mei-ordem.js?v=' + Online.VERSAO;
-    el.onload = () => { if (raiz.isConnected) raiz.replaceWith(MeiOrdem.tela()); };
-    el.onerror = () => { el.remove(); limpar(raiz).append(h('div', { class: 'mei-box' }, h('p', { text: 'Não carregou. Confira a internet.' }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); };
-    document.head.appendChild(el);
+    const raiz = h('div', { class: 'mei' }, h('div', { class: 'mei-box mei-carregando', text: 'Carregando…' }));
+    this.baixarOrdem().then(() => { if (raiz.isConnected) raiz.replaceWith(MeiOrdem.tela()); }, () => { limpar(raiz).append(h('div', { class: 'mei-box' }, h('p', { text: 'Não carregou. Confira a internet.' }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Tentar de novo', onclick: () => App.abrirAba(App.aba) }))); });
     return raiz;
   },
   /** A pessoa está digitando num campo da tabela: não redesenha por baixo dela. */
   ocupado() { const a = document.activeElement; return !!(a && this.raiz && this.raiz.contains(a) && a.tagName === 'INPUT') || !!$('.overlay.show'); },
+  /** Chegaram dados novos. Se a pessoa está com uma lista (ano ou agregado) aberta, espera ela escolher ou sair: redesenhar por baixo fechava a lista na cara dela. */
+  repintar() {
+    const a = document.activeElement; if (!(a && a.tagName === 'SELECT' && this.raiz.contains(a))) return this.render();
+    if (this._espera === a) return; this._espera = a;
+    a.addEventListener('blur', () => { if (this._espera !== a) return; this._espera = null; if (this.raiz.contains(a)) setTimeout(() => { if (this.raiz.contains(a)) this.render(); }, 0); }, { once: true });
+  },
+  /** Com o MEI aberto, a Ordem de compra já vem por trás (só na memória): a aba abre na hora. */
+  adiantarOrdem() {
+    if (this._adiantou) return; this._adiantou = true;
+    setTimeout(() => { const s = App.sessao; if (!s) return; this.baixarOrdem().then(() => { if (App.sessao === s && !MeiOrdem.d) return MeiOrdem.carregar(true); }).catch(() => { this._adiantou = false; }); }, 1200);
+  },
+  baixarOrdem() {
+    if (typeof MeiOrdem !== 'undefined') return Promise.resolve();
+    return this._arqOrdem || (this._arqOrdem = new Promise((ok, ruim) => { const el = document.createElement('script'); el.src = 'js/mei-ordem.js?v=' + Online.VERSAO; el.onload = ok; el.onerror = () => { el.remove(); this._arqOrdem = null; ruim(new Error('Não carregou. Confira a internet.')); }; document.head.appendChild(el); }));
+  },
   render() {
-    const r = limpar(this.raiz), d = this.d;
+    this._espera = null; const r = limpar(this.raiz), d = this.d;
     if (d.vazio) { r.append(this.telaVazia()); return; }
     r.append(this.cabecalho());
     if (this.aba === 'resumo') r.append(this.telaResumo()); else r.append(this.telaDetalhes());
@@ -236,7 +251,7 @@ const Mei = {
       h('p', { class: 'hint', text: 'O backup só pode ser importado uma vez. Depois disso tudo salva sozinho.' }),
       msg, h('div', { class: 'actions-group' }, bt, this.editavel ? h('button', { class: 'btn-action btn-purple', type: 'button', onclick: () => this.novoAgregado() }, '➕ Começar do zero (Novo Agregado)') : null), inp);
   },
-  reiniciar() { this.d = null; this.copia = null; this._ini = null; this._erro = ''; this.agId = null; if (typeof MeiOrdem !== 'undefined') MeiOrdem.reiniciar(); }
+  reiniciar() { this.d = null; this.copia = null; this._ini = null; this._erro = ''; this.agId = null; this._espera = null; this._adiantou = false; if (typeof MeiOrdem !== 'undefined') MeiOrdem.reiniciar(); }
 };
 
 /* Painel: aviso de agregado perto do teto do MEI (a partir de R$ 230 mil no ano aberto). Carrega sob demanda, em segundo plano. */
@@ -245,8 +260,12 @@ const MeiPainel = {
   garantir() {
     if (!(App.sessao && (App.sessao.sistemas || []).indexOf('mei') >= 0) || this.estado) return;
     this.estado = 'carregando';
-    API.chamar('meiAlertas', {}, { fundo: true }).then(r => {
-      const l = r.lista || [], exc = l.filter(x => x.excedido).length;
+    const S = App.sessao, d0 = Mei.d && !Mei.copia && Mei.d.ano === Mei.d.aberto ? Mei.d : null;
+    (d0 ? Promise.resolve(d0) : API.chamar('meiCarregar', {}, { fundo: true })).then(c => {
+      if (App.sessao !== S) return; if (!d0 && !Mei.d && !Mei._ini) Mei.receber(c);
+      const lim = c.limite || Mei.LIMITE, tot = {}; if (c.ano === c.aberto) c.valores.forEach(v => { tot[v.agregadoId] = Mei.r2((tot[v.agregadoId] || 0) + (Number(v.valor) || 0)); });
+      const r = { ano: c.aberto, lista: c.agregados.filter(a => tot[a.id] >= (c.alerta || Mei.ALERTA)).map(a => ({ id: a.id, nome: a.nome, total: tot[a.id], excedido: tot[a.id] > lim })).sort((a, b) => b.total - a.total) };
+      const l = r.lista, exc = l.filter(x => x.excedido).length;
       this.item = l.length ? {
         nivel: exc ? 'bad' : 'warn', sis: 'mei', ic: '🚛', origem: 'Controle MEI', ordem: 4, k: 'mei:teto:' + r.ano, ids: [].concat(...l.map(x => x.excedido ? [String(x.id), x.id + '!'] : [String(x.id)])),
         t: l.length + (l.length > 1 ? ' agregados perto do teto do MEI' : ' agregado perto do teto do MEI') + (exc ? ' (' + exc + (exc > 1 ? ' excederam)' : ' excedeu)') : ''),

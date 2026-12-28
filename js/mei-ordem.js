@@ -5,8 +5,11 @@ const MeiOrdem = {
   d: null, raiz: null, agId: '', per: '', rasc: {}, hist: null, verTudo: false,
   CAMPOS: [['razao', 'Nome que sai na nota', 52, 'Ex.: JOÃO DA SILVA - M.E.I'], ['cnpj', 'CNPJ', 18], ['ie', 'Inscrição estadual', 25], ['endereco', 'Rua e número', 48], ['bairro', 'Bairro', 40], ['cep', 'CEP', 10], ['cidade', 'Cidade/UF', 32, 'Ex.: IBIRITÉ/MG'], ['fone', 'Telefone', 25], ['placa', 'Placa do veículo', 8]],
   br: iso => String(iso || '').split('-').reverse().join('/'),
-  carregar() { return API.chamar('meiOrdemDados', {}, { mudo: !!this.d }).then(r => { this.d = r; if (!r.periodos.some(p => p.de === this.per)) this.per = r.atual; return r; }); },
-  reiniciar() { this.d = null; this.agId = ''; this.per = ''; this.rasc = {}; this.hist = null; this.verTudo = false; },
+  carregar(mudo) {
+    if (this._car) return this._car; const s = App.sessao;
+    return this._car = API.chamar('meiOrdemDados', {}, { mudo: !!mudo || !!this.d }).then(r => { if (App.sessao !== s) throw new Error('A conta mudou.'); this.d = r; if (!r.periodos.some(p => p.de === this.per)) this.per = r.atual; return r; }).finally(() => { this._car = null; });
+  },
+  reiniciar() { this._car = null; this.d = null; this.agId = ''; this.per = ''; this.rasc = {}; this.hist = null; this.verTudo = false; },
   feita(id) { return !!(this.hist && this.hist.some(o => o.agregadoId === id && o.de === this.per)); },
 
   // ---------- tela ----------
@@ -59,6 +62,7 @@ const MeiOrdem = {
     limpar(pronto); mensagem(msg, '');
     if (!o.numero) return erro('Digite o número da ordem de compra.', 'numero');
     if (!/^20\d\d-\d\d-\d\d$/.test(o.emissao)) return erro('Confira a data de emissão.', 'emissao');
+    if (o.emissao < this.periodo.de) return erro('A emissão está antes da quinzena. Confira o mês e o ano.', 'emissao');
     if (!o.entregas) return erro('Digite o total de entregas.', 'entregas');
     if (!(o.valor > 0 && o.valor < 10000000)) return erro('Confira o preço total.', 'valor');
     const p = this.periodo, arq = this.arquivo(ag, o, p);
@@ -84,10 +88,27 @@ const MeiOrdem = {
   // ---------- histórico (6 meses) ----------
   /** Guarda por trás, sem segurar o PDF. Se falhar, avisa e deixa tentar de novo. */
   guardar(dados, onde) {
-    return API.chamar('meiOrdemGuardar', dados, { mudo: true }).then(r => { if (this.hist) this.hist = [r.ordem].concat(this.hist.filter(x => x.id !== r.ordem.id)); this.pintarHist(); }).catch(e => {
+    return API.chamar('meiOrdemGuardar', dados, { mudo: true }).then(r => { if (this.hist) this.hist = [r.ordem].concat(this.hist.filter(x => x.id !== r.ordem.id)); this.pintarHist(); this.naVisao(r, dados, onde); }).catch(e => {
       const b = h('button', { class: 'btn-action btn-orange', type: 'button', text: 'Guardar no histórico', onclick: () => { b.remove(); this.guardar(dados, onde); } });
       if (onde.isConnected && onde.lastChild) onde.lastChild.append(b); toast('O PDF saiu, mas não ficou no histórico: ' + e.message, true);
     });
+  },
+  /** O servidor já levou o valor para a quinzena na Visão Detalhada. Aqui: mostra o que aconteceu, ou pergunta se lá havia outro valor. */
+  naVisao(r, dados, onde) {
+    const v = r.visao; if (!v) return; const q = this.br(dados.de).slice(0, 5) + ' a ' + this.br(dados.ate), nome = r.ordem.ag.nome;
+    if (v.situacao === 'conflito') return this.perguntar(v, dados, onde, q, nome);
+    if (v.situacao === 'preenchido' || v.situacao === 'igual') {
+      const M = Mei.d; if (M && !Mei.copia && M.ano === v.ano) { const x = Mei.valor(dados.agregadoId, v.n); if (x) x.valor = v.valor; else M.valores.push({ agregadoId: dados.agregadoId, n: v.n, cte: '', valor: v.valor }); Mei.guardar(); }
+      MeiPainel.reiniciar();
+    }
+    const T = { preenchido: '✅ Visão Detalhada preenchida: ' + q + ' = ' + Mei.moeda(v.valor) + '.' + (v.aberto ? (v.temCte ? '' : ' Falta só o CTE/NF.') : ' Essa quinzena é do ano ' + v.ano + ': aparece quando ele for aberto.'), igual: '✅ A Visão Detalhada já está com ' + Mei.moeda(v.valor) + ' em ' + q + '.', mantido: 'A Visão Detalhada ficou com ' + Mei.moeda(v.valor) + ' em ' + q + '.', encerrado: '⚠️ O ano ' + v.ano + ' está encerrado: a Visão Detalhada não mudou.' }[v.situacao];
+    if (!T) return; const a = $('.mo-visao', onde); if (a) a.remove(); if (onde.isConnected && onde.firstChild) onde.append(h('p', { class: 'mo-visao', role: 'status', text: T })); else toast(T);
+  },
+  perguntar(v, dados, onde, q, nome) {
+    const ir = modo => { m.fechar(); this.guardar(Object.assign({}, dados, { modo, visto: v.atual }), onde); };
+    const m = abrirModal('Essa quinzena já tem valor', h('div', { class: 'mei-modal' },
+      h('p', {}, h('b', { text: nome }), ', ' + q + ':'), h('p', {}, 'Na Visão Detalhada está ', h('b', { text: Mei.moeda(v.atual) }), '. A ordem ' + dados.numero + ' é de ', h('b', { text: Mei.moeda(dados.valor) }), '.'),
+      h('div', { class: 'modal-buttons mo-escolha' }, h('button', { class: 'btn-action', type: 'button', text: 'Trocar por ' + Mei.moeda(dados.valor), onclick: () => ir('trocar') }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Somar: ' + Mei.moeda(v.soma), onclick: () => ir('somar') }), h('button', { class: 'btn-action btn-orange', type: 'button', text: 'Deixar ' + Mei.moeda(v.atual), onclick: () => ir('deixar') }))), { centro: true });
   },
   carregarHist() {
     if (this._vindo) return; this._vindo = true; this._erroHist = '';
@@ -101,7 +122,8 @@ const MeiOrdem = {
       else { c.append(h('p', { text: 'Carregando…' })); this.carregarHist(); }
       return;
     }
-    const sel = $('#moAgregado', this.raiz); if (sel) Array.from(sel.options).forEach(op => { const a = this.d.agregados.find(x => x.id === op.value); if (a) op.textContent = this.rotulo(a); });
+    const sel = $('#moAgregado', this.raiz), rot = () => Array.from(sel.options).forEach(op => { const a = this.d.agregados.find(x => x.id === op.value), t = a && this.rotulo(a); if (a && op.textContent !== t) op.textContent = t; });
+    if (sel) { if (document.activeElement === sel) sel.addEventListener('blur', rot, { once: true }); else rot(); }      // com a lista aberta, os ✓ esperam: mexer nela por baixo embaralhava as opções
     const l = this.hist.filter(o => !ag || o.agregadoId === ag.id), mostra = this.verTudo ? l : l.slice(0, 20);
     if (!l.length) { c.append(h('p', { text: 'Nenhuma ordem gerada ainda.' })); return; }
     c.append(h('ul', {}, ...mostra.map(o => {

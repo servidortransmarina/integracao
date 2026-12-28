@@ -1559,6 +1559,7 @@ button.av-card{display:block;width:100%;text-align:left;font:inherit;color:inher
 .mei .control-panel{display:flex;gap:12px 18px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:#fff;border-radius:12px;box-shadow:0 4px 15px rgba(0,0,0,.06);padding:12px 16px;margin-bottom:12px}
 .mei .mei-titulo h1{margin:0;color:#1a365d;font-size:19px;line-height:1.2}
 .mei .subtitle{color:#4a5568;font-size:12.5px;margin-top:2px}
+.mo-visao{margin:10px 0 0;font-size:14px;font-weight:600;color:#22543d}.overlay .mei-modal .mo-escolha{flex-wrap:wrap}
 .mei .mei-filtros{display:flex;gap:10px 16px;flex-wrap:wrap;flex:1;min-width:260px}
 .mei .agregado-select-container{display:flex;gap:8px;align-items:center;flex:1;min-width:220px;margin:0}
 .mei .agregado-select-container.mei-ano{flex:0 0 auto;min-width:0}
