@@ -18,6 +18,7 @@ function h(tag, attrs, ...filhos) {
 }
 function limpar(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
 /* Fundo do item selecionado que DESLIZA de um sistema para o outro (barra da esquerda e barra de baixo).
+   Nas abas do topo é só a linha que corre, e só entre abas do mesmo sistema.
    As barras são refeitas a cada troca; o fundo é o único que fica, por isso o movimento não é cortado no meio. */
 const Desliza = {
   /** Esvazia a barra sem tirar o fundo. */
@@ -30,22 +31,24 @@ const Desliza = {
     return el;
   },
   /** Leva o fundo até o item ativo. Só anima quando mudou de item; o resto é só acertar o lugar. */
-  por(el) {
+  por(el, grupo) {
     const f = el._fundo, at = el.querySelector('.active'); if (!f) return;
+    if (grupo !== undefined && grupo !== el._grupo) { el._grupo = grupo; el._alvo = null; if (el._anda) { el._anda.cancel(); el._anda = null; } }      // outro conjunto de abas: aparece direto no lugar
     if (!at || !at.offsetWidth) { f.style.opacity = 0; el._alvo = null; return; }
     const folga = el.id === 'bottombar' ? 4 : 0, alvo = at.dataset.aba, mudou = !!el._alvo && el._alvo !== alvo, antes = mudou ? f.getBoundingClientRect() : null;
     const g = { left: at.offsetLeft + folga, top: at.offsetTop + folga, width: at.offsetWidth - 2 * folga, height: at.offsetHeight - 2 * folga };
+    if (el.id === 'subTabs') { const c = getComputedStyle(at), emCima = parseFloat(c.borderTopWidth) || 0, lin = emCima || parseFloat(c.borderBottomWidth) || 3; if (!emCima) g.top += g.height - lin; g.height = lin; }      // linha embaixo (PC) ou em cima (celular)
     for (const k in g) f.style[k] = g[k] + 'px';
     f.style.opacity = 1; el._alvo = alvo;
     if (!mudou || !f.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (el._anda) el._anda.cancel();      // clicou em outro no meio do caminho: sai de onde estava
     const b = f.getBoundingClientRect(), dx = antes.left + antes.width / 2 - b.left - b.width / 2, dy = antes.top + antes.height / 2 - b.top - b.height / 2;
-    const vert = Math.abs(dy) >= Math.abs(dx), d = vert ? dy : dx, tam = vert ? b.height : b.width; if (Math.abs(d) < 2) return;
-    const passa = -Math.sign(d) * Math.min(5, Math.abs(d) * .08), estica = 1 + Math.min(.8, Math.abs(d) / tam * .22);
+    const linha = el.id === 'subTabs', vert = !linha && Math.abs(dy) >= Math.abs(dx), d = vert ? dy : dx, tam = vert ? b.height : b.width; if (Math.abs(d) < 2) return;
+    const passa = -Math.sign(d) * Math.min(5, Math.abs(d) * .08), r = (vert ? antes.height : antes.width) / tam, estica = (r + 1) / 2 + Math.min(.8, Math.abs(d) / tam * .22);      // r: as abas têm larguras diferentes
     const t = (p, longo, fino) => 'translate(' + (vert ? '0,' + p + 'px' : p + 'px,0') + ') scale(' + (vert ? fino + ',' + longo : longo + ',' + fino) + ')';
     // arranca esticando, passa um pouquinho do ponto e assenta
-    el._anda = f.animate([{ transform: t(d, 1, 1), easing: 'cubic-bezier(.5,0,.8,.6)' }, { transform: t(d * .45, estica, .95), offset: .38, easing: 'cubic-bezier(.2,.5,.4,1)' },
-      { transform: t(passa, .95, 1.01), offset: .76, easing: 'ease-in-out' }, { transform: t(0, 1, 1) }], { duration: 380 + Math.min(140, Math.abs(d) * .4) });
+    el._anda = f.animate([{ transform: t(d, r, 1), easing: 'cubic-bezier(.5,0,.8,.6)' }, { transform: t(d * .45, estica, linha ? 1 : .95), offset: .38, easing: 'cubic-bezier(.2,.5,.4,1)' },
+      { transform: t(passa, .95, linha ? 1 : 1.01), offset: .76, easing: 'ease-in-out' }, { transform: t(0, 1, 1) }], { duration: 380 + Math.min(140, Math.abs(d) * .4) });
   }
 };
 function limpar_(el, menos) { Array.from(el.childNodes).forEach(n => { if (n !== menos) el.removeChild(n); }); }

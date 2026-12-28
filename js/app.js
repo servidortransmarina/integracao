@@ -22,7 +22,7 @@ const ABAS = [
   { id: 'defeito', sis: 'fleet', nome: 'Defeito no caminhão', curto: 'Defeito', ic: '🛠️', perfis: ['motorista'], hub: () => Motorista.defeito() },
   { id: 'manutmot', sis: 'fleet', nome: 'Lançar manutenção', curto: 'Manutenção', ic: '🔧', perfis: ['motorista'], hub: () => Motorista.manutencao() },
   { id: 'historico', sis: 'fleet', nome: 'Histórico', curto: 'Histórico', ic: '🗂️', perfis: ['motorista'], hub: () => Motorista.historico() },
-  { id: 'escala', sis: 'fleet', nome: 'Escalas', curto: 'Escalas', ic: '📅', perfis: ['motorista'], hub: () => Motorista.escala() },
+  { id: 'escala', sis: 'escalas', nome: 'Escalas', curto: 'Escalas', ic: '📅', perfis: ['motorista'], hub: () => Motorista.escala() },
   { id: 'ocorrencias', sis: 'fleet', nome: 'Ocorrências', curto: 'Ocorrências', ic: '⚠️', perfis: GESTAO_P, hub: () => Motorista.gestaoOcorrencias() },
   { id: 'fleet-defeitos', sis: 'fleet', nome: 'Defeitos relatados', curto: 'Defeitos', ic: '🛠️', perfis: GESTAO_P, hub: () => Motorista.gestaoOcorrencias('relato'), contador: () => ((App.dados && App.dados.ocorrencias) || []).filter(o => o.origem === 'relato' && (o.status === 'ABERTA' || o.status === 'EM_ANDAMENTO')).length },
   { id: 'fleet-abast', sis: 'fleet', nome: 'Abastecimentos', curto: 'Abastecimentos', ic: '⛽', perfis: GESTAO_P, hub: () => Motorista.gestaoLanc('abast') },
@@ -177,7 +177,7 @@ const App = {
     const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     const v = '?v=' + Online.VERSAO, sis = this.sistemasDoPerfil().map(x => x.id), lista = [];
     if (sis.indexOf('ponto') >= 0) lista.push('ponto/index.html', 'ponto/ponto.css' + v, 'ponto/cartas.js' + v, 'ponto/ponto.js' + v);
-    if (sis.indexOf('escalas') >= 0) lista.push('escalas/index.html', 'escalas/escalas.css' + v, 'escalas/escalas.js' + v);
+    if (sis.indexOf('escalas') >= 0 && this.sessao.perfil !== 'motorista') lista.push('escalas/index.html', 'escalas/escalas.css' + v, 'escalas/escalas.js' + v);
     if (sis.indexOf('financeiro') >= 0) lista.push('financeiro/rota.html', 'financeiro/rota.css' + v, 'financeiro/rota.js' + v, 'financeiro/loja.html', 'financeiro/loja.css' + v, 'financeiro/loja.js' + v);
     if (!lista.length) return;
     const vai = () => { let i = 0; const um = () => { if (i >= lista.length || !this.sessao) return; fetch(lista[i++], { credentials: 'same-origin' }).catch(() => {}).finally(() => setTimeout(um, 150)); }; um(); };
@@ -290,7 +290,8 @@ const App = {
 
   abasDoPerfil() { const sis = this.sistemasDoPerfil().map(x => x.id), pp = this.sessao.pontoPerfil || ''; return ABAS.filter(a => a.perfis.indexOf(this.sessao.perfil) >= 0 && (a.sis === 'painel' || sis.indexOf(a.sis) >= 0) && (!a.visivel || a.visivel()) && (!a.ponto || (pp && (a.pontoPerfis || ['adm', 'encarregado']).indexOf(pp) >= 0))); },
   abaValida(id) { if (id === 'alertas') id = 'ordens'; const a = this.abasDoPerfil().find(x => x.id === id); return a ? id : 'inicio'; },
-  sistemasDoPerfil() { const v = this.sessao.sistemas || []; return SISTEMAS.filter(x => v.indexOf(x.chave) >= 0); },
+  /** O motorista vê a escala dele (só consulta) num botão próprio, fora do Fleet: quem tem o Fleet tem o Escalas. */
+  sistemasDoPerfil() { const v0 = this.sessao.sistemas || [], v = this.sessao.perfil === 'motorista' && v0.indexOf('fleet') >= 0 && v0.indexOf('escalas') < 0 ? v0.concat('escalas') : v0; return SISTEMAS.filter(x => v.indexOf(x.chave) >= 0); },
   abaAtual() { return ABAS.find(x => x.id === this.aba); },
 
   /* ---- usuário / menu ---- */
@@ -351,14 +352,15 @@ const App = {
     if (breve.length) lado.append(h('div', { class: 'side-sec', text: 'Em breve' }), ...breve.map(x => item(x.id, x.ic, x.nome, false, true, 0)));
 
     // abas do sistema aberto (topo, PC)
-    const rolagem = $('#subTabs').scrollLeft, topo = limpar($('#subTabs')), abasSis = this.abasDoPerfil().filter(a => a.sis === sisAtual && sisAtual !== 'painel');
+    const rolagem = $('#subTabs').scrollLeft, topo = Desliza.limpar($('#subTabs')), abasSis = this.abasDoPerfil().filter(a => a.sis === sisAtual && sisAtual !== 'painel');
     topo.hidden = !abasSis.length; $('.hub-bar').hidden = topo.hidden;
     abasSis.forEach(a => { const n = this.badge(a); topo.append(h('button', { type: 'button', class: 'subtab' + (a.id === this.aba ? ' active' : ''), 'aria-current': a.id === this.aba ? 'page' : null, dataset: { aba: a.id }, onclick: () => this.tocarAba(a.id) }, a.ic ? h('span', { class: 'st-ic' }, icone(a.ic)) : null, a.nome, n ? h('span', { class: 'n', text: String(n) }) : null)); });
 
     // a faixa de abas é refeita a cada troca: mantém onde a pessoa tinha deslizado e garante a aba ativa à vista (senão "pula" para o começo)
     topo.scrollLeft = rolagem;
-    { const at = $('.subtab.active', topo); if (at && topo.scrollWidth > topo.clientWidth) { const e0 = at.offsetLeft - topo.offsetLeft, d0 = e0 + at.offsetWidth;
+    { const at = $('.subtab.active', topo); if (at && topo.scrollWidth > topo.clientWidth) { const e0 = at.offsetLeft, d0 = e0 + at.offsetWidth;
       if (e0 < topo.scrollLeft) topo.scrollLeft = Math.max(0, e0 - 24); else if (d0 > topo.scrollLeft + topo.clientWidth) topo.scrollLeft = d0 - topo.clientWidth + 24; } }
+    Desliza.por(topo, sisAtual);
     // barra inferior (celular): Painel + um botão por sistema ativo + Mais. As abas do sistema aparecem numa faixa no topo.
     const barra = Desliza.limpar($('#bottombar'));
     // Os botões do meio são os atalhos que a pessoa escolheu (sistemas ou telas); sem escolha, um por sistema.
@@ -476,7 +478,7 @@ const App = {
   abrirMais() {
     const S = this.sessao, caixa = h('div'), m = abrirModal('Menu', caixa), item = (ic, texto, fn, extra) => h('button', { class: 'mais-item', type: 'button', disabled: fn ? null : true, onclick: fn ? () => { m.fechar(); fn(); } : null }, h('span', { class: 'ic', text: ic }), h('span', { class: 'tx', text: texto }), extra || null);
     caixa.append(h('div', { class: 'side-sec', text: 'Sistemas' }));
-    const abas = this.abasDoPerfil();                                     // sistema sem nenhuma tela para esta pessoa não aparece (ex.: Escalas para o motorista, que vê a escala dentro do Fleet)
+    const abas = this.abasDoPerfil();                                     // sistema sem nenhuma tela para esta pessoa não aparece
     this.sistemasDoPerfil().filter(x => x.futuro || abas.some(a => a.sis === x.id)).forEach(x => caixa.append(item(x.ic, x.nome, x.futuro ? null : () => this.abrirSistema(x.id), x.futuro ? h('small', { text: 'em breve' }) : null)));
     caixa.append(h('div', { class: 'side-sec', text: 'Minha conta' }), item('✏️', 'Editar perfil', () => Perfil.abrir()), item('⭐', 'Atalhos da barra de baixo', () => this.configAtalhos()));
     if (S.perfil === 'master') {
@@ -615,7 +617,7 @@ Uso.olhar(document); document.addEventListener('load', e => { if (e.target && e.
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '158',
+  VERSAO: '159',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
