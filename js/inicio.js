@@ -10,7 +10,7 @@ const Inicio = {
   ocultos() { try { return JSON.parse(localStorage.getItem(this.chaveOcultos()) || '{}'); } catch (e) { return {}; } },
   salvarOcultos(o) { try { localStorage.setItem(this.chaveOcultos(), JSON.stringify(o)); } catch (e) {} },
   /** dias = número (adiar) ou 0 (ocultar até o assunto mudar) */
-  ocultar(it, dias) { const o = this.ocultos(); if (it.kv) delete o[it.kv]; o[it.k] = { ate: dias ? Date.now() + dias * 864e5 : 0, sig: it.t, ids: it.ids, qt: it.qt }; this.salvarOcultos(o); App.abrirAba('inicio'); },
+  ocultar(it, dias) { const o = this.ocultos(); if (it.kv && !it.kn) delete o[it.kv]; o[it.k] = { ate: dias ? Date.now() + dias * 864e5 : 0, sig: it.t, ids: it.ids, qt: it.qt }; this.salvarOcultos(o); App.abrirAba('inicio'); },
   mostrar(it) { const o = this.ocultos(); delete o[it.k]; if (it.kv) delete o[it.kv]; this.salvarOcultos(o); App.abrirAba('inicio'); },
   /** Silenciado "até mudar a situação": volta só se aparecer algo que não existia quando a pessoa silenciou (resolver uma parte não conta). */
   estaOculto(it) {
@@ -48,7 +48,7 @@ const Inicio = {
     keys.forEach(g => { if (ult - m.s[g][1] > 3 * 864e5) delete m.s[g]; });
     if (keys.length > 2000) keys.sort((a, b) => m.s[a][1] - m.s[b][1]).slice(0, keys.length - 2000).forEach(g => { delete m.s[g]; });
     todos.forEach(it => {
-      const gs = it.ids ? it.ids.map(i => it.k + '#' + i) : [it.qt != null ? it.k + '#qt' : this.sig(it)], juntos = it.ids || it.qt != null;
+      const gs = it.ids ? it.ids.map(i => (it.kn || it.k) + '#' + i) : [it.qt != null ? it.k + '#qt' : this.sig(it)], juntos = it.ids || it.qt != null;
       const antigo = juntos && !gs.some(g => m.s[g]) ? m.s[(it.kv || it.k) + '|' + it.t] : null;      // já visto quando o aviso era guardado pelo texto
       let novo = false;
       gs.forEach(g => { const ja = m.s[g] || antigo, mais = ja && it.qt != null && ja[2] != null && it.qt > ja[2], v = primeira ? 0 : ja && !mais ? ja[0] : m.v; m.s[g] = it.qt != null ? [v, agora, it.qt] : [v, agora]; if (v === m.v) novo = true; });
@@ -57,15 +57,26 @@ const Inicio = {
     try { localStorage.setItem(ch, JSON.stringify(m)); } catch (e) {}
     return novos;      // 1ª vez neste aparelho: nada é "novo" (senão tudo apareceria como novidade)
   },
+  CK_JUNTAR: 3,      // a partir de quantos checklists pendentes o Painel mostra uma linha só
+  avisoDoCk(n) { return n.refTipo === 'checklist' && /^PERFIL:(ADMIN|MASTER)$/i.test(String(n.destino || '')); },
   sig(it) { return (it.k || '') + '|' + it.t; },
   itens() {
-    const S = App.sessao, d = App.dados || {}, lista = [];
+    const S = App.sessao, d = App.dados || {}, lista = [], avs = this.avisos(), noCk = {};
     const add = (o) => lista.push(o);
     if (S.perfil === 'master' && Usuarios.pendentes) add({ nivel: 'bad', sis: 'portal', ic: '👤', t: Usuarios.pendentes + (Usuarios.pendentes > 1 ? ' usuários aguardando acesso' : ' usuário aguardando acesso'), k: 'pt:usuarios', p: 'Cadastros novos esperam a sua aprovação.', origem: 'Cadastros', qt: Usuarios.pendentes, acao: () => Usuarios.abrir(), ordem: 0, k: 'usuarios' });
     if (S.perfil === 'master' && d.pendenciasPlaca) add({ nivel: 'bad', sis: 'frota', ic: '🧾', t: d.pendenciasPlaca + (d.pendenciasPlaca > 1 ? ' cupons com placa não identificada' : ' cupom com placa não identificada'), k: 'pt:cupons', p: 'O posto leu uma placa que não existe na frota. Escolha a certa.', origem: 'Manutenção', qt: Number(d.pendenciasPlaca) || 0, acao: () => Pendencias.abrir(), ordem: 0, k: 'pendplaca' });
     if (S.perfil === 'master' && (d.problemas || []).length) { const ps = d.problemas, u = ps[ps.length - 1]; const na = ps.filter(x => String(x.status).toUpperCase() !== 'EM ANDAMENTO').length; add({ nivel: na ? 'warn' : 'info', sis: 'portal', ic: '💻', t: ps.length + (ps.length > 1 ? ' erros do sistema relatados' : ' erro do sistema relatado') + (ps.length - na ? ' (' + (ps.length - na) + ' em andamento)' : ''), p: nomeBonito(u.nome) + ': ' + String(u.descricao).slice(0, 100), origem: 'Relatos', quando: u.criadoEm, acao: () => Ajuda.problemas(), k: 'pr:problemas', ids: ps.map(x => String(x.id)), ordem: 3 }); }
     if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) (d.resgates || []).filter(r => String(r.status).toUpperCase() === 'PENDENTE').forEach(r => { const m = (d.motoristas || []).find(x => String(x.id) === String(r.motoristaId)); add({ nivel: 'warn', sis: 'fleet', ic: '🎁', origem: 'Fleet', ordem: 2, k: 'rg:' + r.id, t: nomeBonito(m ? m.nome : 'Motorista') + ' quer resgatar uma folga', p: r.pontos + ' pontos — aguardando a sua decisão.', quando: r.dataHora, acao: () => Pontos.decidir(r) }); });
-    if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) { const np = (d.checklists || []).filter(c => c.aprovacao === 'PENDENTE'); if (np.length) add({ nivel: 'warn', sis: 'frota', ic: '✅', t: np.length + (np.length > 1 ? ' checklists aguardando aprovação' : ' checklist aguardando aprovação'), p: 'Os pontos do motorista só entram quando você aprova.', origem: 'Checklist', quando: Date.now(), ordem: 2, k: 'ck:pendentes', ids: np.map(c => String(c.id)), acao: () => { if (np.length !== 1 || !this.abrirChecklist(np[0].id)) App.abrirAba('checklists'); } }); }
+    if (['master', 'admin'].indexOf(S.perfil) >= 0 && (S.sistemas || []).indexOf('fleet') >= 0) {
+      // até 2 checklists: uma linha para cada; a partir de 3: uma linha só. O aviso que o servidor manda de cada um não aparece à parte (seria repetido).
+      const np = (d.checklists || []).filter(c => c.aprovacao === 'PENDENTE'), base = { nivel: 'warn', sis: 'frota', ic: '✅', origem: 'Checklist', ordem: 2 };
+      np.forEach(c => { noCk[String(c.id)] = 1; });
+      if (np.length >= this.CK_JUNTAR) add(Object.assign({}, base, { t: np.length + ' checklists aguardando aprovação', p: 'Os pontos do motorista só entram quando você aprova.', quando: Date.now(), k: 'ck:pendentes', ids: np.map(c => String(c.id)), acao: () => App.abrirAba('checklists') }));
+      else np.forEach(c => { const id = String(c.id), n = avs.find(x => this.avisoDoCk(x) && String(x.refId) === id);
+        // kn/kv: a novidade e o silêncio são do checklist, estando ele sozinho ou no grupo (de 3 para 2 nada volta como novo)
+        add(Object.assign({}, base, { t: 'Checklist aguardando aprovação: ' + c.placa, p: n ? n.texto : 'Motorista: ' + Motorista.nomeMot(c.motoristaId), quando: n ? n.criadoEm : c.data ? c.data + 'T' + (c.hora || '00:00') : '', k: 'ck:' + id, kn: 'ck:pendentes', kv: 'ck:pendentes', soEstes: true, ids: [id],
+          acao: () => { if (n) this.marcarLido(n); if (!this.abrirChecklist(id)) App.abrirAba('checklists'); } })); });
+    }
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('manutencao') >= 0) { const g = {}; (d.ocorrencias || []).filter(o => String(o.status).toUpperCase() === 'ABERTA').forEach(o => { (g[o.placa] = g[o.placa] || []).push(o); });
       Object.keys(g).forEach(pl => { const n = g[pl].length; add({ nivel: g[pl].some(o => o.prioridade === 'ALTA') ? 'bad' : 'warn', sis: 'frota', ic: '📣', t: pl + ': ' + n + (n > 1 ? ' ocorrências do motorista' : ' ocorrência do motorista'), p: g[pl].slice(0, 3).map(o => o.item).join(', ') + (n > 3 ? ' e mais ' + (n - 3) : '') + '.', origem: 'Ocorrência', quando: Date.now(), ordem: 3, k: 'oc:' + pl, kv: 'oc:' + pl + ':' + n, ids: g[pl].map(o => String(o.id)), soEstes: true, acao: () => irParaVeiculo(pl) }); }); }
     if (S.pontoPerfil) { PontoPainel.garantir(); if (PontoPainel.item) add(Object.assign({}, PontoPainel.item)); }
@@ -73,7 +84,7 @@ const Inicio = {
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('almoxarifado') >= 0 && typeof Almox !== 'undefined' && Array.isArray(d.pecas)) {
       const bx = Almox.baixas(); if (bx.length) { const sem = bx.filter(p => Almox.situacao(p) === 'sem').length;
         add({ nivel: sem ? 'bad' : 'warn', sis: 'almox', ic: '📦', t: bx.length + (bx.length > 1 ? ' peças com estoque baixo' : ' peça com estoque baixo'), p: bx.slice(0, 4).map(p => p.nome + ': ' + Almox.num(Almox.qtd(p)) + ' ' + Almox.un(p)).join(' · ') + (bx.length > 4 ? '…' : ''), origem: 'Almoxarifado', quando: Date.now(), ordem: 2, k: 'almox:baixo', ids: bx.map(p => String(p.id)), acao: () => { Almox.filtro = 'baixo'; App.abrirAba('almox-estoque'); } }); } }
-    this.avisos().forEach(n => add({ nivel: 'info', sis: 'portal', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso', quando: n.criadoEm, ordem: 5, k: 'nt:' + (n.id || n.titulo), acao: () => this.abrirAviso(n) }));
+    avs.filter(n => !(this.avisoDoCk(n) && noCk[String(n.refId)])).forEach(n => add({ nivel: 'info', sis: 'portal', ic: this.icAviso(n), t: n.titulo, p: n.texto, origem: 'Aviso', quando: n.criadoEm, ordem: 5, k: 'nt:' + (n.id || n.titulo), acao: () => this.abrirAviso(n) }));
     if (S.perfil !== 'motorista' && (S.sistemas || []).indexOf('manutencao') >= 0) {      // só quem tem o sistema Manutenção vê os alertas dele
       const hoje = hojeLocal();
       db.veiculos.forEach(v => { const so = statusVeiculoOp(v.placa); if (so.st === 'DISPONIVEL') return;
