@@ -192,49 +192,41 @@ body.sem-scroll{overflow:hidden}
 .g-corpo.g-escuro{background:#0b1020;padding:14px 14px 10px;color:#e2e8f0}
 .g-svg{width:100%;height:auto;display:block}.g-svg-pizza{max-width:240px}
 .g-lbl{font-size:12px;fill:var(--text)}.g-val{font-size:12px;font-weight:700;fill:var(--text)}.g-tot{font-size:30px;font-weight:800;fill:var(--text)}
-.g-f1 .g-grade{stroke:#1e293b;stroke-width:1}.g-f1 .g-eixo{fill:#64748b;font-size:10px}.g-f1 .g-hoje{stroke:#475569;stroke-dasharray:3 4}
+.g-f1 .g-grade{stroke:#1e293b;stroke-width:1}
 .g-kpi{display:flex;flex-direction:column;margin:0 4px 8px}.g-kpi span{font-size:12px;color:#94a3b8;font-weight:600}.g-kpi b{font-size:28px;color:#f8fafc;letter-spacing:-.5px}.g-kpi small{font-size:11px;color:#64748b}
-.g-leg-f1{display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:#94a3b8;margin:6px 4px 0}.g-leg-f1 i{display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
 .g-pizza{display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:center}.g-legs{flex:1;min-width:200px}
 .g-leg{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px solid var(--border)}.g-leg i{width:12px;height:12px;border-radius:3px;flex:0 0 auto}.g-leg span{flex:1}.g-leg b{font-size:12px;color:var(--dim)}
 
-/* ---------- previsão por caminhão ---------- */
-/* a lista de placas ocupa a altura toda do gráfico; rola com um risco discreto e as pontas esmaecem quando há mais placas */
-.g-f1-corpo{display:flex;gap:14px;align-items:stretch;position:relative}
-.g-f1-graf{flex:1;min-width:0;position:relative}
-.g-legs-f1{flex:0 0 140px;position:relative;min-height:160px}
-.g-rolo{position:absolute;inset:0;display:flex;flex-direction:column;gap:5px;overflow:auto;padding:2px 6px 2px 0;
-  scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.35) transparent;
-  --fa:0px;--fd:0px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fa),#000 calc(100% - var(--fd)),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fa),#000 calc(100% - var(--fd)),transparent 100%)}
-.g-rolo.mais-antes{--fa:28px}.g-rolo.mais-depois{--fd:28px}
-.g-rolo::-webkit-scrollbar{width:3px;height:3px}.g-rolo::-webkit-scrollbar-track{background:transparent}
-.g-rolo::-webkit-scrollbar-thumb{background:rgba(148,163,184,.35);border-radius:3px}.g-rolo:hover::-webkit-scrollbar-thumb{background:rgba(148,163,184,.6)}
-.g-legs-f1 button{display:flex;align-items:center;gap:7px;flex:0 0 auto;background:#111a33;border:1px solid #1e293b;border-radius:9px;padding:6px 8px;color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;text-align:left;transition:border-color .15s,background .15s,opacity .15s}
-.g-legs-f1 button i{width:10px;height:10px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 6px currentColor}
-.g-legs-f1 button small{margin-left:auto;color:#64748b;font-weight:600;font-size:10px;white-space:nowrap}
-.g-legs-f1 button.off{opacity:.38}.g-legs-f1 button.off i{box-shadow:none}
-.g-legs-f1 button.on{border-color:#475569;background:#16224a}
-/* linhas: acesas (brilho por baixo), redondas; passar o mouse acende uma e apaga as outras */
-.g-f1 .g-linha{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;transition:stroke-width .15s}
-.g-f1 .g-tracejada{stroke-width:2.2;stroke-dasharray:6 6;opacity:.85}
-.g-f1 .g-brilho{fill:none;stroke-width:7;stroke-linejoin:round;stroke-linecap:round;opacity:.32;filter:url(#gBrilho);transition:opacity .15s,stroke-width .15s}
-.g-f1 .g-alvo{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
-.g-f1 .g-serie{transition:opacity .18s ease}
-.g-foco .g-f1 .g-serie{opacity:.16}
-.g-foco .g-f1 .g-serie.on{opacity:1}
-.g-foco .g-f1 .g-serie.on .g-brilho{opacity:.75;stroke-width:10}
-.g-foco .g-f1 .g-serie.on .g-linha{stroke-width:3.4}
-.g-foco .g-legs-f1 button:not(.on){opacity:.5}
-.g-tip{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:2px;min-width:150px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,.94);border:1px solid #334155;color:#cbd5e1;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.g-tip b{font-size:13px}
+/* ---------- previsão de combustível: previsto x gasto em barras ---------- */
+.g-filtro{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 4px 12px;font-size:12px;color:#94a3b8}
+.g-filtro label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:600;color:#94a3b8}
+.g-filtro select,.g-filtro input{width:auto;height:34px;padding:4px 10px;border:1px solid #334155;border-radius:9px;background:#111a33;color:#e2e8f0;font-size:13px;color-scheme:dark}
+.g-filtro button,.g-duo h4 button{border:1px solid #334155;border-radius:9px;background:#16224a;color:#e2e8f0;font-size:12px;font-weight:700;padding:7px 14px;cursor:pointer}
+.g-ate{margin-left:auto}
+.g-aviso{margin:0 4px 12px;padding:8px 12px;border-radius:9px;background:#3b1d1d;color:#fecaca;font-size:13px}
+.g-kpis{display:flex;flex-wrap:wrap;gap:8px 36px;margin-bottom:10px}.g-kpis .g-kpi b{font-size:20px;color:#cbd5e1}.g-kpis .g-kpi.g-forte b{font-size:28px;color:#f8fafc}.g-kpis .g-kpi{justify-content:flex-end}.g-kpis .g-kpi small{color:#94a3b8}
+.g-chaves{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 4px 12px;font-size:12px;color:#94a3b8}.g-chaves span{display:inline-flex;align-items:center;gap:6px}.g-chaves i,.g-tl i{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.g-escuro i.p{background:#6d7ef0}.g-escuro i.g{background:#199e70}.g-escuro i.r{background:repeating-linear-gradient(135deg,#199e70 0 2px,rgba(25,158,112,.22) 2px 5px)}
+.g-duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;align-items:start;transition:opacity .15s}.g-duo.g-espera{opacity:.45;pointer-events:none}
+.g-duo h4{display:flex;align-items:center;justify-content:space-between;min-height:30px;margin:0 4px 6px;font-size:13px;color:#e2e8f0}.g-duo h4 button{padding:5px 10px}
+.g-f1-graf{position:relative;min-width:0}
+.g-placas{display:flex;flex-direction:column;gap:1px}
+.g-placas button{display:grid;grid-template-columns:66px minmax(0,1fr) 104px;gap:10px;align-items:center;width:100%;padding:5px 6px;border:1px solid transparent;border-radius:9px;background:none;color:#e2e8f0;font-size:12px;text-align:left;cursor:pointer}
+.g-placas button:hover{background:#111a33}.g-placas button.on{background:#16224a;border-color:#475569}
+.g-bars{display:flex;flex-direction:column;gap:2px;min-width:0}.g-bars>span{display:flex;gap:2px}.g-bars i{display:block;height:7px;border-radius:0 3px 3px 0;min-width:1px}
+.g-num{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.g-num small{display:block;font-size:10.5px;font-weight:500;color:#94a3b8}
+.g-f1 .g-eixo{fill:#94a3b8;font-size:11px}
+.g-b-prev{fill:#6d7ef0}.g-b-gasto{fill:#199e70}.g-b-resto{fill:url(#gRisco)}
+.g-f1 .g-alvo{fill:transparent}.g-col{outline:none}.g-col.on .g-alvo,.g-col:focus-visible .g-alvo{fill:rgba(148,163,184,.12)}
+.g-tip{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:3px;min-width:180px;padding:9px 11px;border-radius:10px;background:rgba(15,23,42,.96);border:1px solid #334155;color:#cbd5e1;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.g-tip[hidden]{display:none}.g-tip b{font-size:13px;color:#f8fafc}.g-tl{display:flex;align-items:center;gap:7px}.g-tl em{font-style:normal;flex:1}.g-tl strong{color:#f8fafc;font-variant-numeric:tabular-nums}.g-ac{margin-top:4px;padding-top:5px;border-top:1px solid #334155;color:#94a3b8}
+@media (max-width:900px){.g-duo{grid-template-columns:minmax(0,1fr)}.g-duo>div:last-child{order:-1}}
 @media (max-width:640px){
-  .g-f1-corpo{flex-direction:column;gap:10px}
-  .g-legs-f1{flex:none;min-height:0;height:36px}
-  .g-rolo{flex-direction:row;padding:0 0 4px;
-    -webkit-mask-image:linear-gradient(to right,transparent 0,#000 var(--fa),#000 calc(100% - var(--fd)),transparent 100%);mask-image:linear-gradient(to right,transparent 0,#000 var(--fa),#000 calc(100% - var(--fd)),transparent 100%)}
-  .g-legs-f1 button{padding:5px 8px}
+  .g-corpo.g-escuro{padding:12px 8px}
+  .g-filtro select,.g-filtro input{height:40px;font-size:16px}.g-filtro button{min-height:40px}.g-ate{margin-left:0;width:100%}
+  .g-kpis{gap:8px 22px}.g-kpis .g-kpi.g-forte{width:100%}
+  .g-placas button{grid-template-columns:62px minmax(0,1fr) 108px;gap:8px;padding:8px 4px}
 }
-@media (prefers-reduced-motion:reduce){.g-f1 .g-serie,.g-f1 .g-brilho,.g-f1 .g-linha,.g-legs-f1 button{transition:none}}
 /* ---------- Pneus: tabelas lado a lado ---------- */
 .pn-duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .pn-duo>.card{margin-bottom:0;min-width:0}

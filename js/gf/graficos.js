@@ -1,6 +1,6 @@
-/* Dashboard: painel de análises com 2 visões — previsão de combustível (linha estilo F1) e serviços em pizza.
+/* Dashboard: painel de análises com 2 visões — previsão de combustível (barras: previsto x gasto) e serviços em pizza.
    Tudo em SVG desenhado aqui (sem biblioteca). Envolve renderDashboard sem alterar o código do GF. */
-const GRAF = { modo: 'previsao', ocultas: {}, prev: null, prevEm: 0, carregando: false, erro: '' };
+const GRAF = { modo: 'previsao', per: 'mes', placa: '', prev: null, guarda: {}, carregando: false, erro: '', aviso: '' };
 const PALETA = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7', '#ec4899', '#84cc16', '#f97316', '#64748b'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = n => 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -36,107 +36,130 @@ function svgPizza(lista) {
   return `<div class="g-pizza"><svg viewBox="0 0 220 220" class="g-svg g-svg-pizza" role="img" aria-label="Participação de cada serviço">${arcos}<text x="${cx}" y="${cy - 2}" text-anchor="middle" class="g-tot">${total}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="g-lbl">serviços</text></svg><div class="g-legs">${leg}</div></div>`;
 }
 
-/* ---- Previsão por caminhão: gasto acumulado em R$ (histórico sólido com pontos em cada abastecimento; projeção tracejada em degraus, no ritmo de abastecimento de cada caminhão) ---- */
-const _dia = iso => Math.round(Date.parse(iso + 'T12:00:00Z') / 864e5);
+/* ---- Previsão de combustível: previsto x gasto em barras, por caminhão e por semana, no período escolhido ---- */
+const _dia = iso => Math.floor(Date.parse(iso + 'T12:00:00Z') / 864e5);
 const _isoDia = n => new Date(n * 864e5).toISOString().slice(0, 10);
-const _mediana = a => { if (!a.length) return 0; const o = a.slice().sort((x, y) => x - y), m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; };
+const _soma = a => (a || []).reduce((s, x) => s + x, 0);
+const brl0 = n => 'R$ ' + Math.round(n || 0).toLocaleString('pt-BR');
+const _dm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+const _MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const _nomeMes = iso => _MESES[Number(iso.slice(5, 7)) - 1];
+const _fimMes = iso => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0, 12)).toISOString().slice(0, 10);
+const _mesAntes = iso => _isoDia(_dia(iso.slice(0, 8) + '01') - 1).slice(0, 8) + '01';
 
-/** Monta, para um caminhão, os pontos reais (acumulados) e os degraus previstos (acumulados). */
-function seriePlaca(p, hojeN, ini) {
-  const hist = (p.historico || []).map(x => ({ n: _dia(x.data), v: x.valor })).sort((a, b) => a.n - b.n);
-  const previsto = (p.previsao || []).reduce((s, x) => s + x.valor, 0), horizonte = (p.previsao || []).length;
-  let acum = 0; const real = [{ n: ini, v: 0, ponto: false }];
-  hist.forEach(x => { if (x.n < ini || x.n > hojeN) return; acum += x.v; real.push({ n: x.n, v: acum, ponto: true }); });
-  real.push({ n: hojeN, v: acum, ponto: false });
-  const gaps = []; for (let i = 1; i < hist.length; i++) gaps.push(hist[i].n - hist[i - 1].n);
-  const intervalo = Math.max(1, Math.round(_mediana(gaps.filter(g => g > 0)) || 3));
-  const ult = hist.length ? hist[hist.length - 1].n : hojeN - intervalo;
-  const qtd = previsto > 0 ? Math.max(1, Math.min(horizonte, Math.round(horizonte / intervalo))) : 0, cada = qtd ? previsto / qtd : 0;
-  const proj = []; let t = ult + intervalo; while (t <= hojeN) t += intervalo;           // próximo abastecimento esperado (nunca no passado)
-  let ac = acum;
-  for (let i = 0; i < qtd && t <= hojeN + horizonte; i++, t += intervalo) { ac += cada; proj.push({ n: t, v: ac }); }
-  return { placa: p.placa, real, proj, fim: acum, previsto: previsto };
+/** Diferença entre o que se previa e o que foi (ou deve ser) gasto, em palavras. */
+function _erroTxt(previsto, real) {
+  if (previsto && !real) return 'sem abastecimento';
+  if (!previsto) return '';
+  const p = Math.round((previsto / real - 1) * 100);
+  return p === 0 ? 'acertou' : `previu ${Math.abs(p)}% a ${p > 0 ? 'mais' : 'menos'}`;
 }
+/** Opções do filtro: este mês, o próximo, 30 dias, os meses que já dá para conferir e datas livres. */
+function periodosPrev(r) {
+  const ops = [['mes', 'Este mês (' + _nomeMes(r.esteMes.ini) + ')', '', ''], ['prox', 'Mês que vem (' + _nomeMes(r.proxMes.ini) + ')', r.proxMes.ini, r.proxMes.fim], ['30', 'Próximos 30 dias', r.hoje, _isoDia(_dia(r.hoje) + 29)]];
+  for (let m = _mesAntes(r.esteMes.ini), i = 0; m >= r.desde && i < 12; m = _mesAntes(m), i++) ops.push([m, _nomeMes(m) + ' de ' + m.slice(0, 4), m, _fimMes(m)]);
+  return ops.concat([['datas', 'Escolher datas…', '', '']]);
+}
+function grafPeriodo(v) {
+  const op = periodosPrev(GRAF.prev).find(x => x[0] === v); if (!op) return;
+  GRAF.per = v; GRAF.aviso = '';
+  if (v === 'datas') { GRAF.ini = GRAF.prev.ini; GRAF.fim = GRAF.prev.fim; renderAnalises(); return; }
+  carregarPrevisao(op[2], op[3]);
+}
+function grafDatas() {
+  const i = document.getElementById('gIni').value, f = document.getElementById('gFim').value;
+  GRAF.ini = i; GRAF.fim = f;
+  if (!i || !f || f < i) { GRAF.aviso = 'Confira as datas: o fim precisa ser depois do começo.'; renderAnalises(); return; }
+  GRAF.aviso = ''; carregarPrevisao(i, f);
+}
+function grafPlaca(p) { GRAF.placa = GRAF.placa === p ? '' : p; renderAnalises(); }
 
-/** Caminho que passa pelos vértices com as quinas arredondadas (raio até r, sem passar da metade de cada trecho). */
-function _caminhoRedondo(pts, r) {
-  if (!pts.length) return '';
-  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-  for (let i = 1; i < pts.length; i++) {
-    const [x, y] = pts[i];
-    if (i === pts.length - 1) { d += `L${x.toFixed(1)} ${y.toFixed(1)}`; break; }
-    const [x0, y0] = pts[i - 1], [x2, y2] = pts[i + 1];
-    const l1 = Math.hypot(x - x0, y - y0), l2 = Math.hypot(x2 - x, y2 - y), k = Math.min(r, l1 / 2, l2 / 2);
-    if (k < 0.5) { d += `L${x.toFixed(1)} ${y.toFixed(1)}`; continue; }
-    const ax = x - (x - x0) / l1 * k, ay = y - (y - y0) / l1 * k, bx = x + (x2 - x) / l2 * k, by = y + (y2 - y) / l2 * k;
-    d += `L${ax.toFixed(1)} ${ay.toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+/** Junta os dias em semanas (segunda a domingo); até 14 dias, mostra dia a dia. */
+function blocosPrev(r, lista) {
+  const n = _dia(r.fim) - _dia(r.ini) + 1, um = n <= 14, out = []; let b = null;
+  for (let i = 0; i < n; i++) {
+    const d = _isoDia(_dia(r.ini) + i);
+    if (!b || um || new Date(d + 'T12:00:00Z').getUTCDay() === 1) { b = { de: d, ate: d, previsto: 0, gasto: 0, resto: 0 }; out.push(b); }
+    b.ate = d; lista.forEach(x => { b.previsto += x.previsto[i] || 0; b.gasto += x.gasto[i] || 0; b.resto += x.resto[i] || 0; });
   }
-  return d;
+  let p = 0, g = 0; out.forEach(x => { p += x.previsto; g += x.gasto + x.resto; x.acPrev = p; x.acGasto = g; });
+  return out;
 }
+/** Teto "redondo" para o eixo. */
+const _teto = v => { const e = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map(k => k * e).find(k => k >= v); };
 
-function svgPrevisao(p) {
-  const placas = (p.porPlaca || []).filter(x => (x.historico || []).length || (x.previsao || []).length);
-  if (!placas.length) return '<div class="empty" style="padding:30px 10px;color:#94a3b8">Ainda não há abastecimentos suficientes para prever.</div>';
-  const hojeN = _dia(p.hoje), horizonte = Math.max(...placas.map(x => (x.previsao || []).length), 1), ini = hojeN - 30, fimN = hojeN + horizonte;
-  const series = placas.map(x => seriePlaca(x, hojeN, ini)), vis = series.filter(s => !GRAF.ocultas[s.placa]);
-  const cor = placa => PALETA[placas.findIndex(x => x.placa === placa) % PALETA.length];
-  const topo = Math.max(1, ...vis.map(s => (s.proj.length ? s.proj[s.proj.length - 1].v : s.fim)));
-  // celular: desenho mais estreito e mais alto (as letras ficam legíveis e usa a altura da tela)
-  const mob = window.innerWidth <= 640, max = topo * 1.12, W = mob ? 400 : 760, H = mob ? 360 : 320, L = mob ? 46 : 62, R = mob ? 10 : 18, T = 16, B = 32;
-  const X = n => L + (W - L - R) * (n - ini) / (fimN - ini), Y = v => T + (H - T - B) * (1 - v / max);
-  // degraus (anda no tempo, sobe no abastecimento) com as quinas arredondadas
-  const degrau = pts => { const v = []; pts.forEach((q, i) => { if (i) v.push([X(q.n), Y(pts[i - 1].v)]); v.push([X(q.n), Y(q.v)]); }); return _caminhoRedondo(v, 7); };
-  const grade = [0, .25, .5, .75, 1].map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(max * t)}" y2="${Y(max * t)}" class="g-grade"/><text x="${L - 8}" y="${Y(max * t) + 4}" text-anchor="end" class="g-eixo">${mob ? brlCurto(max * t).replace('R$ ', '') : brlCurto(max * t)}</text>`).join('');
-  let marcas = ''; for (let n = ini; n <= fimN; n += Math.max(1, Math.ceil((fimN - ini) / (mob ? 5 : 8)))) { const d = _isoDia(n); marcas += `<text x="${X(n)}" y="${H - 10}" text-anchor="middle" class="g-eixo">${d.slice(8, 10)}/${d.slice(5, 7)}</text>`; }
-  const linhas = vis.map(s => {
-    const c = cor(s.placa), ligado = [s.real[s.real.length - 1]].concat(s.proj), dr = degrau(s.real), dp = s.proj.length ? degrau(ligado) : '';
-    const bolas = s.real.filter(q => q.ponto).map(q => `<circle cx="${X(q.n)}" cy="${Y(q.v)}" r="3.4" fill="${c}" stroke="#0b1020" stroke-width="1.5" class="g-bola"><title>${esc(s.placa)} · ${fmtData(_isoDia(q.n))}: ${brl(q.v)} acumulado</title></circle>`).join('');
-    const prev = s.proj.map(q => `<circle cx="${X(q.n)}" cy="${Y(q.v)}" r="3.4" fill="#0b1020" stroke="${c}" stroke-width="1.8" class="g-bola"><title>${esc(s.placa)} · ${fmtData(_isoDia(q.n))}: ${brl(q.v)} acumulado (previsto)</title></circle>`).join('');
-    // brilho (a mesma linha, mais grossa e desfocada, por baixo) + linha + área de toque larga e invisível
-    return `<g class="g-serie" data-placa="${esc(s.placa)}" data-real="${s.fim}" data-prev="${s.previsto}" style="--c:${c}">
-      <path d="${dr}${dp}" class="g-brilho" stroke="${c}"/>
-      <path d="${dr}" class="g-linha" stroke="${c}"/>${dp ? `<path d="${dp}" class="g-linha g-tracejada" stroke="${c}"/>` : ''}
-      ${bolas}${prev}<path d="${dr}${dp}" class="g-alvo"/></g>`;
+function svgPrevisao(r, lista) {
+  const bl = blocosPrev(r, lista), mob = window.innerWidth <= 640, lado = window.innerWidth > 900, W = mob ? 400 : lado ? 520 : 760, H = mob ? 270 : lado ? Math.min(560, Math.max(300, r.porPlaca.length * 43)) : 320, L = mob ? 50 : 56, R = 8, T = 14, B = 30;
+  const max = _teto(Math.max(1, ...bl.map(b => Math.max(b.previsto, b.gasto + b.resto)))), Y = v => T + (H - T - B) * (1 - v / max), passo = (W - L - R) / bl.length, lb = Math.min(24, passo * 0.32);
+  // topo arredondado, base reta
+  const barra = (x, v0, v1, cls) => { const y = Y(v1), h = Y(v0) - y; if (h < 0.5) return ''; const c = Math.min(4, h, lb / 2); return `<path class="${cls}" d="M${x} ${y + h}V${y + c}Q${x} ${y} ${x + c} ${y}H${x + lb - c}Q${x + lb} ${y} ${x + lb} ${y + c}V${y + h}Z"/>`; };
+  const grade = [0, .25, .5, .75, 1].map(t => `<line x1="${L}" x2="${W - R}" y1="${Y(max * t)}" y2="${Y(max * t)}" class="g-grade"/><text x="${L - 7}" y="${Y(max * t) + 4}" text-anchor="end" class="g-eixo">${brlCurto(max * t).replace('R$ ', '')}</text>`).join('');
+  const pula = Math.ceil(bl.length / (mob ? 7 : 14));
+  const cols = bl.map((b, i) => {
+    const cx = L + passo * (i + .5), x1 = cx - lb - 1, x2 = cx + 1, meio = b.gasto && b.resto ? max * 2 / (H - T - B) : 0, nome = b.de === b.ate ? _dm(b.de) : `${_dm(b.de)} a ${_dm(b.ate)}`;
+    return `<g class="g-col" data-i="${i}" tabindex="0" role="img" aria-label="${nome}: previsto ${brl0(b.previsto)}, gasto ${brl0(b.gasto)}${b.resto ? ', falta ' + brl0(b.resto) : ''}"><rect x="${L + passo * i}" y="${T}" width="${passo}" height="${H - T - B}" class="g-alvo"/>
+      ${barra(x1, 0, b.previsto, 'g-b-prev')}${barra(x2, 0, b.gasto, 'g-b-gasto')}${barra(x2, b.gasto + meio, b.gasto + b.resto, 'g-b-resto')}
+      ${i % pula ? '' : `<text x="${cx}" y="${H - 10}" text-anchor="middle" class="g-eixo">${_dm(b.de)}</text>`}</g>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" class="g-svg g-f1" role="img" aria-label="Gasto acumulado de combustível por caminhão e previsão"
-    onmousemove="grafDestaque(event)" onmouseleave="grafDestaque(null)" onclick="grafDestaque(event, true)">
-    <defs><filter id="gBrilho" x="-5%" y="-20%" width="110%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs>${grade}${marcas}
-    <line x1="${X(hojeN)}" x2="${X(hojeN)}" y1="${T}" y2="${H - B}" class="g-hoje"/><text x="${X(hojeN) + 5}" y="${T + 10}" class="g-eixo">hoje</text>${linhas}</svg><div class="g-tip" hidden></div>`;
+  GRAF.blocos = bl;
+  return `<svg viewBox="0 0 ${W} ${H}" class="g-svg g-f1" role="group" aria-label="Previsto e gasto com combustível no período" onmousemove="grafDica(event)" onmouseleave="grafDica(null)" onclick="grafDica(event)" onfocusin="grafDica(event)" onfocusout="grafDica(null)">
+    <defs><pattern id="gRisco" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#199e70" fill-opacity=".22"/><rect width="2.4" height="6" fill="#199e70"/></pattern></defs>${grade}${cols}</svg><div class="g-tip" hidden></div>`;
 }
-/** Passar o mouse (ou tocar) numa linha ou na placa da lista: ela acende e as outras apagam. */
-function grafDestaque(ev, toque) {
-  const box = document.querySelector('.g-f1-corpo'); if (!box) return;
-  const alvo = ev && ev.target && ev.target.closest ? ev.target.closest('[data-placa]') : null, placa = alvo ? alvo.dataset.placa : '';
-  if (toque && !placa) { GRAF.fixa = ''; }
-  else if (toque) GRAF.fixa = GRAF.fixa === placa ? '' : placa;
-  const ativa = placa || GRAF.fixa || '';
-  box.classList.toggle('g-foco', !!ativa);
-  box.querySelectorAll('[data-placa]').forEach(e => e.classList.toggle('on', e.dataset.placa === ativa));
-  const tip = box.querySelector('.g-tip'), g = ativa && box.querySelector(`.g-serie[data-placa="${CSS.escape(ativa)}"]`);
-  if (!tip) return;
-  if (!g || !ev || !ev.clientX || !ev.target.closest('svg')) { tip.hidden = true; return; }      // pela lista de placas: só acende (a dica é para quem está no gráfico)
-  const r = box.querySelector('.g-f1-graf').getBoundingClientRect();
-  tip.innerHTML = `<b style="color:${g.style.getPropertyValue('--c')}">${esc(ativa)}</b><span>Gasto em 30 dias: ${brl(Number(g.dataset.real))}</span><span>Previsto: ${brl(Number(g.dataset.prev))}</span>`;
-  tip.hidden = false; const x = Math.min(ev.clientX - r.left + 14, r.width - 170), y = Math.max(6, ev.clientY - r.top - 64);
-  tip.style.left = Math.max(4, x) + 'px'; tip.style.top = y + 'px';
-}
-/** Lista de placas: apaga a ponta que ainda tem coisa escondida (mostra que dá para rolar). */
-function grafRolo(el) {
-  const vert = getComputedStyle(el).flexDirection !== 'row', pos = vert ? el.scrollTop : el.scrollLeft, tam = vert ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
-  el.classList.toggle('mais-antes', pos > 4); el.classList.toggle('mais-depois', pos < tam - 4);
+/** Caixinha com os valores da semana (ou do dia) em que o mouse está. */
+function grafDica(ev) {
+  const box = document.querySelector('.g-f1-graf'), tip = box && box.querySelector('.g-tip'); if (!tip) return;
+  const col = ev && ev.target && ev.target.closest ? ev.target.closest('.g-col') : null;
+  box.querySelectorAll('.g-col.on').forEach(e => e !== col && e.classList.remove('on'));
+  if (!col) { tip.hidden = true; return; }
+  col.classList.add('on'); const b = GRAF.blocos[Number(col.dataset.i)], total = b.gasto + b.resto;
+  const lin = (c, t, v) => `<span class="g-tl">${c ? `<i class="${c}"></i>` : '<i></i>'}<em>${t}</em><strong>${v}</strong></span>`;
+  tip.innerHTML = `<b>${b.de === b.ate ? fmtData(b.de) : `${_dm(b.de)} a ${_dm(b.ate)}`}</b>${lin('p', 'Previsto', brl0(b.previsto))}${b.gasto || (!b.resto && GRAF.prev.ini < GRAF.prev.hoje) ? lin('g', 'Gasto', brl0(b.gasto)) : ''}${b.resto ? lin('r', 'Ainda previsto', brl0(b.resto)) : ''}
+    <span class="g-ac">Somando desde ${_dm(GRAF.prev.ini)}</span>${lin('', 'Previsto', brl0(b.acPrev))}${b.acGasto ? lin('', GRAF.blocos.some(x => x.resto) ? 'Gasto + a gastar' : 'Gasto', brl0(b.acGasto)) : ''}`;
+  if (!total && !b.previsto) { tip.hidden = true; return; }
+  tip.hidden = false; const r = box.getBoundingClientRect(), a = col.querySelector('.g-alvo').getBoundingClientRect(), l = tip.offsetWidth;
+  const dir = a.right - r.left + 6; tip.style.left = Math.max(0, dir + l <= r.width ? dir : a.left - r.left - l - 6) + 'px'; tip.style.top = '8px';
 }
 
-function legendaPrevisao(p) {
-  const placas = (p.porPlaca || []).filter(x => (x.historico || []).length || (x.previsao || []).length);
-  return `<div class="g-legs-f1"><div class="g-rolo" onscroll="grafRolo(this)">${placas.map((x, i) => { const prev = (x.previsao || []).reduce((s, y) => s + y.valor, 0), off = GRAF.ocultas[x.placa];
-    return `<button type="button" class="${off ? 'off' : ''}" data-placa="${esc(x.placa)}" title="${off ? 'Mostrar' : 'Esconder'} ${esc(x.placa)} no gráfico" onmouseenter="grafDestaque(event)" onmouseleave="grafDestaque(null)" onclick="GRAF.ocultas['${esc(x.placa)}']=!GRAF.ocultas['${esc(x.placa)}'];renderAnalises()"><i style="background:${PALETA[i % PALETA.length]};color:${PALETA[i % PALETA.length]}"></i><span>${esc(x.placa)}</span><small>${brlCurto(prev)}</small></button>`; }).join('')}</div></div>`;
+/** Lista de caminhões com as duas barras de cada um; tocar num deles mostra só ele no gráfico ao lado. */
+function listaPrevisao(r) {
+  const ls = r.porPlaca.map(x => ({ placa: x.placa, p: _soma(x.previsto), g: _soma(x.gasto), f: _soma(x.resto) })), max = Math.max(1, ...ls.map(x => Math.max(x.p, x.g + x.f))), pc = v => (v / max * 100).toFixed(1) + '%';
+  return `<div class="g-placas">${ls.map(x => {
+    const futuro = r.ini >= r.hoje;
+    return `<button type="button" class="${GRAF.placa === x.placa ? 'on' : ''}" aria-pressed="${GRAF.placa === x.placa}" onclick="grafPlaca('${esc(x.placa)}')" title="${esc(x.placa)}: previsto ${brl0(x.p)}, gasto ${brl0(x.g)}${x.f ? ', ainda previsto ' + brl0(x.f) : ''}"><b>${esc(x.placa)}</b>
+      <span class="g-bars"><i class="p" style="width:${pc(x.p)}"></i>${futuro ? '' : `<span><i class="g" style="width:${pc(x.g)}"></i>${x.f ? `<i class="r" style="width:${pc(x.f)}"></i>` : ''}</span>`}</span>
+      <span class="g-num">${brl0(futuro ? x.p : x.g + x.f)}<small>${futuro ? 'previsto' : _erroTxt(x.p, x.g + x.f) || 'sem previsão'}</small></span></button>`; }).join('')}</div>`;
 }
 
-async function carregarPrevisao() {
-  if (GRAF.carregando || (GRAF.prev && Date.now() - GRAF.prevEm < 300000)) return;
-  GRAF.carregando = true; GRAF.erro = '';
-  try { GRAF.prev = await API.chamar('getPrevisao', { dias: 14 }); GRAF.prevEm = Date.now(); } catch (e) { GRAF.erro = e.message; }
-  GRAF.carregando = false; renderAnalises();
+async function carregarPrevisao(ini, fim) {
+  const ch = (ini || '') + '|' + (fim || ''), pedido = GRAF.pedido = (GRAF.pedido || 0) + 1, g = GRAF.guarda[ch];
+  if (g && Date.now() - g.em < 300000) { GRAF.prev = g.r; GRAF.em = g.em; GRAF.carregando = false; renderAnalises(); return; }
+  GRAF.carregando = true; GRAF.erro = ''; if (GRAF.prev) renderAnalises();
+  try {
+    const r = await API.chamar('getPrevisao', { periodo: 1, ini: ini || '', fim: fim || '' }); GRAF.guarda[ch] = { r, em: Date.now() };
+    if (pedido !== GRAF.pedido) return;                       // já escolheram outro período
+    GRAF.prev = r; GRAF.em = Date.now();
+  } catch (e) { if (pedido !== GRAF.pedido) return; if (GRAF.prev) GRAF.aviso = e.message; else GRAF.erro = e.message; }
+  GRAF.carregando = false; GRAF.em = Date.now(); renderAnalises();
+}
+
+function telaPrevisao() {
+  const r = GRAF.prev, per = GRAF.per || 'mes', lista = GRAF.placa && r.porPlaca.some(x => x.placa === GRAF.placa) ? r.porPlaca.filter(x => x.placa === GRAF.placa) : r.porPlaca, so = lista !== r.porPlaca ? GRAF.placa : '';
+  const t = k => _soma(lista.map(x => _soma(x[k]))), p = t('previsto'), g = t('gasto'), f = t('resto'), futuro = r.ini >= r.hoje, aberto = f > 0;
+  const cx = (rot, val, sub, cls) => `<div class="g-kpi ${cls || ''}"><span>${rot}</span><b>${val}</b><small>${sub || ''}</small></div>`, eMes = r.ini === r.esteMes.ini && r.fim === r.esteMes.fim;
+  const erro = _erroTxt(p, g + f), k = [];
+  if (futuro) k.push(cx((so ? esc(so) + ': ' : '') + 'Previsto', brl0(p), `${_dm(r.ini)} a ${_dm(r.fim)}`, 'g-forte'));
+  else if (aberto) k.push(cx((so ? esc(so) + ': ' : '') + (eMes ? _nomeMes(r.ini) + ' deve fechar em' : 'Deve somar no período'), brl0(g + f), `${brl0(g)} já gastos + ${brl0(f)} ainda previstos`, 'g-forte'), cx('Previsão feita antes de ' + _dm(r.ini), brl0(p), erro));
+  else k.push(cx((so ? esc(so) + ': ' : '') + 'Gasto', brl0(g), `${_dm(r.ini)} a ${_dm(r.fim)}`, 'g-forte'), cx('Previsão feita antes de ' + _dm(r.ini), brl0(p), erro));
+  if (!so && !(futuro && r.ini === r.proxMes.ini)) k.push(cx(_nomeMes(r.proxMes.ini) + ', previsto', brl0(r.proxMes.previsto), 'mês inteiro'));
+  const ops = periodosPrev(r);
+  return `<div class="g-filtro"><label>Período <select onchange="grafPeriodo(this.value)">${ops.map(o => `<option value="${o[0]}"${o[0] === per ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></label>
+      ${per === 'datas' ? `<label>De <input type="date" id="gIni" min="${r.desde}" value="${esc(GRAF.ini || r.ini)}"></label><label>Até <input type="date" id="gFim" min="${r.desde}" value="${esc(GRAF.fim || r.fim)}"></label><button type="button" onclick="grafDatas()">Ver</button>` : ''}
+      <span class="g-ate">${GRAF.carregando ? 'Calculando…' : `Faturas completas até ${fmtData(r.ate)}`}</span></div>
+    ${GRAF.aviso ? `<div class="g-aviso" role="alert">${esc(GRAF.aviso)}</div>` : ''}
+    <div class="g-kpis">${k.join('')}</div>
+    <div class="g-chaves"><span><i class="p"></i>Previsto antes do período</span>${futuro ? '' : '<span><i class="g"></i>Gasto</span>'}${aberto && !futuro ? '<span><i class="r"></i>Ainda previsto</span>' : ''}</div>
+    ${!r.porPlaca.length ? '<div class="empty" style="padding:30px 10px;color:#94a3b8">Ainda não há abastecimentos suficientes para prever.</div>' : `<div class="g-duo ${GRAF.carregando ? 'g-espera' : ''}"><div><h4>Por caminhão</h4>${listaPrevisao(r)}</div>
+      <div><h4>${so ? esc(so) : 'Frota toda'}${_dia(r.fim) - _dia(r.ini) < 14 ? ', por dia' : ', por semana'}${so ? '<button type="button" onclick="grafPlaca(\'\')">Ver a frota toda</button>' : ''}</h4><div class="g-f1-graf">${svgPrevisao(r, futuro ? lista.map(x => Object.assign({}, x, { gasto: [], resto: [] })) : lista)}</div></div></div>`}`;
 }
 
 function renderAnalises() {
@@ -147,20 +170,17 @@ function renderAnalises() {
   let corpo = '', escuro = false;
   if (GRAF.modo === 'previsao') {
     escuro = true;
-    if (!GRAF.prev && !GRAF.erro) { corpo = '<div class="empty" style="padding:30px 10px;color:#94a3b8">Calculando a previsão…</div>'; carregarPrevisao(); }
+    if (!GRAF.prev && !GRAF.erro) { corpo = '<div class="empty" style="padding:30px 10px;color:#94a3b8">Calculando a previsão…</div>'; if (!GRAF.carregando) carregarPrevisao(); }
     else if (GRAF.erro) corpo = `<div class="empty" style="padding:30px 10px;color:#fca5a5">Não consegui calcular a previsão: ${esc(GRAF.erro)}</div>`;
     else {
-      const prev = GRAF.prev.previsaoTotal || [], tot = prev.reduce((s, x) => s + x.valor, 0);
-      corpo = `<div class="g-f1-cab"><div class="g-kpi"><span>Previsto para os próximos ${prev.length} dias (frota toda)</span><b>${brl(tot)}</b><small>gasto acumulado por caminhão · pontos = abastecimentos · tracejado = previsão no ritmo de cada caminhão</small></div></div>
-        <div class="g-f1-corpo">${legendaPrevisao(GRAF.prev)}<div class="g-f1-graf">${svgPrevisao(GRAF.prev)}</div></div>`;
+      corpo = telaPrevisao();
+      if (!GRAF.carregando && Date.now() - GRAF.em > 300000) { const r = GRAF.prev, mes = (GRAF.per || 'mes') === 'mes'; setTimeout(() => carregarPrevisao(mes ? '' : r.ini, mes ? '' : r.fim), 0); }   // passou de 5 min: confere de novo
     }
   } else {
     const lista = contagemServicos();
     corpo = !lista.length ? '<div class="empty" style="padding:30px 10px">Nenhum serviço registrado neste filtro.</div>' : svgPizza(lista);
   }
   box.innerHTML = `<div class="g-abas">${abas.map(([id, nome]) => `<button type="button" class="${GRAF.modo === id ? 'active' : ''}" onclick="GRAF.modo='${id}';renderAnalises()">${nome}</button>`).join('')}</div><div class="g-corpo ${escuro ? 'g-escuro' : ''}">${corpo}</div>`;
-  const rolo = box.querySelector('.g-rolo'); if (rolo) { if (GRAF.rolo) { rolo.scrollTop = GRAF.rolo[0]; rolo.scrollLeft = GRAF.rolo[1]; } grafRolo(rolo); rolo.addEventListener('scroll', () => { GRAF.rolo = [rolo.scrollTop, rolo.scrollLeft]; }, { passive: true }); }
-  if (GRAF.fixa) grafDestaque(null);
 }
 
 const _renderDashboardGF = renderDashboard;
