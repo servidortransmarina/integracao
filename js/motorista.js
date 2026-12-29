@@ -633,12 +633,13 @@ const Motorista = {
   /** Mesma conta do servidor (_pontosChecklist_), para a gestão ver os pontos enquanto avalia as fotos. */
   calcPontos(c, itens, aval, na, R, rec, det, ex) {     // mesma conta do servidor (_pontosChecklist_)
     let f = null; try { f = JSON.parse(c.fotos || 'null'); } catch (e) { f = null; } f = f || {}; ex = ex || {};
-    const P = Object.assign({ item: 0.5, itemFoto: 0.5, obrig: 1, extra: 0.5, limpeza: 1, falso: 2 }, det.pesos || {}), cfg = det.fotosCfg || { carroceriaMin: 4, pneus: [], cabineItem: '' }, diario = c.tipo === 'DIARIO', qtds = det.qtds || [];
+    const P = Object.assign({ item: 0.5, itemFoto: 0.5, obrig: 1, extra: 0.5, limpeza: 1, falso: 2, semItem: 1, semOpc: 0.1 }, det.pesos || {}), cfg = det.fotosCfg || { carroceriaMin: 4, pneus: [], cabineItem: '' }, diario = c.tipo === 'DIARIO', qtds = det.qtds || [];
     const g = id => aval[id] || 'boa', vale = (id, cheio, meia) => g(id) === 'boa' ? cheio : g(id) === 'meia' ? (rec ? 0 : meia) : 0, min = diario ? 0 : cfg.carroceriaMin;
     const resp = itens.filter(i => ['ok', 'warn', 'bad'].indexOf(i.status) >= 0 && qtds.indexOf(i.item) < 0 && !/^Outro:/.test(i.item) && na.indexOf(i.item) < 0);
     const car = f.c || [], obrig = car.slice(0, min).concat(Object.values(f.p || {}), f.k ? [f.k] : []), extras = car.slice(min), fi = Object.keys(f.i || {}).filter(n => na.indexOf(n) < 0).map(n => f.i[n]);
     const comFoto = diario ? [] : resp.filter(i => (cfg.pneus || []).indexOf(i.item) < 0 && i.item !== cfg.cabineItem && i.item !== cfg.limpezaItem), nObrig = diario ? (det.diarioFotos || []).length : cfg.carroceriaMin + (cfg.pneus || []).length + 1;
     const itLz = !diario && cfg.limpezaItem ? resp.find(i => i.item === cfg.limpezaItem) : null, lz = ex.limpeza === 'sujo' ? 'sujo' : ex.limpeza === 'regular' ? 'regular' : 'limpo';
+    if (!diario) { P.item = P.semItem; const base = resp.length * P.item + nObrig * P.obrig + (itLz ? P.limpeza : 0); P.itemFoto = P.extra = comFoto.length ? base * P.semOpc / (1 - P.semOpc) / comFoto.length : 0; }      // base (tudo feito) = 90%; as fotos opcionais completam os 10%
     const max = resp.length * P.item + comFoto.length * P.itemFoto + nObrig * P.obrig + (itLz ? P.limpeza : 0);
     let nota = resp.length * P.item + fi.reduce((a, id) => a + vale(id, P.itemFoto, P.itemFoto), 0) + obrig.reduce((a, id) => a + vale(id, P.obrig, P.obrig / 2), 0) + extras.reduce((a, id) => a + vale(id, P.extra, P.extra), 0)
       + (itLz ? (lz === 'limpo' ? P.limpeza : lz === 'regular' ? P.limpeza / 2 : 0) : 0);
