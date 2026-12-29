@@ -502,3 +502,23 @@ tr:hover { background-color: #f8f9fa; }
 .main-container{max-width:none;padding:0 24px}
 .grid{grid-template-columns:minmax(300px,1fr) minmax(0,2fr)}
 @media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.main-container{padding:0 12px}}
+/* telas aproveitando a largura toda: as caixas encostam na esquerda e a barra do Relatório acompanha */
+@media (min-width:821px){.main-container{padding:0 4px}.fin-barra{max-width:none;padding:0 4px}}
+/* Depósitos: data e valor lado a lado, lista até o fim da tela, "Apagar tudo" no alto da coluna Ação */
+.dep-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 12px}
+.dep-lista{max-height:max(260px,calc(100vh - 485px))}
+#tabelaDepositos th,#tabelaDepositos td{padding:7px 12px}
+#tabelaDepositos th:last-child,#tabelaDepositos td:last-child{width:1%;white-space:nowrap}
+.dep-acao{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+th .dep-acao{min-height:26px}
+.dep-acao button.btn-perigo{width:auto;padding:4px 9px;font-size:11px}
+.dep-acao button.dep-apagar-tudo{width:auto;margin:0;border:1px solid #e6b0aa;background:#fff;color:#c0392b;border-radius:4px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer}
+.dep-acao button.dep-apagar-tudo:hover{background:#fdecea}
+.dep-acao button.dep-apagar-tudo[hidden]{display:none}
+@media (max-width:820px){
+  .dep-lista{max-height:320px}
+  #tabelaDepositos th,#tabelaDepositos td{padding:9px 8px}
+  .dep-acao button.btn-perigo{padding:8px 10px}
+  .dep-acao button.dep-apagar-tudo{padding:8px 10px}
+  .dep-acao span:has(+ .dep-apagar-tudo:not([hidden])){display:none}
+}

@@ -322,6 +322,15 @@ async function excluirDeposito(idDeposito) {
   }
 }
 
+async function excluirTodosDepositos() {
+  const ids = new Set(depositos.map(d => d.id)), n = ids.size; if (!n) return;
+  const soma = formatarMoeda(depositos.reduce((t, d) => t + d.valor, 0));
+  if (!await cConfirm('Apagar tudo', (n === 1 ? 'Apagar o único depósito da lista?' : `Apagar TODOS os ${n} depósitos da lista?`) + `\n\nTotal: ${soma}\n\nNão dá para desfazer.`)) return;
+  depositos = depositos.filter(d => !ids.has(d.id));
+  recalcularTotalDepositosFinanceiro(); renderizarTabelaDepositosFinanceiro(); renderizarFiltrosFinanceiroInstantaneo();
+  salvarDadosLocalmente();
+}
+
 function recalcularTotalDepositosFinanceiro() {
   totalDepositado = depositos.reduce((acc, d) => acc + d.valor, 0);
 }
@@ -333,8 +342,9 @@ function renderizarTabelaDepositosFinanceiro() {
     let row = tbody.insertRow();
     row.insertCell(0).innerText = extrairDataAbreviada(d.data);
     row.insertCell(1).innerText = formatarMoeda(d.valor);
-    row.insertCell(2).innerHTML = `<button type="button" class="btn-perigo" onclick="excluirDeposito(${d.id})" style="padding:5px 10px; font-size:12px;">Excluir</button>`;
+    row.insertCell(2).innerHTML = `<div class="dep-acao"><button type="button" class="btn-perigo" onclick="excluirDeposito(${d.id})">Excluir</button></div>`;
   });
+  document.getElementById('depApagarTudo').hidden = !depositos.length;
 }
 
 // ==========================================

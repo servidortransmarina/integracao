@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Financeiro › Rota</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="rota.css?v=164">
-  <link rel="stylesheet" href="../css/toque.css?v=164">
+  <link rel="stylesheet" href="rota.css?v=165">
+  <link rel="stylesheet" href="../css/toque.css?v=165">
 </head>
 <body>
 
@@ -43,22 +43,22 @@
       <div class="panel">
         <h2>1. Lançar Depósito (Sexta-feira)</h2>
         <form id="formDeposito" onsubmit="adicionarDeposito(event)">
-          <label>Data do Depósito (Opcional)</label>
-          <input type="date" id="dataDeposito">
-          
-          <label>Valor Depositado (R$)*</label>
-          <input type="number" step="0.01" id="valorDeposito" placeholder="Ex: 50000" required>
-          
+          <div class="dep-campos">
+            <div><label for="dataDeposito">Data do Depósito (Opcional)</label>
+            <input type="date" id="dataDeposito"></div>
+            <div><label for="valorDeposito">Valor Depositado (R$)*</label>
+            <input type="number" step="0.01" id="valorDeposito" placeholder="Ex: 50000" required></div>
+          </div>
           <button type="submit" class="btn-padrao">Adicionar Crédito Pré-Pago</button>
         </form>
 
         <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
 
         <h2>Histórico de Depósitos</h2>
-        <div class="table-container" style="max-height: 220px;">
+        <div class="table-container dep-lista">
           <table id="tabelaDepositos">
             <thead>
-              <tr><th>Data</th><th>Valor (R$)</th><th>Ação</th></tr>
+              <tr><th>Data</th><th>Valor (R$)</th><th><div class="dep-acao"><span>Ação</span><button type="button" id="depApagarTudo" class="dep-apagar-tudo" onclick="excluirTodosDepositos()" hidden>Apagar tudo</button></div></th></tr>
             </thead>
             <tbody>
               <tr id="linhaVaziaDepositos"><td colspan="3" style="text-align:center; color:#888;">Nenhum depósito cadastrado.</td></tr>
@@ -432,7 +432,7 @@
 
 </div>
 
-<script src="../js/toque.js?v=164"></script>
-<script src="rota.js?v=164"></script>
+<script src="../js/toque.js?v=165"></script>
+<script src="rota.js?v=165"></script>
 </body>
 </html>
