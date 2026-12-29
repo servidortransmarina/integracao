@@ -2032,13 +2032,12 @@ function mesDoRelatorio(indice) {
   const d=new Date(y,mes-1+indice,1);
   return `${MESES_ABREV[d.getMonth()]}/${d.getFullYear()}`;
 }
-// Regra reproduzida do CalcularFolgasDefinitivo do Excel (VBA):
+// Dias de folga (o CalcularFolgasDefinitivo do Excel arredondava também a hora; desde 29/12/2026 só o resultado arredonda):
 // (1) Soma os 3 saldos, com seus sinais, em minutos;
-// (2) Arredonda o total para horas inteiras: minutos restantes >= 30 -> +1 hora;
-// (3) Divide pela jornada: 08:48 para os 3 funcionários abaixo, 07:20 para demais;
-// (4) Na fração de dias, >= 0,5 arredonda para cima; abaixo trunca;
-// (5) Total negativo ou zero nunca concede dias de folga.
-// ATENÇÃO: 00:30 isolados viram 1 hora, mas NÃO 1 dia de folga nesta regra.
+// (2) Divide esse saldo, sem arredondar, pela jornada (08:24; antes de 16/12/2026, 08:48 para os 3 abaixo e 07:20 para os demais);
+// (3) Na fração de dias, >= 0,5 arredonda para cima; abaixo trunca (08:24: 1 dia a partir de 04:12);
+// (4) Total negativo ou zero nunca concede dias de folga.
+// A mesma conta está em js/ponto-painel.js (_dias).
 const JORNADA_ESPECIAL = new Set([
   'JOÃO PAULO SAID FRAGA LIMA',
   'JONAS HENRIQUE BENFICA DE SOUZA',
@@ -2056,10 +2055,7 @@ function jornadaHorasDoFuncionario(nome) {
 function calcularDiasFolgaVBA(nome, saldoTotalMinutos) {
   if(saldoTotalMinutos===null || !Number.isFinite(saldoTotalMinutos)) return null;
   if(saldoTotalMinutos<=0) return 0;
-  const horasInteiras=Math.floor(saldoTotalMinutos/60);
-  const minutosRestantes=saldoTotalMinutos%60;
-  const horasArredondadas=horasInteiras+(minutosRestantes>=30 ? 1 : 0);
-  const diasExatos=horasArredondadas/jornadaHorasDoFuncionario(nome);
+  const diasExatos=saldoTotalMinutos/(jornadaHorasDoFuncionario(nome)*60);
   const diasInteiros=Math.floor(diasExatos);
   // Pequena tolerância evita erro de ponto flutuante em valores como 1,5.
   return diasInteiros+((diasExatos-diasInteiros)>=0.5-1e-10 ? 1 : 0);
