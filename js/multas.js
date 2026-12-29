@@ -74,6 +74,20 @@ const Multas = {
       motoristaNome: inp('text', x.motoristaNome, { maxlength: '80' }), conferidoPor: inp('text', x.conferidoPor, { maxlength: '60' }), conferidoEm: dia(x.conferidoEm, 1), impressaEm: dia(x.impressaEm, 1), obs: h('textarea', { rows: '2', maxlength: '400', disabled: ro }, x.obs || ''),
       indicadoEm: dia(x.indicadoEm, 1), recurso: lista(x.recurso, [['', 'Não apresentada'], ['EM_RECURSO', 'Em andamento'], ['DEFERIDO', 'Aceita (cancelada)'], ['INDEFERIDO', 'Negada']]), paga: lista(x.paga || (x.pagoEm ? 'SIM' : ''), [['', 'Não'], ['SIM', 'Sim']]), pagoEm: dia(x.pagoEm, 1), valorPago: din(x.valorPago)
     };
+    // ---- pontos que a multa tira do motorista: automático pelo código da infração (as lançadas antes desta regra não descontam) ----
+    const PT = this.m.pontos || {}, NG = { leve: 'Leve', media: 'Média', grave: 'Grave', gravissima: 'Gravíssima' }, temDesc = novo || !!x.desconto, dicaDesc = h('small', { class: 'hint' });
+    if (temDesc) C.desconto = lista(x.desconto || 'AUTO', [['AUTO', 'Automático, pela infração'], ['NAO', 'Não descontar']].concat(Object.keys(PT).map(g => [g, NG[g] + ': −' + PT[g] + ' pontos'])));
+    const grau = () => {      // mesma regra do servidor (_multaGrau_)
+      const c = (this.m.codigos || {})[C.codigo.value.replace(/\D/g, '').slice(0, 4)]; if (c) return c;
+      const v = Mei.lerValor(C.valor.value) || 0, perto = b => [1, 0.8, 0.6].some(f => Math.abs(v - b * f) < 0.03); if (!v) return '';
+      const g = [['leve', 88.38], ['media', 130.16], ['grave', 195.23], ['gravissima', 293.47]].find(y => perto(y[1])); return g ? g[0] : [2, 3, 5, 10, 20, 60].some(n => perto(293.47 * n)) ? 'gravissima' : '';
+    };
+    const pintarDesc = () => {
+      if (!temDesc) return; const d = C.desconto.value, g = d === 'AUTO' ? grau() : d === 'NAO' ? '' : d;
+      dicaDesc.textContent = C.recurso.value === 'DEFERIDO' ? 'Multa cancelada: o motorista não perde pontos.' : d === 'NAO' ? 'O motorista não perde pontos.' : g === 'empresa' ? 'Responsabilidade da empresa: o motorista não perde pontos.'
+        : g ? 'Infração ' + NG[g].toLowerCase() + ': tira ' + PT[g] + ' pontos do motorista.' : C.codigo.value.trim() || C.valor.value.trim() ? '⚠️ Não reconheci a gravidade. Escolha na lista, senão não desconta.' : 'Preencha o código da infração para saber quanto desconta.';
+    };
+    [C.codigo, C.valor, C.recurso].concat(temDesc ? [C.desconto] : []).forEach(i => { i.addEventListener('input', pintarDesc); i.addEventListener('change', pintarDesc); });
     let situacao = x.situacao || ''; C.pagoEm.addEventListener('change', () => { if (C.pagoEm.value) C.paga.value = 'SIM'; }); C.paga.addEventListener('change', () => { if (!C.paga.value) { C.pagoEm.value = ''; C.valorPago.value = ''; } });
     const sug = h('div', { class: 'gx-sug' }), avisoP = h('div', { class: 'gx-sug gx-largo' }), msg = h('div', { class: 'msg' }), mot = C.motoristaNome;
     const K = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), N = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
@@ -120,7 +134,7 @@ const Multas = {
         const dados = await this.prepararArquivo(f), r = await API.chamar('multaLer', { arquivo: dados }, { mudo: true }), c = r.campos;
         const igual = c.auto && this.m.multas.find(y => y.id !== x.id && K(y.auto) === K(c.auto) && (!c.codigo || !y.codigo || y.codigo === c.codigo));
         if (igual) { limpar(leitura).append('O auto ' + c.auto + ' já está lançado. ', h('button', { type: 'button', class: 'btn secondary small', text: 'Abrir essa multa', onclick: () => { sujo = false; m.fechar(); this.form(igual); } })); leitura.className = 'gx-leit mal'; return; }
-        DO_PRINT.forEach(k => { if (c[k]) C[k].value = c[k]; }); if (c.valor) C.valor.value = num2(c.valor); if (c.situacao) situacao = c.situacao;
+        DO_PRINT.forEach(k => { if (c[k]) C[k].value = c[k]; }); if (c.valor) C.valor.value = num2(c.valor); if (c.situacao) situacao = c.situacao; pintarDesc();
         const falta = OBRIG.filter(k => !c[k]); Object.keys(C).forEach(k => C[k].classList.toggle('gx-falta', falta.indexOf(k) >= 0));
         const ja = novos.findIndex(a => a.print); if (ja >= 0) novos.splice(ja, 1); novos.unshift({ tipo: 'notificacao', nome: f.name || 'print colado', dados, print: true }); pintarAnexos(); sujo = true; mensagem(msg, '');
         leitura.className = 'gx-leit ' + (falta.length ? 'mal' : 'bom'); leitura.textContent = falta.length ? 'Li o print, mas faltou: ' + falta.map(k => ROT[k]).join(', ') + '. Complete os campos marcados.' : '✓ Print lido. Confira os dados e preencha o motorista e a conferência.';
@@ -133,7 +147,7 @@ const Multas = {
     // ---- salvar ----
     const ROT = { placa: 'Placa', data: 'Data', hora: 'Hora', valor: 'Valor (R$)', fase: 'Situação', auto: 'Nº AIT', codigo: 'Cód. infração', desdobramento: 'Desdobramento', infracao: 'Descrição da infração', orgao: 'Órgão emissor', processamento: 'Processamento', local: 'Local da infração',
       prazoDefesa: 'Limite para defesa', prazoIndicacao: 'Limite para indicar condutor', prazoRecurso: 'Limite para recurso', vencimento: 'Vencimento', motoristaNome: 'Motorista', conferidoPor: 'Conferido por', conferidoEm: 'Data da conferência', impressaEm: 'Impressa em', obs: 'Observação',
-      indicadoEm: 'Condutor indicado em', recurso: 'Defesa ou recurso', paga: 'Está paga?', pagoEm: 'Pago em', valorPago: 'Valor pago (R$)' };
+      indicadoEm: 'Condutor indicado em', recurso: 'Defesa ou recurso', paga: 'Está paga?', pagoEm: 'Pago em', valorPago: 'Valor pago (R$)', desconto: 'Pontos do motorista' };
     const salvar = h('button', { class: 'btn', type: 'submit', text: novo ? 'Lançar multa' : 'Salvar' });
     const enviar = async e => {
       e.preventDefault(); if (salvar.disabled) return;
@@ -150,7 +164,7 @@ const Multas = {
         // os arquivos vão um por vez; se um falhar, a multa já está salva e o botão tenta só o que faltou
         for (let n = 1; novos.length; n++) { salvar.textContent = 'Enviando arquivo ' + n + '…'; const a = novos[0], ra = await API.chamar('multaAnexar', { id: x.id, tipo: a.tipo, arquivo: a.dados }); x.anexos = ra.anexos; novos.shift(); pintarAnexos(); }
         sujo = false; m.fechar(); this.depois();
-        toast((eraNova ? 'Multa lançada.' : 'Multa salva.') + (r.aviso === 'enviado' ? ' O motorista foi avisado.' : r.aviso === 'sem_conta' ? ' O motorista ainda não tem conta: será avisado quando criar.' : ''));
+        toast((eraNova ? 'Multa lançada.' : 'Multa salva.') + (r.aviso === 'enviado' ? ' O motorista foi avisado.' : r.aviso === 'sem_conta' ? ' O motorista ainda não tem conta: será avisado quando criar.' : '') + (r.tirou ? ' Tirou ' + r.tirou + ' pontos dele.' : ''));
       } catch (err) { if (x.id) { guardar(x); this.depois(); } mensagem(msg, (eraNova && !novo ? 'A multa foi salva, mas um arquivo não foi enviado: ' : '') + err.message); salvar.disabled = false; salvar.textContent = novo ? 'Lançar multa' : 'Salvar'; }
     };
     const excluir = async () => {
@@ -161,7 +175,7 @@ const Multas = {
     const f = h('form', { class: 'gx-form', novalidate: true, oninput: e => { sujo = true; e.target.classList.remove('gx-falta'); }, onsubmit: enviar }, x.origem === 'planilha' ? h('p', { class: 'hint gx-orig', text: 'Importada da planilha. O motorista não recebe aviso desta multa.' }) : null, zona,
       sec('Infração', c1('placa'), c1('data'), c1('hora'), c1('valor'), avisoP, c1('fase'), c1('auto'), c1('codigo'), c1('desdobramento'), cl('infracao'), cl('orgao', 'gx-meio'), cl('processamento', 'gx-meio'), cl('local')),
       sec('Prazos', c1('prazoDefesa'), c1('prazoIndicacao'), c1('prazoRecurso'), c1('vencimento')),
-      sec('Motorista e conferência', cl('motoristaNome'), h('div', { class: 'gx-largo' }, sug), cl('conferidoPor', 'gx-meio'), c1('conferidoEm'), c1('impressaEm'), cl('obs')),
+      sec('Motorista e conferência', cl('motoristaNome'), h('div', { class: 'gx-largo' }, sug), temDesc ? cl('desconto') : null, temDesc ? h('div', { class: 'gx-largo gx-desc' }, dicaDesc) : null, cl('conferidoPor', 'gx-meio'), c1('conferidoEm'), c1('impressaEm'), cl('obs')),
       sec('Provas e arquivos', h('div', { class: 'gx-largo' }, anexos, ro ? null : h('div', { class: 'gx-mais' }, this.ANEXOS.map(([t, nome]) => botaoArq('+ ' + nome, 'btn secondary small', true, l => anexar(l, t)))))),
       sec('Andamento', cl('indicadoEm', 'gx-meio'), cl('recurso', 'gx-meio'), cl('paga', 'gx-meio'), c1('pagoEm'), c1('valorPago')),
       msg, ro ? null : h('div', { class: 'modal-actions gx-acoes' }, novo ? null : h('button', { class: 'btn danger', type: 'button', text: 'Excluir', onclick: excluir }), salvar));
@@ -177,7 +191,7 @@ const Multas = {
       const it = Array.from((e.clipboardData && e.clipboardData.items) || []).find(i => i.kind === 'file' && /^image\//.test(i.type)); if (!it) return; e.preventDefault();
       if ($$('.overlay.show').pop() === m.overlay && self.m) lerPrint(it.getAsFile());
     }
-    pintarAnexos(); if (!novo) sugerir();
+    pintarAnexos(); pintarDesc(); if (!novo) sugerir();
   },
   depois() { if (this.raizM && this.raizM.isConnected) this.pintarMultas(); App.montarNavegacao(); },
   async verArquivo(x, a, b) {

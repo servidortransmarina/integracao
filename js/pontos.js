@@ -127,7 +127,7 @@ const Podio = {
     // FLIP: guarda onde cada linha estava para animar até o lugar novo
     const antes = {}, ptsAntes = {}; if (animar && !calmo) $$('.pd-lin[data-id]', corpo).forEach(l => { antes[l.dataset.id] = l.getBoundingClientRect().top; ptsAntes[l.dataset.id] = Number(l.dataset.pts) || 0; });
     corpo.textContent = '';
-    const lista = r.ranking || [], top = lista.filter(x => x.posicao).slice(0, 3), rot = {}; (r.regras || []).forEach(g => { rot[g.evento] = g.descricao || g.evento; });
+    const lista = r.ranking || [], top = lista.filter(x => x.posicao).slice(0, 3), rot = { multa_estorno: 'multa devolvida', abastecimento_sem_fatura: 'abastecimento sem fatura', ajuste_manual: 'ajuste da gestão' }; (r.regras || []).forEach(g => { rot[g.evento] = g.descricao || g.evento; });
     const topAntes = posAntes ? Object.keys(posAntes).filter(id => posAntes[id] <= 3).sort((a, b) => posAntes[a] - posAntes[b]).join() : null, topAgora = top.map(x => x.id).join();
     if (top.length) {
       const ordem = [top[1], top[0], top[2]], pos = [2, 1, 3], alt = window.innerWidth < 640 ? { 1: 64, 2: 46, 3: 32 } : { 1: 110, 2: 80, 3: 60 }, med = { 1: '🥇', 2: '🥈', 3: '🥉' }, palco = h('div', { class: 'podio' + (animar && topAntes !== null && topAntes !== topAgora ? ' mudou' : '') });
