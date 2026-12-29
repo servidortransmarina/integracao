@@ -228,6 +228,31 @@
     D.addEventListener('touchend', solta, { passive: true }); D.addEventListener('touchcancel', solta, { passive: true });
   };
 
+  /* ---------- confirmação pelo teclado: um botão já vem selecionado (Enter responde; Tab passa para o outro e não sai da janela) ---------- */
+  const RISCO = /\bexclu|\bapag|remov|descart|recus|desfa[zc]|perd|sem salvar|sem lancar|sem valor|mesmo assim|substitu|limpar|fora do normal|nenhum deposito|(aviso de|atencao ao) km/;
+  /** O texto fala de apagar, perder algo ou de um valor estranho? Então o botão selecionado deve ser o Cancelar. */
+  T.risco = txt => RISCO.test(String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+  /** caixa = a janela; cuidado = selecionar o Cancelar; campo = se a janela pede um dado, o cursor vai para ele. Devolve a função que solta o teclado. */
+  T.pronto = function (caixa, confirmar, cancelar, cuidado, campo) {
+    const antes = D.activeElement, alvo = campo || (cancelar && (cuidado || confirmar.disabled) ? cancelar : confirmar); let vivo = true;
+    const focar = () => { if (vivo && alvo.isConnected && !caixa.contains(D.activeElement)) alvo.focus({ preventScroll: true }); };
+    const tecla = e => {
+      if (!caixa.isConnected || !caixa.getClientRects().length) return fim(true);
+      if (e.key !== 'Tab') return;
+      const l = [...caixa.querySelectorAll('button, input, select, textarea, a[href]')].filter(x => !x.disabled && x.getClientRects().length); if (!l.length) return;
+      e.preventDefault(); e.stopImmediatePropagation(); const i = l.indexOf(D.activeElement); l[i < 0 ? 0 : (i + (e.shiftKey ? l.length - 1 : 1)) % l.length].focus();
+    };
+    const fim = sozinha => {
+      if (!vivo) return; vivo = false; D.removeEventListener('keydown', tecla, true); caixa.classList.remove('toque-pronto'); if (sozinha === true) return;
+      // devolve o cursor para onde estava (no celular não, para o teclado não subir sozinho)
+      if (antes && antes !== D.body && antes.isConnected && !(toqueFino() && /^(INPUT|TEXTAREA|SELECT)$/.test(antes.tagName))) antes.focus({ preventScroll: true }); else if (caixa.contains(D.activeElement)) D.activeElement.blur();
+    };
+    caixa.classList.add('toque-pronto'); D.addEventListener('keydown', tecla, true); alvo.focus({ preventScroll: true }); setTimeout(focar, 60);
+    return fim;
+  };
+  // Enter segurado não pode abrir a pergunta e já responder: em botão, só vale apertar de novo
+  D.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && e.target && e.target.closest && e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); } }, true);
+
   /* ---------- deslizar com elástico (ex.: fotos): segue o dedo; sem para onde ir, estica e volta ---------- */
   T.deslizar = function (el, alvo, op) {
     // op.temAnterior(), op.temProxima(), op.ir(n)  — alvo é o que se move junto com o dedo

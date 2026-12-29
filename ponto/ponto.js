@@ -280,7 +280,9 @@ function showMessage(msg,titulo='Aviso',erro=false) {
   $('msg-titulo').textContent=titulo;$('msg-texto').textContent=String(msg);
   $('msg-icon').textContent=erro?'!':'✓';$('msg-icon').classList.toggle('is-error',erro);
   $('modal-mensagem').hidden=false;
+  soltarMensagem();if(window.Toque)soltarMensagem=Toque.pronto($('modal-mensagem'),$('msg-fechar'));
 }
+let soltarMensagem=()=>{};
 // Feedback discreto, sem modal, para as atualizações manuais.
 let tmAvisoTimer;
 function feedbackAtualizacao(texto,erro=false) {
@@ -327,7 +329,7 @@ async function comBotaoCarregando(botao, executar, texto='Carregando…', sucess
     delete botao.dataset.tmLoading;
   }
 }
-function fecharMensagem(){$('modal-mensagem').hidden=true;}
+function fecharMensagem(){$('modal-mensagem').hidden=true;soltarMensagem();soltarMensagem=()=>{};}
 function telaLogin() {
   $('modal-login').hidden=true;$('shell').hidden=false;     // no Hub não há login aqui
 }
@@ -689,6 +691,8 @@ function abrirAlteracaoPerfil(botao) {
   confirmar.classList.add('primary');
   $('tm-erro-usuario').hidden=true;
   $('modal-decisao-usuario').showModal();
+  // mudar o perfil dá ou tira acesso: o Enter fica no Cancelar
+  if(window.Toque)Toque.pronto($('modal-decisao-usuario'),confirmar,$('tm-cancelar-decisao'),true);
 }
 let decisaoUsuario=null;
 function abrirDecisaoUsuario(tipo,email) {
@@ -705,6 +709,7 @@ function abrirDecisaoUsuario(tipo,email) {
   confirmar.classList.toggle('primary',tipo==='aprovar');
   $('tm-erro-usuario').hidden=true;
   $('modal-decisao-usuario').showModal();
+  if(window.Toque)Toque.pronto($('modal-decisao-usuario'),confirmar,$('tm-cancelar-decisao'),tipo==='recusar');
 }
 async function confirmarDecisaoUsuario() {
   if(!decisaoUsuario)return;
@@ -1570,7 +1575,7 @@ function confirmarExclusaoCarta(nome) {
     modal.addEventListener('close',aoFechar);
     modal.addEventListener('click',aoFundo);
     modal.showModal();
-    cancelar.focus();
+    if(window.Toque)Toque.pronto(modal,confirmar,cancelar,true);else cancelar.focus();
   });
 }
 async function excluirCarta(id) {

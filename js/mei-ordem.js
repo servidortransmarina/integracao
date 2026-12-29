@@ -109,6 +109,7 @@ const MeiOrdem = {
     const m = abrirModal('Essa quinzena já tem valor', h('div', { class: 'mei-modal' },
       h('p', {}, h('b', { text: nome }), ', ' + q + ':'), h('p', {}, 'Na Visão Detalhada está ', h('b', { text: Mei.moeda(v.atual) }), '. A ordem ' + dados.numero + ' é de ', h('b', { text: Mei.moeda(dados.valor) }), '.'),
       h('div', { class: 'modal-buttons mo-escolha' }, h('button', { class: 'btn-action', type: 'button', text: 'Trocar por ' + Mei.moeda(dados.valor), onclick: () => ir('trocar') }), h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Somar: ' + Mei.moeda(v.soma), onclick: () => ir('somar') }), h('button', { class: 'btn-action btn-orange', type: 'button', text: 'Deixar ' + Mei.moeda(v.atual), onclick: () => ir('deixar') }))), { centro: true });
+    if (window.Toque) { const b = m.el.querySelectorAll('.mo-escolha button'); Toque.pronto(m.el, b[0], b[2], true); }
   },
   carregarHist() {
     if (this._vindo) return; this._vindo = true; this._erroHist = '';

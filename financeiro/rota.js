@@ -57,8 +57,12 @@ function showCustomModal(options) {
     }
 
     overlay.classList.add('show');
+    // Enter já responde: alerta e confirmação têm um botão selecionado (o Cancelar, quando a ação apaga algo); com campo, o cursor vai para ele
+    const campo = options.type === 'select' ? selectEl : options.type === 'promptTarifa' ? in1 : null, cancela = options.type === 'alert' ? null : btnCancel;
+    const solta = window.Toque ? Toque.pronto(overlay, btnOk, cancela, Toque.risco(titleEl.textContent + ' ' + msgEl.textContent), campo) : () => {};
+    in1.onkeydown = in2.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); btnOk.click(); } };
 
-    const cleanup = () => { overlay.classList.remove('show'); btnOk.onclick = null; btnCancel.onclick = null; };
+    const cleanup = () => { solta(); overlay.classList.remove('show'); btnOk.onclick = null; btnCancel.onclick = null; };
 
     btnOk.onclick = () => {
       cleanup();
@@ -133,6 +137,15 @@ function finAplicar(bd) {
   proximoIdHistoricoEscala = Math.max(c.proximoIdHistoricoEscala || 1, mx(historicoEscalas));
   proximoIdDepositoEscala = Math.max(c.proximoIdDepositoEscala || 1, mx(depositosEscalas));
 }
+/** Bloco grande (as faturas passam de 3 MB): manda só o trecho que mudou, não tudo de novo. A conta do hash é a mesma do servidor (_hash36_). */
+function finHash(t) { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+function finRemendo(antes, depois) {
+  if (!antes || antes.length < 100000) return null;
+  const A = antes.length, D = depois.length, m = Math.min(A, D); let i = 0, f = 0;
+  while (i < m && antes.charCodeAt(i) === depois.charCodeAt(i)) i++;
+  while (f < m - i && antes.charCodeAt(A - 1 - f) === depois.charCodeAt(D - 1 - f)) f++;
+  return D - f - i > D / 2 ? null : { ini: i, fim: f, meio: depois.slice(i, D - f), hash: finHash(depois) };
+}
 /** Guarda no servidor só os blocos que mudaram. Se outra pessoa mexeu no mesmo bloco, avisa e recarrega. */
 function salvarDadosLocalmente() { if (finCopia) return; finFila = true; if (!finSalvando) finEnviar(); }
 async function finEnviar() {
@@ -140,11 +153,21 @@ async function finEnviar() {
   try {
     while (finFila) {
       finFila = false;
-      const atual = finMontar(), partes = {}, bases = {};
-      FIN_BLOCOS.forEach(k => { if (JSON.stringify(atual[k]) !== finUltimo[k]) { partes[k] = atual[k]; bases[k] = finVersoes[k] || 0; } });
-      if (!Object.keys(partes).length) continue;
-      const r = await hubFin().chamar('financeiroRotaSalvar', { partes, bases });
-      finVersoes = r.versoes; Object.keys(partes).forEach(k => { finUltimo[k] = JSON.stringify(partes[k]); });
+      // textos = retrato do que está indo agora: o que mudar na tela durante o envio vai na próxima volta
+      const atual = finMontar(), partes = {}, remendos = {}, bases = {}, textos = {};
+      FIN_BLOCOS.forEach(k => {
+        const t = JSON.stringify(atual[k]); if (t === finUltimo[k]) return;
+        textos[k] = t; bases[k] = finVersoes[k] || 0; const e = finRemendo(finUltimo[k], t); if (e) remendos[k] = e; else partes[k] = atual[k];
+      });
+      if (!Object.keys(textos).length) continue;
+      let r;
+      try { r = await hubFin().chamar('financeiroRotaSalvar', { partes, remendos, bases }); }
+      catch (e) {
+        if (e.codigo !== 'REENVIAR') throw e;
+        const tudo = {}; Object.keys(textos).forEach(k => { tudo[k] = JSON.parse(textos[k]); });
+        r = await hubFin().chamar('financeiroRotaSalvar', { partes: tudo, bases });
+      }
+      finVersoes = r.versoes; Object.assign(finUltimo, textos);
     }
     finStatus('✔ Salvo'); hubFin().guardar('rota', finMontar());
   } catch (e) {
@@ -1038,7 +1061,8 @@ async function processarArquivoExcel() {
 
 async function limparPlanilhasAnexadas() {
   if (planilhasLancadas.length === 0) { cAlertError('Aviso', 'Nenhuma planilha.'); return; }
-  let confirma = await cConfirm('Apagar', 'Remover faturas carregadas?');
+  const n = planilhasLancadas.length, soma = formatarMoeda(planilhasLancadas.reduce((t, p) => t + (Number(p.valorTotal) || 0), 0));
+  let confirma = await cConfirm('Apagar tudo', (n === 1 ? 'Apagar a única planilha anexada, com as faturas dela?' : `Apagar TODAS as ${n} planilhas anexadas, com as faturas delas?`) + `\n\nTotal: ${soma}\n\nNão dá para desfazer.`);
   if (confirma) {
     planilhasLancadas = []; todosRegistrosMaster = [];
     document.getElementById('inputArquivoExcel').value = '';
@@ -1062,6 +1086,7 @@ async function excluirPlanilha(idPlanilha) {
 function atualizarResumoPlanilhas() {
   let el = document.getElementById('qtdPlanilhasTab');
   if(el) el.innerText = planilhasLancadas.length;
+  document.getElementById('planApagarTudo').hidden = !planilhasLancadas.length;
   
   let tbody = document.getElementById('tabelaPlanilhasLancadas');
   if (!tbody) return;
@@ -1073,7 +1098,7 @@ function atualizarResumoPlanilhas() {
     let tr = tbody.insertRow();
     tr.insertCell(0).innerText = p.id; tr.insertCell(1).innerText = p.nomeArquivo; tr.insertCell(2).innerText = p.dataUpload;
     tr.insertCell(3).innerText = p.fechamento; tr.insertCell(4).innerText = p.qtdRegistros; tr.insertCell(5).innerText = formatarMoeda(p.valorTotal);
-    tr.insertCell(6).innerHTML = `<button type="button" class="btn-perigo" onclick="excluirPlanilha(${p.id})" style="padding:5px 10px; font-size:12px;">Excluir</button>`;
+    tr.insertCell(6).innerHTML = `<div class="dep-acao"><button type="button" class="btn-perigo" onclick="excluirPlanilha(${p.id})">Excluir</button></div>`;
   });
 }
 

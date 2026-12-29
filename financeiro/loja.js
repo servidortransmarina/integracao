@@ -1206,13 +1206,14 @@ function caixaLoja({titulo='Confirmar',msg='',ok='Confirmar',cancelar=true}={}){
     const h2=document.createElement('h2');h2.textContent=titulo;
     const p=document.createElement('p');p.textContent=msg;p.style.whiteSpace='pre-wrap';
     const acoes=document.createElement('div');acoes.className='advance-email-actions';
-    const fim=v=>{document.removeEventListener('keydown',tecla);ov.remove();resolve(v);};
+    let bc=null,solta=()=>{};const fim=v=>{document.removeEventListener('keydown',tecla);solta();ov.remove();resolve(v);};
     const tecla=e=>{if(e.key==='Escape')fim(false);};
-    if(cancelar){const bc=document.createElement('button');bc.type='button';bc.className='lj-caixa-cancelar';bc.textContent='Cancelar';bc.onclick=()=>fim(false);acoes.append(bc);}
+    if(cancelar){bc=document.createElement('button');bc.type='button';bc.className='lj-caixa-cancelar';bc.textContent='Cancelar';bc.onclick=()=>fim(false);acoes.append(bc);}
     const bo=document.createElement('button');bo.type='button';bo.className='lj-caixa-ok';bo.textContent=ok;bo.onclick=()=>fim(true);acoes.append(bo);
     card.append(h2,p,acoes);ov.append(card);
     ov.addEventListener('mousedown',e=>{if(e.target===ov)fim(false);});
-    document.addEventListener('keydown',tecla);document.body.append(ov);bo.focus();
+    document.addEventListener('keydown',tecla);document.body.append(ov);
+    if(window.Toque)solta=Toque.pronto(ov,bo,bc,Toque.risco(titulo+' '+msg));else bo.focus();
   });
 }
 function avisoLoja(msg){return caixaLoja({titulo:'Aviso',msg,ok:'Ok',cancelar:false});}

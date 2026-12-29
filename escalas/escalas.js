@@ -525,11 +525,11 @@ function caixaEscala({titulo='Confirmar',msg='',campo=false,padrao='',ok='Confir
     const inp=campo?mk('input'):null;if(inp){inp.type='text';inp.value=padrao;inp.maxLength=200;inp.style.cssText='width:100%;box-sizing:border-box;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:8px;font:inherit'}
     const acoes=mk('div','modalactions'),grupo=mk('div');acoes.style.justifyContent='flex-end';
     const bc=mk('button','btn','Cancelar'),bo=mk('button','btn '+(perigo?'danger':'primary'),ok);bc.type=bo.type='button';grupo.append(bc,bo);acoes.append(grupo);
-    let feito=false;const fim=v=>{if(feito)return;feito=true;document.removeEventListener('keydown',tecla);ov.remove();resolve(v)};
+    let feito=false,solta=()=>{};const fim=v=>{if(feito)return;feito=true;document.removeEventListener('keydown',tecla);solta();ov.remove();resolve(v)};
     const tecla=e=>{if(e.key==='Escape')fim(campo?null:false);else if(e.key==='Enter'&&inp&&document.activeElement===inp)fim(inp.value)};
     bc.onclick=fechar.onclick=()=>fim(campo?null:false);bo.onclick=()=>fim(campo?inp.value:true);
     ov.addEventListener('mousedown',e=>{if(e.target===ov)fim(campo?null:false)});
     md.append(cab,p);if(inp)md.append(inp);md.append(acoes);ov.append(md);document.addEventListener('keydown',tecla);document.body.append(ov);
-    setTimeout(()=>(inp||bo).focus(),30);
+    if(window.Toque)solta=Toque.pronto(ov,bo,bc,perigo||Toque.risco(titulo+' '+msg),inp);else (inp||bo).focus();
   });
 }

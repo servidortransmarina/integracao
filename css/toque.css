@@ -16,6 +16,9 @@
 @keyframes toqueTreme{0%,100%{translate:0}20%{translate:-5px}40%{translate:5px}60%{translate:-3px}80%{translate:3px}}
 .toque-simbolo{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.25em;font-weight:800;pointer-events:none;z-index:2}
 
+/* confirmação: o botão que o Enter vai apertar fica contornado (só no computador) */
+@media (hover:hover){.toque-pronto button:focus{outline:3px solid #2563eb;outline-offset:2px}}
+
 /* janela fechando: cópia só para a animação de saída */
 .toque-fantasma{position:fixed;inset:0;z-index:100000;pointer-events:none;background:rgba(17,24,39,.35)}
 

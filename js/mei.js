@@ -216,6 +216,7 @@ const Mei = {
       h('p', {}, 'Os valores de ', h('b', { text: String(ano) }), ' ficam guardados para consulta e não podem mais ser alterados.'),
       h('p', {}, 'Abre o ano ', h('b', { text: String(prox) }), ': de ', h('b', { text: '16/12/' + ano }), ' a ', h('b', { text: '15/12/' + prox }), ', com todos os agregados zerados.'),
       msg, h('div', { class: 'modal-buttons' }, h('button', { class: 'btn-action btn-blue', type: 'button', text: 'Cancelar', onclick: () => m.fechar() }), ok)), { centro: true });
+    if (window.Toque) Toque.pronto(m.el, ok, m.el.querySelector('.modal-buttons .btn-blue'), true);
     ok.onclick = async () => {
       ok.disabled = true; ok.textContent = 'Encerrando…';
       try { await API.chamar('meiEncerrarAno', { ano }); await this.carregar(prox); m.fechar(); if (typeof MeiPainel !== 'undefined') MeiPainel.reiniciar(); toast('Ano ' + ano + ' encerrado. Agora é ' + prox + '.'); this.render(); }

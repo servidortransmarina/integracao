@@ -24,7 +24,8 @@ function confirmarCustom(titulo, msg) {
     modal.style.zIndex = '10000'; 
     document.getElementById('confirmTitle').textContent = titulo; document.getElementById('confirmMsg').textContent = msg; openModal('modalConfirm');
     const btnConf = document.getElementById('confirmBtn'); const btnCanc = document.getElementById('confirmCancelBtn');
-    const clear = () => { btnConf.onclick = null; btnCanc.onclick = null; modal.style.zIndex = ''; closeModal('modalConfirm'); };
+    const solta = window.Toque ? Toque.pronto(modal, btnConf, btnCanc, Toque.risco(titulo + ' ' + msg)) : () => {};
+    const clear = () => { btnConf.onclick = null; btnCanc.onclick = null; modal.style.zIndex = ''; closeModal('modalConfirm'); solta(); };
     btnConf.onclick = () => { clear(); resolve(true); }; btnCanc.onclick = () => { clear(); resolve(false); };
   });
 }
@@ -1104,6 +1105,7 @@ function perguntarAbate(placa, data, servicos, agendar) {      // agendar: só l
       return uma ? h('div', { class: 'ab-oc' }, tx) : h('label', { class: 'ab-oc' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? marc.add(a) : marc.delete(a); sim.disabled = !marc.size; } }), tx); };
     const m = abrirModal(uma ? 'É esta ocorrência?' : 'É alguma destas ocorrências?', h('div', {}, h('p', { text: 'O que você está ' + (agendar ? 'agendando' : 'lançando') + ' no ' + placa + (uma ? ' parece com uma ocorrência que está aberta:' : ' parece com ocorrências que estão abertas. Marque as que ' + (agendar ? 'este serviço vai consertar:' : 'foram consertadas:')) }),
       ...achadas.map(card), h('p', { class: 'hint', text: agendar ? 'A OS dela fica pendente até o serviço ser feito. Ao concluir o agendamento, a ocorrência fica resolvida.' : 'Abatendo, a ocorrência fica resolvida junto com esta manutenção. Se for outra, ela continua aberta.' }), h('div', { class: 'modal-actions' }, nao, sim)), { aoFechar: () => { if (!feito) { feito = true; ok(null); } } });
+    if (window.Toque) Toque.pronto(m.el, sim, nao, true);
   });
 }
 /** Já mostra como resolvidas, antes de o servidor responder. Devolve a função que desfaz (se a gravação falhar). */
