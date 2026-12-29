@@ -12,7 +12,7 @@ const Comb = {
       if (this.mut !== m0 && (vez || 0) < 3) return this.carregar(id, (vez || 0) + 1);
       // lançamentos que ainda estão indo para o servidor continuam na tela
       const pend = this.d && this.d.lancamentos ? this.d.lancamentos.filter(l => l.salvando && r.pagamento && l.pagamentoId === r.pagamento.id) : []; if (pend.length) r.lancamentos = r.lancamentos.concat(pend);
-      this.d = r; this.copia = null; this.t = Date.now(); if (typeof Financeiro !== 'undefined') Financeiro.resumoCombCache = null; this.pagId = r.pagamento ? r.pagamento.id : null;
+      this.d = r; this.copia = null; this.t = Date.now(); this.pagId = r.pagamento ? r.pagamento.id : null;
       if (!r.faturas.some(f => f.id === this.fatId)) this.fatId = r.faturas.length ? r.faturas[r.faturas.length - 1].id : null;
       if (!this.posto || r.postos.indexOf(this.posto) < 0) this.posto = r.postos[0] || null;
       this.guardar(); return r;
@@ -231,7 +231,7 @@ const Comb = {
       if (!(v > 0)) { mensagem(msg, 'Informe o valor da fatura com desconto.'); valor.focus(); return; }
       // entra na tela na hora e o campo já fica livre para a próxima placa; o servidor grava por trás, um de cada vez, na ordem
       const prov = { id: 'tmp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pagamentoId: d.pagamento.id, faturaId: f.id, posto: this.posto, cadastroId: c.id, placa: c.placa, nome: c.nome, grupo: c.grupo, valor: Math.round(v * 100) / 100, criadoEm: '', salvando: true };
-      this.mut++; d.lancamentos.push(prov); Financeiro.resumoCombCache = null; this.recentes.unshift(prov); this.recentes = this.recentes.slice(0, 8);
+      this.mut++; d.lancamentos.push(prov); Financeiro.mexeu(); this.recentes.unshift(prov); this.recentes = this.recentes.slice(0, 8);
       this.foco = 'cbPlaca'; this.focoT = Date.now(); this.render(); const p = $('#cbPlaca'); if (p) p.focus();
       this.fila = (this.fila || Promise.resolve()).then(() => API.chamar('combLancar', { faturaId: f.id, posto: prov.posto, cadastroId: c.id, valor: v }, { mudo: true })).then(r => {
         const dd = this.d; if (dd && dd.lancamentos.some(x => x !== prov && x.id === r.lancamento.id)) dd.lancamentos = dd.lancamentos.filter(x => x !== prov);     // a tela recarregou e já trouxe ele
@@ -393,7 +393,7 @@ const Comb = {
   apagar(l) {
     confirmarCustom('Apagar lançamento', 'Apagar ' + fmtMoeda(l.valor) + ' de ' + l.placa + ' no ' + l.posto + '?').then(ok => {
       if (!ok) return;
-      this.mut++; API.chamar('combExcluirLanc', { id: l.id }, { mudo: true }).then(() => { this.d.lancamentos = this.d.lancamentos.filter(x => x.id !== l.id); Financeiro.resumoCombCache = null; toast('Lançamento apagado'); this.render(); }).catch(e => toast(e.message || String(e), true));
+      this.mut++; API.chamar('combExcluirLanc', { id: l.id }, { mudo: true }).then(() => { this.d.lancamentos = this.d.lancamentos.filter(x => x.id !== l.id); Financeiro.mexeu(); toast('Lançamento apagado'); this.render(); }).catch(e => toast(e.message || String(e), true));
     });
   },
   refsDe(f) { try { const r = JSON.parse((f && f.roboRef) || '[]'); return Array.isArray(r) ? r : []; } catch (e) { return []; } },
@@ -559,7 +559,7 @@ const Comb = {
       const f = inp.files[0]; inp.remove(); if (!f) return;
       if (f.size > 5.5 * 1024 * 1024) { toast('Arquivo grande demais (máx. 5,5 MB).', true); return; }
       const fr = new FileReader();
-      fr.onload = () => API.chamar('combImportar', { arquivo: fr.result, nome: f.name }).then(r => { toast('Importado: ' + r.faturas + ' faturas, ' + r.lancamentos + ' lançamentos, ' + r.cadastros + ' cadastros novos'); this.pagId = r.pagamentoId; this.fatId = null; Financeiro.resumoCombCache = null; return this.carregar(r.pagamentoId); }).then(() => App.abrirAba('fin-comb-lanc')).catch(e => toast(e.message || String(e), true));
+      fr.onload = () => API.chamar('combImportar', { arquivo: fr.result, nome: f.name }).then(r => { toast('Importado: ' + r.faturas + ' faturas, ' + r.lancamentos + ' lançamentos, ' + r.cadastros + ' cadastros novos'); this.pagId = r.pagamentoId; this.fatId = null; Financeiro.mexeu(); return this.carregar(r.pagamentoId); }).then(() => App.abrirAba('fin-comb-lanc')).catch(e => toast(e.message || String(e), true));
       fr.readAsDataURL(f);
     };
     inp.click();

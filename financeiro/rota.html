@@ -6,8 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Financeiro › Rota</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="rota.css?v=167">
-  <link rel="stylesheet" href="../css/toque.css?v=167">
+  <link rel="stylesheet" href="rota.css?v=168">
+  <link rel="stylesheet" href="../css/toque.css?v=168">
 </head>
 <body>
 
@@ -15,30 +15,8 @@
 
 <div class="main-container">
 
-  <div id="alertaCorte" class="alerta-corte">
-    ⚠️ ATENÇÃO: O total das faturas do período filtrado ultrapassou o crédito antecipado disponível! Risco de prejuízo/corte de cargas.
-  </div>
-
   <!-- ABA 1: ÁREA DE LANÇAMENTO E CONFRONTO -->
   <div id="abaDashboard" class="tab-content active">
-    <div class="cards">
-      <div class="card azul">
-        <h3>Total Depositado (Crédito)</h3>
-        <div class="valor" id="txtTotalDepositado">R$ 0,00</div>
-        <div class="resumo-info" id="qtdDepositos">0 lançamento(s)</div>
-      </div>
-      <div class="card vermelho">
-        <h3>Total Faturas (Filtrado)</h3>
-        <div class="valor" id="txtCustoTotal">R$ 0,00</div>
-        <div class="resumo-info" id="qtdLinhasPlanilha">0 registro(s) exibido(s)</div>
-      </div>
-      <div class="card verde" id="cardSaldo">
-        <h3>Saldo Restante</h3>
-        <div class="valor" id="txtSaldoDisponivel">R$ 0,00</div>
-        <div class="resumo-info" id="statusSaldo">Crédito OK</div>
-      </div>
-    </div>
-
     <div class="grid">
       <div class="panel">
         <h2>1. Lançar Depósito (Sexta-feira)</h2>
@@ -67,6 +45,19 @@
         </div>
       </div>
 
+      <div class="lanc-dir">
+      <div class="cards">
+        <div class="card azul">
+          <h3>Total Depositado (Crédito)</h3>
+          <div class="valor" id="txtTotalDepositado">R$ 0,00</div>
+          <div class="resumo-info" id="qtdDepositos">0 lançamento(s)</div>
+        </div>
+        <div class="card vermelho">
+          <h3>Total Faturas (Filtrado)</h3>
+          <div class="valor" id="txtCustoTotal">R$ 0,00</div>
+          <div class="resumo-info" id="qtdLinhasPlanilha">0 registro(s) exibido(s)</div>
+        </div>
+      </div>
       <div class="panel">
         <h2>2. Anexar Planilha de Fechamento (.xlsx)</h2>
         <p style="font-size: 12px; color: #666; margin-bottom: 10px;">Você pode anexar várias planilhas quinzenais.</p>
@@ -115,6 +106,7 @@
             </tbody>
           </table>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -432,7 +424,7 @@
 
 </div>
 
-<script src="../js/toque.js?v=167"></script>
-<script src="rota.js?v=167"></script>
+<script src="../js/toque.js?v=168"></script>
+<script src="rota.js?v=168"></script>
 </body>
 </html>

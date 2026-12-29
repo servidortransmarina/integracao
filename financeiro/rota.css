@@ -319,17 +319,6 @@ th {
 tr:hover { background-color: #f8f9fa; }
 
 /* Banners e Badges */
-.alerta-corte {
-  background-color: #f8d7da;
-  color: #721c24;
-  padding: 12px;
-  border-radius: 6px;
-  font-weight: bold;
-  margin-bottom: 20px;
-  display: none;
-  border: 1px solid #f5c6cb;
-}
-
 .badge-filial {
   display: inline-block;
   padding: 3px 8px;
@@ -505,8 +494,9 @@ tr:hover { background-color: #f8f9fa; }
 /* telas aproveitando a largura toda: as caixas encostam na esquerda e a barra do Relatório acompanha */
 @media (min-width:821px){.main-container{padding:0 4px}.fin-barra{max-width:none;padding:0 4px}}
 /* Depósitos: data e valor lado a lado, lista até o fim da tela, "Apagar tudo" no alto da coluna Ação */
+.lanc-dir>.cards{margin-bottom:20px}
 .dep-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0 12px}
-.dep-lista{max-height:max(260px,calc(100vh - 485px))}
+.dep-lista{max-height:max(260px,calc(100vh - 370px))}
 #tabelaDepositos th,#tabelaDepositos td{padding:7px 12px}
 #tabelaDepositos th:last-child,#tabelaDepositos td:last-child{width:1%;white-space:nowrap}
 .dep-acao{display:flex;align-items:center;justify-content:flex-end;gap:12px}

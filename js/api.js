@@ -56,7 +56,7 @@ const API = {
   /* Perfil CHEFE (só visualiza): o servidor já recusa qualquer gravação; aqui a gente nem envia e avisa na hora. Mesma lista do Api.gs. */
   CHEFE_LEITURA: ['ping', 'logout', 'me', 'alterarSenha', 'solicitarTrocaEmail', 'confirmarTrocaEmail', 'atualizarDados', 'getBootstrap', 'getHistorico', 'lerAviso', 'presenca', 'relatarProblema',
     'checklistDetalhe', 'rankingPontos', 'versaoPontos', 'listarUsuarios', 'listarPendenciasPlaca', 'getPrevisao', 'escCarregar', 'escHistorico', 'escDadosCarregar', 'escDadosVersoes', 'escVerificarLimpeza',
-    'financeiroRotaCarregar', 'financeiroRotaResumo', 'financeiroRotaVersoes', 'financeiroLojaCarregar', 'financeiroLojaVersao', 'financeiroLojaResumo', 'combCarregar', 'combResumo', 'meiCarregar', 'meiAlertas', 'multasCarregar', 'multaArquivo'],
+    'financeiroRotaCarregar', 'financeiroRotaResumo', 'financeiroCapaResumo', 'financeiroRotaVersoes', 'financeiroLojaCarregar', 'financeiroLojaVersao', 'financeiroLojaResumo', 'combCarregar', 'combResumo', 'meiCarregar', 'meiAlertas', 'multasCarregar', 'multaArquivo'],
   CHEFE_PONTO: ['getDadosADM', 'getPendentesADM', 'getAcoesCartasADM', 'getAssinaturasResponsaveisADM', 'getDadosEncarregado', 'getSaldoHoras', 'getBancoHorasHistorico', 'getBancoCompleto',
     'getOpcoesExtratoBanco', 'getExtratosBanco', 'relatorioBancoHoras', 'getFuncionarios', 'getFolgas', 'estadoSincronizacaoMob', 'getCartoes'],
   soLeitura(action, data) {
@@ -159,7 +159,7 @@ const Local = {
    até chegar o dado de agora. Mesmo cofre e mesmas regras do Local: só da pessoa que entrou, desta versão do site, até 7 dias; "Sair" apaga. */
 const Telas = {
   FORMATO: 1,      // suba quando mudar o formato dos dados de alguma tela guardada; versão nova do site sozinha não apaga a cópia (senão todo dia de publicação abriria devagar)
-  SIS: { mei: 'mei', comb: 'financeiro', loja: 'financeiro', rota: 'financeiro', resumoRota: 'financeiro', resumoLoja: 'financeiro', resumoComb: 'financeiro' },
+  SIS: { mei: 'mei', comb: 'financeiro', loja: 'financeiro', rota: 'financeiro', capaFin: 'financeiro' },
   quem() { return typeof App !== 'undefined' && App.sessao ? String(App.sessao.usuario || '').toLowerCase() : ''; },
   pode(nome) { return !!(typeof App !== 'undefined' && App.sessao && (App.sessao.sistemas || []).indexOf(this.SIS[nome]) >= 0); },
   /** { em, d } guardado, ou null. */

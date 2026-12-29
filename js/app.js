@@ -174,6 +174,7 @@ const App = {
       quando tocar, abrem na hora em vez de esperar o download (no 4G são ~300 KB). Só arquivos do site, nada do servidor. */
   adiantar() {
     if (this._adiantou) return; this._adiantou = true;
+    if (GESTAO_P.indexOf(this.sessao.perfil) >= 0 && this.sistemasDoPerfil().some(x => x.id === 'financeiro')) { const s0 = this.sessao; setTimeout(() => { if (this.sessao === s0) Financeiro.adiantar(); }, 3000); }
     const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
     const v = '?v=' + Online.VERSAO, sis = this.sistemasDoPerfil().map(x => x.id), lista = [];
     if (sis.indexOf('ponto') >= 0) lista.push('ponto/index.html', 'ponto/ponto.css' + v, 'ponto/cartas.js' + v, 'ponto/ponto.js' + v);
@@ -617,7 +618,7 @@ Uso.olhar(document); document.addEventListener('load', e => { if (e.target && e.
 
 /* Quem está online agora: barrinhas no topo (menu lateral no PC, barra de cima no celular). A gestão vê os nomes ao tocar. */
 const Online = {
-  VERSAO: '167',
+  VERSAO: '168',
   _avisouVersao: false, _timer: null, _dados: { online: 0 },
   nivel(n) { return n >= 8 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0; },
   /** Garante o indicador onde ele aparece: menu lateral (PC), linha do topo do Painel e barra de ações dos sistemas (celular). */
@@ -634,6 +635,7 @@ const Online = {
   },
   atualizar(d) {
     if (!d || !App.sessao) return;
+    if (d.finVer) Financeiro.versao(d.finVer);
     if (d.online) this._dados = { online: d.online, nomes: d.onlineNomes };
     this.montar();
     document.querySelectorAll('.online-ind').forEach(b => this.pintar(b));

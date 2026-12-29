@@ -1199,18 +1199,12 @@ function limparFiltros() {
 }
 
 function atualizarDashboardValores(custoFiltrado, qtdRegistros) {
-  let saldo = totalDepositado - custoFiltrado;
   let txtTotal = document.getElementById('txtTotalDepositado');
   if(txtTotal) {
       txtTotal.innerText = formatarMoeda(totalDepositado);
       document.getElementById('txtCustoTotal').innerText = formatarMoeda(custoFiltrado);
-      document.getElementById('txtSaldoDisponivel').innerText = formatarMoeda(saldo);
       document.getElementById('qtdDepositos').innerText = `${depositos.length} lançamento(s)`;
       document.getElementById('qtdLinhasPlanilha').innerText = `${qtdRegistros} registro(s) exibido(s)`;
-
-      let cardSaldo = document.getElementById('cardSaldo'), statusSaldo = document.getElementById('statusSaldo'), alerta = document.getElementById('alertaCorte');
-      if (saldo < 0) { cardSaldo.className = "card vermelho"; alerta.style.display = "block"; statusSaldo.innerText = "Saldo Negativo"; } 
-      else { cardSaldo.className = "card verde"; alerta.style.display = "none"; statusSaldo.innerText = "Crédito OK"; }
   }
 }
 
@@ -1400,14 +1394,17 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 // ATUALIZAÇÃO: confere a versão no servidor a cada 45 s (só com a tela visível e nada por salvar)
 // ==========================================
-setInterval(async () => {
+async function finConferir() {
   if (document.hidden || finSalvando || finFila) return;
   try {
     const r = await hubFin().chamar('financeiroRotaVersoes');
-    if (FIN_BLOCOS.some(k => (r.versoes[k] || 0) !== (finVersoes[k] || 0))) await carregarDadosLocais();
+    if (!finSalvando && !finFila && FIN_BLOCOS.some(k => (r.versoes[k] || 0) !== (finVersoes[k] || 0))) await carregarDadosLocais();
   } catch (e) {}
-}, 45000);
+}
+// escondida (carregada antes de a pessoa abrir), só confere quando o Hub avisa que algo mudou
+setInterval(() => { const f = window.frameElement; if (!f || f.getClientRects().length) finConferir(); }, 45000);
 window.addEventListener('message', e => {
+  if (e.origin === location.origin && e.data && e.data.tipo === 'fin-conferir') return finConferir();
   if (e.origin !== location.origin || !e.data || e.data.tipo !== 'fin-aba') return;
   if (FIN_ABAS[e.data.aba]) trocarAba(FIN_ABAS[e.data.aba]);
 });
