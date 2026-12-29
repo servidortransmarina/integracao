@@ -339,7 +339,7 @@ function renderManutTab() {
   wrap.innerHTML = htmlBotaoAdd + htmlVeiculos;
 }
 
-function selecionarVeiculo(placa) { veiculoSel = placa; document.getElementById('manutListaWrap').style.display = 'none'; document.getElementById('manutDetalheWrap').style.display = 'block'; renderDetalhe(); }
+function selecionarVeiculo(placa) { veiculoSel = placa; document.getElementById('manutDetalheWrap').dataset.placa = ''; document.getElementById('manutListaWrap').style.display = 'none'; document.getElementById('manutDetalheWrap').style.display = 'block'; renderDetalhe(); }
 
 /* Última manutenção de cada caminhão/serviço: um índice montado de uma vez (antes: varria o histórico inteiro a cada pergunta, centenas de vezes por tela). */
 let _ultIdx = null;
@@ -477,7 +477,10 @@ function renderDetalhe() {
     return `<tr><td class="h-tipo"><span class="h-nome">${nomeManutencao(m)}</span><div class="hist-tags">${cl}${nota}</div><div class="h-quem">${qq ? `<div class="quem-quando">👤 ${escHtml(qq)}</div>` : ''}${origemNota ? `<div class="quem-quando">${escHtml(origemNota)}</div>` : ''}</div></td><td class="h-data">${fmtData(m.data)}</td><td class="h-km">${colKm}</td><td class="h-val">${fmtMoeda(m.valor)}</td><td class="h-obs">${m.observacao || '-'}</td><td class="h-acao"><button class="btn secondary small" onclick="editarManutencao('${m.id}')">Editar</button> </td></tr>`;
   }).join('');
 
-  document.getElementById('manutDetalheWrap').innerHTML = `
+  // a tela é refeita inteira (histórico antigo chegou, algo foi salvo…): a pesquisa do mesmo caminhão continua escrita e valendo
+  const wrapH = document.getElementById('manutDetalheWrap'), buscaH = document.getElementById('filtroHistorico'), guardaH = buscaH && wrapH.dataset.placa === placa && buscaH.value ? { v: buscaH.value, foco: document.activeElement === buscaH, i: buscaH.selectionStart, f: buscaH.selectionEnd } : null;
+  wrapH.dataset.placa = placa;
+  wrapH.innerHTML = `
     <button class="back-btn" onclick="renderManutTab()">⬅ Voltar para a lista de Caminhões</button>
     <div class="card">
       <div class="row" style="justify-content:space-between; align-items:center;">
@@ -505,7 +508,7 @@ function renderDetalhe() {
     ${isAdmin ? `<div class="card"><h2>Configuração de alertas</h2><div class="alert-config-container">${TIPOS_RASTREADOS.map(tipo => `<div class="limitbox"><div style="font-weight:bold;margin-bottom:8px;">${TIPOS[tipo]}</div><div class="row"${SO_TEMPO.includes(tipo) ? ' hidden' : ''}><div class="field"><label>Critério</label><select onchange="atualizarCfg('${placa}','${tipo}','modo',this.value)"><option value="km" ${cfg[tipo].modo === 'km' ? 'selected' : ''}>Somente km</option><option value="meses" ${cfg[tipo].modo === 'meses' ? 'selected' : ''}>Somente ${unTempo(tipo)}</option><option value="km_e_meses" ${cfg[tipo].modo === 'km_e_meses' ? 'selected' : ''}>O que vencer primeiro</option></select></div></div><div class="row" style="margin-top:8px;"><div class="field"${SO_TEMPO.includes(tipo) ? ' hidden' : ''}><label>A cada (km)</label><input type="number" min="0" value="${cfg[tipo].km}" onchange="atualizarCfg('${placa}','${tipo}','km',this.value)"></div><div class="field"><label>A cada (${unTempo(tipo)})</label><input type="number" min="0" value="${cfg[tipo].meses}" onchange="atualizarCfg('${placa}','${tipo}','meses',this.value)"></div></div><div style="margin-top:8px;font-size:12px;color:var(--dim);">Próximo: <b style="color:var(--text)">${proximoLimiteTexto(tipo)}</b></div></div>`).join('')}</div></div>` : ''}
     
     <div class="card">
-      <div class="header-tabela"><h2>Histórico</h2><input type="text" id="filtroHistorico" placeholder="🔎 Pesquisar manutenção..." onkeyup="filtrarHistorico()"></div>
+      <div class="header-tabela"><h2>Histórico</h2><input type="text" id="filtroHistorico" placeholder="🔎 Pesquisar manutenção..." oninput="filtrarHistorico()"></div>
       
       <!-- AQUI É ONDE ENVELOPAMOS A TABELA PARA O CELULAR ROLAR -->
       <div class="tabela-responsiva">
@@ -521,6 +524,7 @@ function renderDetalhe() {
     ${(isAdmin && agends.length) ? `<div class="card"><h2>Agendadas</h2><div class="tabela-responsiva"><table><thead><tr><th>Tipo</th><th>Previsão</th><th>Valor</th><th>Obs</th><th>Ações</th></tr></thead><tbody>${agends.map(g => `<tr title="👤 Registrado por: ${g.nome || 'Não identificado'}"><td><span class="h-nome">${nomeManutencao(g)}</span>${resumoPecasAg(g)}</td><td>${g.dataPrevista ? fmtData(g.dataPrevista) : '-'}</td><td>${g.valor ? fmtMoeda(g.valor) : '-'}</td><td>${g.observacao || '-'}</td><td><button class="btn success small" onclick="resolverAgendamento('${g.id}')">Resolvido</button> <button class="btn secondary small" onclick="editarAgendamento('${g.id}')">Editar</button> ${isAdmin ? `<button class="btn danger small" onclick="cancelarAgendamento('${g.id}')">Cancelar</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${isAdmin ? `<div class="zona-perigo veic"><button type="button" class="btn-perigo" onclick="excluirVeiculo('${placa}')">🗑 Excluir o caminhão ${placa} e todo o histórico dele</button></div>` : ''}
   `;
+  if (guardaH) { const n = document.getElementById('filtroHistorico'); n.value = guardaH.v; filtrarHistorico(); if (guardaH.foco) { n.focus({ preventScroll: true }); try { n.setSelectionRange(guardaH.i, guardaH.f); } catch (e) { /* ok */ } } }
 }
 
 function atualizarCfg(placa, tipo, campo, valor) { garantirLimites(placa); if (campo === 'modo') db.limites[placa][tipo].modo = valor; else db.limites[placa][tipo][campo] = Number(valor) || 0; salvarCache(); renderDetalhe(); sincronizarAlertas(false); execBackground(async () => { await apiPost('updateLimite', { placa, tipo, modo: db.limites[placa][tipo].modo, km: db.limites[placa][tipo].km, meses: db.limites[placa][tipo].meses }); }, 'Erro configuração'); }
