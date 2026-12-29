@@ -609,13 +609,13 @@ function escolherSubaba(sub) {
   APP.subaba=sub;
   document.querySelectorAll('.subnav-btn').forEach(b=>b.classList.toggle('active',b.dataset.sub===sub));
   document.querySelectorAll('.subpage').forEach(p=>p.classList.toggle('active',p.id==='sub-'+sub));
-  if(sub==='capa')escolherCapaAba(APP.capaAba||'cartas');
+  if(sub==='capa')escolherCapaAba(APP.capaAba||'papel');
   if(sub==='relatorios')renderRelatorios();
   if(sub==='resumo')renderResumoBanco();
   if(sub==='banco')ebAoAbrir();
 }
 
-// Dentro de "Capa e impressão": aba Cartas (capa das cartas) e aba Cartões do mês.
+// Dentro de "Impressão", nesta ordem: Cartas (papel), Capa (cartas) e Cartões do mês.
 function escolherCapaAba(aba) {
   APP.capaAba=aba;
   document.querySelectorAll('.capa-aba').forEach(b=>{const on=b.dataset.capa===aba;b.classList.toggle('active',on);b.setAttribute('aria-selected',on?'true':'false');});
