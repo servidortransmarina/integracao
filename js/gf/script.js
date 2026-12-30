@@ -1458,9 +1458,20 @@ function pecasAvulsas(placa, de, ate) {
   if (typeof Almox === 'undefined') return 0;
   return Math.round(Almox.movs().reduce((t, x) => { const d = String(x.data || '').slice(0, 10); return x.tipo === 'SAIDA' && !x.manutencaoId && x.placa === placa && (!de || d >= de) && (!ate || d <= ate) ? t + (Number(x.quantidade) || 0) * (Number(x.valorUnit) || 0) : t; }, 0) * 100) / 100;
 }
+/** Com pouca rodagem o R$/km infla: abaixo disto o caminhão não entra no "Maior custo por km" nem na comparação dele. */
+const KM_MIN_CUSTO = 350;
+/** Em quais lojas ficou o valor de um serviço: a oficina dele; a peça comprada à parte vai para a loja dela; a do estoque, para o almoxarifado. */
+function lojasDoServico(m, movs) {
+  const out = []; let resta = Number(m.valor) || 0;
+  (movs || []).forEach(x => { if (x.tipo !== 'SAIDA' || x.origem === 'nota') return; const v = Math.min(resta, (Number(x.quantidade) || 0) * (Number(x.valorUnit) || 0)); if (v <= 0) return; resta -= v; out.push([x.origem === 'compra' ? String(x.fornecedor || '').trim() || String(m.oficina || '').trim() : 'Almoxarifado (estoque)', v]); });
+  if (resta > 0.004) out.push([String(m.oficina || '').trim(), resta]);
+  return out;
+}
 /** Custos de cada caminhão no período: oficina (separada por classificação), combustível, km rodado e custo por km. */
 function dadosRelatorioCusto(de, ate) {
-  const dentro = m => m.data >= de && m.data <= ate, linhas = [], servicos = {};
+  const dentro = m => m.data >= de && m.data <= ate, linhas = [], servicos = {}, lojas = {}, movs = {};
+  if (typeof Almox !== 'undefined') Almox.movs().forEach(x => { if (x.manutencaoId) (movs[x.manutencaoId] = movs[x.manutencaoId] || []).push(x); });
+  const naLoja = (nome, v) => { const n = /^transmarina$/i.test(nome) ? 'Transmarina (oficina própria)' : nome || 'Sem loja informada', k = n.toLowerCase().replace(/[\s.]+/g, ' ').trim(); (lojas[k] = lojas[k] || { nome: n, valor: 0, vazia: !nome }).valor += v; };
   db.veiculos.forEach(v => {
     const todas = db.manutencoes.filter(m => m.placa === v.placa).sort((a, b) => String(a.data).localeCompare(String(b.data))), per = todas.filter(dentro);
     let ofic = 0, comb = 0, litros = 0, nServ = 0; const porClasse = { PREV: 0, 'CORR-NP': 0, 'CORR-PL': 0, PRED: 0, DET: 0, SIN: 0 };
@@ -1469,18 +1480,19 @@ function dadosRelatorioCusto(de, ate) {
       if (m.tipo === 'abastecimento') { comb += val; const l = m._litros || ((String(m.observacao || '').match(/Qtd:\s*([\d.]+)\s*L/) || [])[1]); litros += Number(l) || 0; return; }
       if (m.descricao === 'Registro de KM') return;
       ofic += val; nServ++; porClasse[classeDe(m)] += val;
-      const nome = nomeManutencao(m); (servicos[nome] = servicos[nome] || { nome, valor: 0, vezes: 0 }); servicos[nome].valor += val; servicos[nome].vezes++;
+      const nome = nomeManutencao(m); (servicos[nome] = servicos[nome] || { nome, valor: 0, vezes: 0 }); servicos[nome].valor += val; servicos[nome].vezes++; lojasDoServico(m, movs[m.id]).forEach(([l, v]) => naLoja(l, v));
     });
-    const av = pecasAvulsas(v.placa, de, ate); if (av) { ofic += av; const n = 'Peças do estoque, sem serviço'; (servicos[n] = servicos[n] || { nome: n, valor: 0, vezes: 0 }); servicos[n].valor += av; servicos[n].vezes++; }
+    const av = pecasAvulsas(v.placa, de, ate); if (av) { ofic += av; const n = 'Peças do estoque, sem serviço'; (servicos[n] = servicos[n] || { nome: n, valor: 0, vezes: 0 }); servicos[n].valor += av; servicos[n].vezes++; naLoja('Almoxarifado (estoque)', av); }
     let km = 0; try { km = Number(estimarKmNoPeriodo(v, db.manutencoes, de, ate).km) || 0; } catch (e) { km = 0; }
     const cons = typeof consumoPares === 'function' ? consumoPares(todas, de, ate) : { km: 0, lit: 0 };
     const total = ofic + comb;
     if (total > 0 || km > 0) linhas.push({ placa: v.placa, modelo: v.modelo || '', ofic, comb, total, km, nServ, porClasse, custoKm: km > 0 ? total / km : 0, oficKm: km > 0 ? ofic / km : 0, kmL: cons.lit > 0 ? cons.km / cons.lit : 0 });
   });
   linhas.sort((a, b) => b.total - a.total);
-  const soma = k => linhas.reduce((t, l) => t + l[k], 0), comKm = linhas.filter(l => l.km >= 500);
+  const soma = k => linhas.reduce((t, l) => t + l[k], 0), comKm = linhas.filter(l => l.km >= KM_MIN_CUSTO);
   const maisCaroKm = comKm.slice().sort((a, b) => b.custoKm - a.custoKm)[0] || null, maisOficina = linhas.slice().sort((a, b) => b.ofic - a.ofic)[0] || null;
   return { de, ate, linhas, maisCaro: linhas[0] || null, maisCaroKm, maisOficina, total: soma('total'), ofic: soma('ofic'), comb: soma('comb'), km: soma('km'),
+    lojas: Object.values(lojas).filter(x => x.valor > 0.004).sort((a, b) => (a.vazia ? 1 : 0) - (b.vazia ? 1 : 0) || b.valor - a.valor),
     servicos: Object.values(servicos).filter(x => x.valor > 0).sort((a, b) => b.valor - a.valor).slice(0, 6) };
 }
 /* ---- + e − do relatório: o mesmo período no mês anterior ---- */
@@ -1512,7 +1524,7 @@ function compararRelatorioCusto(r) {
   const combA = corta && temComb ? dadosRelatorioCusto(r.de, fat) : r, combB = corta && temComb ? dadosRelatorioCusto(p.de, p.dia(fat)) : antes;
   const de = (x, placa) => x.linhas.find(l => l.placa === placa) || { ofic: 0, comb: 0, km: 0 };
   const cmp = (a, b, ca, cb) => { const ta = a.ofic + ca, tb = b.ofic + cb; return { ofic: variacaoTxt(a.ofic, b.ofic), comb: temComb ? variacaoTxt(ca, cb) : '', total: temComb ? variacaoTxt(ta, tb) : '', km: variacaoTxt(a.km, b.km, true),
-    custoKm: temComb && a.km >= 500 && b.km >= 500 ? variacaoTxt(ta / a.km, tb / b.km, true) : '' }; };
+    custoKm: temComb && a.km >= KM_MIN_CUSTO && b.km >= KM_MIN_CUSTO ? variacaoTxt(ta / a.km, tb / b.km, true) : '' }; };
   r.linhas.forEach(l => { l.cmp = cmp(l, de(antes, l.placa), de(combA, l.placa).comb, de(combB, l.placa).comb); });
   r.cmp = cmp(r, antes, combA.comb, combB.comb); r.antes = { de: p.de, ate: p.ate, comb: corta && temComb ? fat : '', semComb: !temComb };
   return r;
@@ -1584,20 +1596,22 @@ function imprimirRelatorioCusto(r, janela) {
   .tot{display:flex;gap:24px;margin:0 0 10px;font-size:12px}.tot b{font-size:15px;display:block}
   table{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px}th{text-align:left;vertical-align:bottom;font-size:9.5px;line-height:1.2;text-transform:uppercase;letter-spacing:.03em;border-bottom:2px solid #111;padding:4px 5px}th.n{text-align:right}td{padding:4px 5px;border-bottom:1px solid #ddd;vertical-align:middle}tr{break-inside:avoid}
   td.cam{white-space:nowrap}
-  td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}tr.top td{font-weight:bold;background:#e6e6e6}td.mx{font-weight:bold;background:#e6e6e6}td.bar{width:70px}.barra{height:9px;border:1px solid #111;border-radius:2px;overflow:hidden;min-width:60px;background:#fff}.barra i{display:block;height:100%;background:#111}
-  .vr{display:inline-block;min-width:36px;margin-left:5px;font-style:normal;font-weight:bold;font-size:9.5px;text-align:left}.tot .vr{font-size:11px;min-width:0;margin-left:6px}.nota.comp{color:#111;margin-bottom:4px}
+  td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td.mx{font-weight:bold;background:#dedede}td.bar{width:70px}.barra{height:9px;border:1px solid #111;border-radius:2px;overflow:hidden;min-width:60px;background:#fff}.barra i{display:block;height:100%;background:#111}
+  .vr{display:inline-block;min-width:36px;margin-left:5px;font-style:normal;font-weight:bold;font-size:9.5px;text-align:left}.tot .vr{font-size:11px;min-width:0;margin-left:6px}
   .cmp td.bar,.cmp th.bar{display:none}.cmp td,.cmp th{padding:6px 5px}.cmp td.n{border-left:1px solid #ddd}.cmp th.n{text-align:left}.cmp td.tipo{border-left:1px solid #ddd}
   td.tipo{font-size:9.5px;line-height:1.3;white-space:nowrap}td.tipo span{display:block}
-  .leg{font-size:10.5px;color:#222;margin:0 0 4px}.leg b{margin-left:10px}.nota{font-size:10px;color:#555;margin:0 0 12px}
-  h2{font-size:14px;margin:0 0 6px;break-after:avoid}.serv{columns:2;column-gap:24px;margin:0;padding:0;list-style:none}.serv li{padding:3px 0;border-bottom:1px dotted #bbb;break-inside:avoid;display:flex;justify-content:space-between;gap:10px}
-  @media print{@page{size:A4;margin:10mm}body{padding:0}}`;
-  // o mais alto de cada coluna (no Km/L, o mais baixo) ganha o fundo do 1º lugar; no R$/km, só quem rodou 500 km ou mais
-  const melhor = (k, serve, menor) => r.linhas.filter(l => l[k] > 0 && (!serve || serve(l))).reduce((a, l) => !a || (menor ? l[k] < a[k] : l[k] > a[k]) ? l : a, null), topo = { ofic: melhor('ofic'), comb: melhor('comb'), km: melhor('km'), custoKm: melhor('custoKm', l => l.km >= 500), kmL: melhor('kmL', null, true) };
+  .leg{font-size:10.5px;line-height:1.5;color:#222;margin:0 0 7px}.legs{margin-top:16px;padding-top:10px;border-top:1px solid #111;break-inside:avoid}.fonte{margin-top:12px;font-size:10px;line-height:1.5;color:#444;break-inside:avoid}.fonte b{color:#111}
+  h2{font-size:14px;margin:0 0 6px;break-after:avoid}.onde{display:grid;grid-template-columns:1fr 1fr;gap:24px;break-inside:avoid}.semloja{margin:5px 0 0;font-size:10px;color:#555}.serv{margin:0;padding:0;list-style:none}.serv li{padding:3px 0;border-bottom:1px dotted #bbb;break-inside:avoid;display:flex;justify-content:space-between;gap:10px}
+  /* margem zero na folha: é o que tira a data, a hora e o título que o navegador põe no papel; quem dá a margem é a moldura, repetida em cada página */
+  .folha,.folha>tbody>tr>td{width:100%;margin:0;padding:0;border:0;font-size:12px}.folha>*>tr{break-inside:auto}.folha>thead td,.folha>tfoot td{padding:0;border:0;height:0}
+  @media print{@page{size:A4;margin:0}body{padding:0 10mm}.folha>thead td,.folha>tfoot td{height:10mm}}`;
+  // o mais alto de cada coluna (no Km/L, o mais baixo) ganha o fundo cinza (o 1º lugar em si não tem destaque); no R$/km, só quem rodou o mínimo
+  const melhor = (k, serve, menor) => r.linhas.filter(l => l[k] > 0 && (!serve || serve(l))).reduce((a, l) => !a || (menor ? l[k] < a[k] : l[k] > a[k]) ? l : a, null), topo = { total: melhor('total'), ofic: melhor('ofic'), comb: melhor('comb'), km: melhor('km'), custoKm: melhor('custoKm', l => l.km >= KM_MIN_CUSTO), kmL: melhor('kmL', null, true) };
   const mx = (l, k) => topo[k] === l && r.linhas.length > 1 ? ' mx' : '';
   const vr = (o, k) => r.antes ? `<i class="vr">${(o.cmp && o.cmp[k]) || ''}</i>` : '';
   const num = v => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });      // na tabela o "R$" fica no título da coluna: menos coisa por linha
-  const tabela = r.linhas.map((l, i) => `<tr class="${i === 0 ? 'top' : ''}"><td>${i + 1}º</td><td class="cam"><b>${e(l.placa)}</b></td>
-    <td class="bar"><div class="barra"><i style="width:${(l.total / max * 100).toFixed(1)}%"></i></div></td><td class="n"><b>${num(l.total)}</b>${vr(l, 'total')}</td><td class="n${mx(l, 'ofic')}">${num(l.ofic)}${vr(l, 'ofic')}</td><td class="n${mx(l, 'comb')}">${num(l.comb)}${vr(l, 'comb')}</td>
+  const tabela = r.linhas.map((l, i) => `<tr><td>${i + 1}º</td><td class="cam"><b>${e(l.placa)}</b></td>
+    <td class="bar"><div class="barra"><i style="width:${(l.total / max * 100).toFixed(1)}%"></i></div></td><td class="n${mx(l, 'total')}"><b>${num(l.total)}</b>${vr(l, 'total')}</td><td class="n${mx(l, 'ofic')}">${num(l.ofic)}${vr(l, 'ofic')}</td><td class="n${mx(l, 'comb')}">${num(l.comb)}${vr(l, 'comb')}</td>
     <td class="n${mx(l, 'km')}">${l.km ? Math.round(l.km).toLocaleString('pt-BR') : '-'}${vr(l, 'km')}</td><td class="n${mx(l, 'custoKm')}">${l.km ? num(l.custoKm) : '-'}${vr(l, 'custoKm')}</td><td class="n${mx(l, 'kmL')}">${l.kmL ? l.kmL.toFixed(2).replace('.', ',') : '-'}</td><td class="tipo">${l.ofic > 0 ? pctClasse(l) : '-'}</td></tr>`).join('');
   const corpo = `<header><img src="${logo}" alt="Transmarina"><div><h1>Custo da frota por caminhão</h1><p>${e(r.nome)}: ${fmtData(r.de)} a ${fmtData(r.ate)} · emitido em ${emitido}</p></div></header>
     <div class="dests">${destaque('💸 Caminhão mais caro', r.maisCaro, r.maisCaro ? brl(r.maisCaro.total) : '', r.maisCaro ? `oficina ${brl(r.maisCaro.ofic)} · combustível ${brl(r.maisCaro.comb)}` : '')}
@@ -1605,13 +1619,16 @@ function imprimirRelatorioCusto(r, janela) {
       ${destaque('🔧 Mais gasto com oficina', r.maisOficina && r.maisOficina.ofic > 0 ? r.maisOficina : null, r.maisOficina ? brl(r.maisOficina.ofic) : '', r.maisOficina ? r.maisOficina.nServ + ' serviço(s)' : '')}</div>
     <div class="tot"><div>Total da frota<b>${brl(r.total)}${vr(r, 'total')}</b></div><div>Oficina<b>${brl(r.ofic)}${vr(r, 'ofic')}</b></div><div>Combustível<b>${brl(r.comb)}${vr(r, 'comb')}</b></div><div>Rodagem estimada<b>${fmtKm(r.km)}${vr(r, 'km')}</b></div><div>Custo médio<b>${r.km ? brl(r.total / r.km) + ' / km' : '-'}${vr(r, 'custoKm')}</b></div></div>
     <table class="${r.antes ? 'cmp' : ''}"><thead><tr><th></th><th>Caminhão</th><th class="bar"></th><th class="n">Total (R$)</th><th class="n">Oficina (R$)</th><th class="n">Combustível (R$)</th><th class="n">Km</th><th class="n">R$/km</th><th class="n kml">Km/L</th><th>Oficina<br>por tipo</th></tr></thead><tbody>${tabela}</tbody></table>
-    ${usadas.length ? `<div class="leg">Oficina por tipo (% do gasto de oficina do caminhão):${usadas.map(k => `<b>${k}</b> ${CLASSE_CURTA[k]}`).join(' ·')}</div>` : ''}
-    ${r.antes ? `<p class="nota comp"><b>+ e −</b>: comparado com ${fmtData(r.antes.de)} a ${fmtData(r.antes.ate)}. <b>=</b> mudou menos de 1%; <b>novo</b> não teve esse gasto no mês anterior.${r.antes.comb ? ` As faturas do posto vão até ${fmtData(r.antes.comb)}: o combustível é comparado só até esse dia, nos dois meses.` : r.antes.semComb ? ' As faturas do posto deste período ainda não chegaram: o combustível e o total não foram comparados.' : ''}</p>` : ''}
-    <p class="nota">Fundo cinza: 1º lugar e o maior valor de cada coluna (no Km/L, o menor, que é o pior consumo). Km rodado estimado pelo histórico de KM do caminhão. O quadro "Maior custo por km" só considera caminhões com pelo menos 500 km no período, porque com pouca rodagem o número engana. Oficina soma mão de obra e peças. Combustível pelas faturas do posto e lançamentos.</p>
-    ${r.servicos.length ? `<h2>Onde mais se gastou na oficina</h2><ul class="serv">${r.servicos.map(x => `<li><span>${e(x.nome)} <small>(${x.vezes}x)</small></span><b>${brl(x.valor)}</b></li>`).join('')}</ul>` : ''}
+    ${r.servicos.length ? `<div class="onde"><div><h2>Onde mais se gastou na oficina</h2><ul class="serv">${r.servicos.map(x => `<li><span>${e(x.nome)} <small>(${x.vezes}x)</small></span><b>${brl(x.valor)}</b></li>`).join('')}</ul></div>
+      <div><h2>Lojas com mais gastos</h2><ul class="serv">${r.lojas.filter(x => !x.vazia).slice(0, 6).map(x => `<li><span>${e(x.nome)}</span><b>${brl(x.valor)}</b></li>`).join('')}</ul>${r.lojas.filter(x => x.vazia).map(x => `<p class="semloja">Mais ${brl(x.valor)} lançados sem o nome da loja.</p>`).join('')}</div></div>` : ''}
+    <div class="legs">${usadas.length ? `<p class="leg"><b>Oficina por tipo:</b> ${usadas.map(k => `<b>${k}</b> ${CLASSE_CURTA[k]}`).join(' · ')}</p>` : ''}
+      ${r.antes ? `<p class="leg"><b>Porcentagem (%):</b> Comparado com o mesmo período do mês passado (${fmtData(r.antes.de)} a ${fmtData(r.antes.ate)}). <b>=</b> Mudou menos de 1%; <b>novo:</b> não teve esse gasto no mês anterior.</p>` : ''}
+      <p class="leg"><b>Fundo cinza:</b> Maior valor de cada coluna (no Km/L, o menor, que é o pior consumo).</p>
+      <p class="leg">"Maior custo por km" só considera a partir de ${KM_MIN_CUSTO} km no período, porque com pouca rodagem infla o número. Oficina soma mão de obra e peças. Combustível vem diretamente das faturas do posto.</p></div>
+    <div class="fonte"><b>Fonte dos dados:</b> Painel Transmarina. Oficina: manutenções, notas e peças lançadas. Combustível: faturas dos postos${r.antes && r.antes.comb ? `, completas até ${fmtData(r.antes.comb)} (a porcentagem compara os dois meses só até esse dia)` : r.antes && r.antes.semComb ? ' (as deste período ainda não chegaram, por isso o combustível e o total ficam sem porcentagem)' : ''}. Km: rastreador e hodômetro anotado nos abastecimentos.</div>
 `;
   const w = janela || window.open('', '_blank', 'width=960,height=700'); if (!w) { toast('O navegador bloqueou a janela do relatório. Libere pop-ups para este site.', true); return; }
-  w.document.open(); w.document.write(`<html><head><title>Custo por caminhão · ${fmtData(r.de)} a ${fmtData(r.ate)}</title><style>${css}</style></head><body>${corpo}</body></html>`); w.document.close(); w.focus();
+  w.document.open(); w.document.write(`<html><head><title>Custo por caminhão · ${fmtData(r.de)} a ${fmtData(r.ate)}</title><style>${css}</style></head><body><table class="folha"><thead><tr><td></td></tr></thead><tbody><tr><td>${corpo}</td></tr></tbody><tfoot><tr><td></td></tr></tfoot></table></body></html>`); w.document.close(); w.focus();
   const img = w.document.querySelector('img'); const imprimir = () => setTimeout(() => w.print(), 300); if (img && !img.complete) { img.onload = imprimir; img.onerror = imprimir; } else imprimir();
 }
 
