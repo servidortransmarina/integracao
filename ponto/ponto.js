@@ -1333,12 +1333,16 @@ function nomeEncarregadoAssinatura(carta) {
   const nome=String(carta.assinaturaMarcadaPor||'').trim();
   return nome&&norm(nome)!==norm(carta.responsavel)?nome:'';
 }
-function botoesConfirmacaoCarta(carta,curto=false) {
+function botoesConfirmacaoCarta(carta) {
   const nome=nomeEncarregadoAssinatura(carta);
   const id=esc(carta.id);
-  const rotulo=curto?'Confirmar':'Confirmar assinatura';
-  return `<button type="button" class="btn ${curto?'tiny subtle':'primary'} carta-assinar" data-id="${id}">${rotulo}</button>`+
-    (nome?`<button type="button" class="btn ${curto?'tiny':'secondary'} carta-assinar-atribuir" data-id="${id}" title="Confirmar assinatura e trocar o responsável para ${esc(nome)}">Confirmar + ${esc(nome)}</button>`:'');
+  return `<button type="button" class="btn primary carta-assinar" data-id="${id}">Confirmar assinatura</button>`+
+    (nome?`<button type="button" class="btn secondary carta-assinar-atribuir" data-id="${id}" title="Confirmar assinatura e trocar o responsável para ${esc(nome)}">Confirmar + ${esc(nome)}</button>`:'');
+}
+/** O próprio SIM/NÃO é o botão: um clique troca. */
+function botaoStatusCarta(c) {
+  const sim=c.status==='SIM';
+  return `<button type="button" class="carta-st ${sim?'sim':'nao'}" data-id="${esc(c.id)}" aria-pressed="${sim}" aria-label="Assinada: ${sim?'sim':'não'}. Carta de ${esc(c.funcionario)}" title="${sim?'Clique para voltar a não assinada':'Clique para marcar como assinada'}">${sim?'SIM':'NÃO'}</button>`;
 }
 function renderCartas() {
   $('cartas-total').textContent=APP.cartas.length;
@@ -1346,7 +1350,7 @@ function renderCartas() {
   $('cartas-assinadas').textContent=APP.cartas.filter(c=>c.status==='SIM').length;
   const lista=filtroDeCartas({texto:$('filtro-cartas').value,status:$('filtro-cartas-status').value,mes:$('filtro-cartas-mes').value});
   // Ordem pela data da ocorrência (mais recente em cima); no mesmo dia, a lançada por último primeiro.
-  const salvas=lista.map(c=>({dia:dataParaISO(c.dataOcorrencia),ordem:dataOrdemCarta(c),conteudo:`<tr><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td><td>${esc(c.responsavel||'—')}</td><td class="mono">${fmtData(c.dataCorrecao)}</td><td><span class="status ${c.status==='SIM'?'concedida':'planejada'}">${esc(c.status)}</span></td><td>${esc(textoComplementarCarta(c)||'—')}</td><td><div class="cell-actions carta-acoes">${c.status!=='SIM'?botoesConfirmacaoCarta(c,true):''}<button class="btn tiny secondary carta-editar" data-id="${esc(c.id)}" type="button">Editar</button><button class="btn tiny carta-excluir" data-id="${esc(c.id)}" type="button" aria-label="Excluir carta de ${esc(c.funcionario)}">Excluir</button></div></td></tr>`}));
+  const salvas=lista.map(c=>({dia:dataParaISO(c.dataOcorrencia),ordem:dataOrdemCarta(c),conteudo:`<tr class="carta-linha${APP.cartaEditando===c.id?' editando':''}" data-id="${esc(c.id)}" tabindex="0" title="Clique para editar" aria-label="Editar a carta de ${esc(c.funcionario)}"><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td><td>${esc(c.responsavel||'—')}</td><td class="mono">${fmtData(c.dataCorrecao)}</td><td class="carta-st-cel">${botaoStatusCarta(c)}</td><td>${esc(textoComplementarCarta(c)||'—')}</td><td class="carta-ac-cel"><div class="cell-actions carta-acoes"><button class="btn tiny carta-excluir" data-id="${esc(c.id)}" type="button" aria-label="Excluir carta de ${esc(c.funcionario)}">Excluir</button></div></td></tr>`}));
   const locais=cartasEmEnvioVisiveis().map(item=>({dia:dataParaISO(item.dados&&item.dados.dataOcorrencia),ordem:dataOrdemCarta(item),conteudo:linhaCartaEmEnvio(item)}));
   const linhas=[...salvas,...locais].sort((a,b)=>(a.dia===b.dia?0:a.dia<b.dia?1:-1)||b.ordem-a.ordem);
   $('tbody-cartas').innerHTML=linhas.length?linhas.slice(0,200).map(x=>x.conteudo).join(''):
@@ -1383,7 +1387,9 @@ function atualizarEmpresaCarta() {
   aplicarAprendizadoResponsavelCarta();CP.aoTrocarNome();
   return empresa;
 }
+let cartaMexida=false;      // algo digitado no formulário e ainda não salvo
 function definirModoCarta(c=null) {
+  cartaMexida=false;const estava=APP.cartaEditando;
   funcionarioCartaSelecionado=null;
   fecharSugestoesCarta.forEach(fechar=>fechar());
   APP.cartaEditando=c?.id||null;
@@ -1401,6 +1407,7 @@ function definirModoCarta(c=null) {
   $('carta-assinado').value=c?.status||'NÃO';
   $('carta-obs').value=c?textoComplementarCarta(c):'';
   CP.preencher(c);atualizarEmpresaCarta();
+  if(estava&&!c)document.querySelectorAll('#tbody-cartas .carta-linha.editando').forEach(l=>l.classList.remove('editando'));
   if(c){$('form-carta').scrollIntoView({behavior:'smooth',block:'center'});$('carta-funcionario').focus({preventScroll:true});}
 }
 function reexibirCartasLocais() {
@@ -1542,11 +1549,46 @@ async function salvarCarta(e) {
     return true;
   }catch(err){showMessage(err.message,'Falha ao salvar a carta',true);return false;}
 }
+// Clicar na linha abre a edição. Se há algo digitado no formulário e ainda não salvo, pergunta antes de trocar.
+function abrirEdicaoCarta(id) {
+  const carta=APP.cartas.find(c=>c.id===id);if(!carta)return;
+  if(APP.cartaEditando===id){$('form-carta').scrollIntoView({behavior:'smooth',block:'center'});return;}
+  const abrir=()=>{definirModoCarta(carta);renderCartas();};
+  if(!cartaMexida)return abrir();
+  confirmarExclusaoCarta('','O que você digitou no formulário ainda não foi salvo. Abrir a carta de '+carta.funcionario+' mesmo assim?','Abrir a carta').then(ok=>{if(ok)abrir();});
+}
+/** Troca SIM/NÃO na hora e grava por trás. Cliques seguidos na mesma carta: vale o último. */
+const statusCartaQuer=new Map();
+async function alternarAssinada(id) {
+  const c=APP.cartas.find(x=>x.id===id);if(!c||APP.sessao?.perfil!=='ADM')return;
+  const novo=c.status==='SIM'?'NÃO':'SIM',gravando=statusCartaQuer.has(id);
+  const pintar=(valor)=>{
+    const a=APP.cartas.find(x=>x.id===id);if(a)a.status=valor;
+    if(APP.cartaEditando===id)$('carta-assinado').value=valor;
+    const foco=document.activeElement?.closest?.('.carta-st')?.dataset.id===id;
+    reexibirCartasLocais();
+    if(foco)document.querySelector(`#tbody-cartas .carta-st[data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+  };
+  statusCartaQuer.set(id,novo);pintar(novo);
+  if(gravando)return;      // a gravação em andamento percebe a troca e grava o último
+  let certo=novo==='SIM'?'NÃO':'SIM';
+  try {
+    while(statusCartaQuer.get(id)!==certo) {
+      const quer=statusCartaQuer.get(id),r=await api('confirmarCarta',{idCarta:id,assinada:quer==='SIM'});
+      if(!r.carta)throw Error('O servidor não confirmou a carta. Recarregue o histórico.');
+      certo=quer;const i=APP.cartas.findIndex(x=>x.id===id);
+      if(i>=0)APP.cartas[i]={...r.carta,status:statusCartaQuer.get(id)};
+    }
+    statusCartaQuer.delete(id);reexibirCartasLocais();
+    feedbackAtualizacao(certo==='SIM'?'Carta marcada como assinada.':'Carta voltou para não assinada.');
+  }catch(e){statusCartaQuer.delete(id);pintar(certo);showMessage(e.message,'Não foi possível trocar o status',true);}
+}
 // Caixa de confirmação integrada ao visual do site. O backend já exclui em definitivo.
-function confirmarExclusaoCarta(nome) {
+function confirmarExclusaoCarta(nome,texto='',rotulo='Excluir') {
   const modal=$('modal-excluir-carta');
   if(modal.open)return Promise.resolve(false);
-  $('tm-confirma-exclusao-texto').textContent=`Certeza que deseja excluir '${nome}'?`;
+  $('tm-confirma-exclusao-texto').textContent=texto||`Certeza que deseja excluir '${nome}'?`;
+  $('tm-confirmar-exclusao').textContent=rotulo;
   const focoAnterior=document.activeElement;
   return new Promise(resolve=>{
     let finalizado=false;
@@ -2314,11 +2356,17 @@ async function compartilharImagem(tipo,modo='compartilhar'){
   }catch(e){showMessage(e.message,'Não foi possível gerar a imagem',true);}
 }
 
+/** Linha da carta: abre a edição. As colunas do status e das ações não abrem, para um clique errado ali não atrapalhar. */
+function onClickLinhaCarta(e) {
+  const linha=e.target.closest('.carta-linha');if(!linha||e.target.closest('.carta-st-cel,.carta-ac-cel,button,a,input'))return;
+  if(String(window.getSelection?.()||'').trim())return;      // está selecionando o texto para copiar
+  abrirEdicaoCarta(linha.dataset.id);
+}
 function onClickDelegado(e) {
   const reenviar=e.target.closest('.tm-repetir-carta');
   if(reenviar){e.preventDefault();reenviarCartaPendente(reenviar.dataset.id);return;}
 
-  const editar=e.target.closest('.carta-editar');if(editar){const carta=APP.cartas.find(c=>c.id===editar.dataset.id);if(carta)definirModoCarta(carta);return;}
+  const status=e.target.closest('.carta-st');if(status){alternarAssinada(status.dataset.id);return;}
   const excluir=e.target.closest('.carta-excluir');if(excluir){
     const carta=APP.cartas.find(c=>c.id===excluir.dataset.id);
     if(!carta){showMessage('Carta não encontrada. Atualize o histórico.','Aviso',true);return;}
@@ -2587,6 +2635,9 @@ function registrarEventos() {
   $('compartilhar-ranking').addEventListener('click',()=>comBotaoCarregando($('compartilhar-ranking'),()=>compartilharImagem('ranking'),'Preparando imagem…'));
   $('btn-recarregar-pendentes').addEventListener('click',()=>comBotaoCarregando($('btn-recarregar-pendentes'),carregarPendentes,'Atualizando pendentes…','Cartas pendentes atualizadas.'));
   document.addEventListener('click',onClickDelegado);
+  $('tbody-cartas').addEventListener('click',onClickLinhaCarta);
+  $('tbody-cartas').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('carta-linha')){e.preventDefault();abrirEdicaoCarta(e.target.dataset.id);}});
+  $('form-carta').addEventListener('input',()=>{cartaMexida=true;});
   configurarSugestaoFolga();
   prepararCamposFormularioFolga();
   configurarBancoHorasUI();
