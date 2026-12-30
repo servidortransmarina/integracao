@@ -1235,6 +1235,17 @@ window.limparFiltroDatasDashboard = function() {
   renderDashboard();
 }
 
+/** Dois hodômetros no mesmo caminhão (HAC3900: o posto anota o painel, 343 mil; o rastreador, 2,68 milhões): a leitura que cai mais de
+    5.000 km e depois volta para a sequência de antes é do outro hodômetro e não entra. Se não volta, foi correção de verdade: continua valendo. */
+function semOutroHodometro(leituras) {
+  const out = [];
+  leituras.forEach((x, i) => {
+    const ant = out[out.length - 1];
+    if (ant && x.km < ant.km - 5000 && leituras.slice(i + 1).some(y => y.km >= ant.km && y.km - ant.km <= Math.max(5000, 1500 * (y.dia - ant.dia) / 864e5))) return;
+    out.push(x);
+  });
+  return out;
+}
 function estimarKmNoPeriodo(veiculo, manutencoes, inicioISO, fimISO) {
   const leiturasPorData = new Map();
 
@@ -1256,9 +1267,9 @@ function estimarKmNoPeriodo(veiculo, manutencoes, inicioISO, fimISO) {
     leiturasPorData.set(hoje, kmAtual);
   }
 
-  const leituras = [...leiturasPorData.entries()]
+  const leituras = semOutroHodometro([...leiturasPorData.entries()]
     .map(([data, km]) => ({ data, km, dia: new Date(`${data}T00:00:00`) }))
-    .sort((a, b) => a.dia - b.dia);
+    .sort((a, b) => a.dia - b.dia));
 
   if (leituras.length < 2) {
     return { km: 0, diasCobertos: 0 };
@@ -1464,6 +1475,40 @@ function dadosRelatorioCusto(de, ate) {
   return { de, ate, linhas, maisCaro: linhas[0] || null, maisCaroKm, maisOficina, total: soma('total'), ofic: soma('ofic'), comb: soma('comb'), km: soma('km'),
     servicos: Object.values(servicos).filter(x => x.valor > 0).sort((a, b) => b.valor - a.valor).slice(0, 6) };
 }
+/* ---- + e − do relatório: o mesmo período no mês anterior ---- */
+const _ultDia = iso => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0).getDate();
+/** Só compara quando o período começa no dia 1 e fica dentro de um mês. Mês inteiro com mês inteiro; mês pela metade, até o mesmo dia. */
+function mesAnteriorDe(de, ate) {
+  if (!/-01$/.test(de) || de.slice(0, 7) !== ate.slice(0, 7)) return null;
+  const y = Number(de.slice(0, 4)), m = Number(de.slice(5, 7)), pre = (m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0')) + '-', ult = _ultDia(pre + '01');
+  const dia = d => pre + String(Number(d.slice(8, 10)) >= _ultDia(d) ? ult : Math.min(Number(d.slice(8, 10)), ult)).padStart(2, '0');
+  return { de: pre + '01', ate: dia(ate), dia };
+}
+/** Até que dia as faturas dos postos já chegaram (igual ao servidor, faturasAte_): vêm por semana, até sábado; vale o posto mais atrasado. */
+function faturasAteTela(hoje, abast) {
+  const soma = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }, ontem = soma(hoje, -1), min = soma(hoje, -21), por = {};
+  (abast || []).forEach(a => { const d = String(a.data || '').slice(0, 10), k = String(a.postoFatura || ''); if (a.origem === 'fatura' && d >= min && d <= ontem && (!por[k] || d > por[k])) por[k] = d; });
+  const ks = Object.keys(por), uso = ks.some(k => k) ? ks.filter(k => k) : ks; if (!uso.length) return ontem;
+  const ate = uso.map(k => soma(por[k], 6 - new Date(por[k] + 'T12:00:00Z').getUTCDay())).sort()[0]; return ate < ontem ? ate : ontem;
+}
+/** "+12%", "−8%", "=" (menos de 1%), "novo" (não havia no mês anterior) ou "" (não dá para comparar). */
+function variacaoTxt(agora, antes, semNovo) {
+  if (!(antes > 0.005)) return agora > 0.005 && !semNovo ? 'novo' : '';
+  const p = Math.round((agora / antes - 1) * 100); return p === 0 ? '=' : (p > 0 ? '+' : '−') + Math.abs(p).toLocaleString('pt-BR') + '%';
+}
+/** Coloca em cada linha (e no total) o quanto mudou do mês anterior. O diesel vai só até a última fatura nos dois meses, senão o mês atual pareceria mais barato. */
+function compararRelatorioCusto(r) {
+  const p = mesAnteriorDe(r.de, r.ate); if (!p) return r;
+  const antes = dadosRelatorioCusto(p.de, p.ate); if (!(antes.total > 0)) return r;
+  const fat = faturasAteTela(hojeLocal(), ((typeof App !== 'undefined' && App.dados) || {}).abastecimentos), corta = fat < r.ate, temComb = fat >= r.de;
+  const combA = corta && temComb ? dadosRelatorioCusto(r.de, fat) : r, combB = corta && temComb ? dadosRelatorioCusto(p.de, p.dia(fat)) : antes;
+  const de = (x, placa) => x.linhas.find(l => l.placa === placa) || { ofic: 0, comb: 0, km: 0 };
+  const cmp = (a, b, ca, cb) => { const ta = a.ofic + ca, tb = b.ofic + cb; return { ofic: variacaoTxt(a.ofic, b.ofic), comb: temComb ? variacaoTxt(ca, cb) : '', total: temComb ? variacaoTxt(ta, tb) : '', km: variacaoTxt(a.km, b.km, true),
+    custoKm: temComb && a.km >= 500 && b.km >= 500 ? variacaoTxt(ta / a.km, tb / b.km, true) : '' }; };
+  r.linhas.forEach(l => { l.cmp = cmp(l, de(antes, l.placa), de(combA, l.placa).comb, de(combB, l.placa).comb); });
+  r.cmp = cmp(r, antes, combA.comb, combB.comb); r.antes = { de: p.de, ate: p.ate, comb: corta && temComb ? fat : '', semComb: !temComb };
+  return r;
+}
 function abrirRelatorioCusto() {
   const hoje = hojeLocal(), [y, mo] = hoje.split('-').map(Number), z = n => String(n).padStart(2, '0');
   const ultimoDia = (yy, mm) => new Date(yy, mm, 0).getDate();
@@ -1480,7 +1525,7 @@ function abrirRelatorioCusto() {
   op.forEach(([k, t, d1, d2]) => { const b = h('button', { type: 'button', class: 'os-seg-b' + (k === esc.v ? ' on' : ''), role: 'radio', 'aria-checked': k === esc.v ? 'true' : 'false' }, h('b', { text: t }), h('small', { text: fmtData(d1) + ' a ' + fmtData(d2) }));
     b.onclick = () => { esc.v = k; seg.querySelectorAll('.os-seg-b').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); }); }; seg.append(b); });
   const periodo = () => op.find(o => o[0] === esc.v);
-  const preparar = async () => { const [, , d1] = periodo(); if (App.precisaHistorico && App.precisaHistorico(d1)) await App.pedirHistorico(d1, true); const [, nome, a, b] = periodo(); return Object.assign(dadosRelatorioCusto(a, b), { nome }); };
+  const preparar = async () => { const [, , d0, d2] = periodo(), ant = mesAnteriorDe(d0, d2), d1 = ant ? ant.de : d0; if (App.precisaHistorico && App.precisaHistorico(d1)) await App.pedirHistorico(d1, true); const [, nome, a, b] = periodo(); return Object.assign(compararRelatorioCusto(dadosRelatorioCusto(a, b)), { nome }); };
   const imp = h('button', { class: 'btn', type: 'button', text: '🖨️ Gerar relatório (imprimir ou PDF)' }), txt = h('button', { class: 'btn secondary', type: 'button', text: '💬 Copiar resumo para o WhatsApp' });
   logoDataUrl();
   imp.onclick = async () => {
@@ -1494,13 +1539,14 @@ function abrirRelatorioCusto() {
   const m = abrirModal('Relatório de custo por caminhão', h('div', { class: 'rel-cfg' }, h('p', { class: 'hint', text: 'Mostra qual caminhão custou mais no período (oficina + combustível), o custo por km e onde foi o dinheiro. Bom para mostrar à equipe.' }), seg, h('div', { class: 'modal-actions' }, txt, imp)), { largo: true });
 }
 function textoResumoCusto(r) {
-  const brl = v => fmtMoeda(v), L = [];
+  const brl = v => fmtMoeda(v), L = [], x = (o, k) => o.cmp && o.cmp[k] ? ` (${o.cmp[k]})` : '', y = (o, k) => o.cmp && o.cmp[k] ? ' ' + o.cmp[k] : '';
   L.push(`🚛 *Custo da frota — ${fmtData(r.de)} a ${fmtData(r.ate)}*`);
-  L.push(`Total: ${brl(r.total)} (oficina ${brl(r.ofic)} · combustível ${brl(r.comb)})`);
+  L.push(`Total: ${brl(r.total)}${y(r, 'total')} (oficina ${brl(r.ofic)}${y(r, 'ofic')} · combustível ${brl(r.comb)}${y(r, 'comb')})`);
+  if (r.antes) L.push(`_+ e −: comparado com ${fmtData(r.antes.de)} a ${fmtData(r.antes.ate)}_`);
   if (r.maisCaro) L.push(`\n💸 *Caminhão mais caro:* ${r.maisCaro.placa} — ${brl(r.maisCaro.total)}${r.maisCaro.km ? ` (${brl(r.maisCaro.custoKm)}/km)` : ''}`);
   if (r.maisCaroKm && (!r.maisCaro || r.maisCaroKm.placa !== r.maisCaro.placa)) L.push(`📈 Maior custo por km: ${r.maisCaroKm.placa} — ${brl(r.maisCaroKm.custoKm)}/km`);
   if (r.maisOficina && r.maisOficina.ofic > 0) L.push(`🔧 Mais gasto com oficina: ${r.maisOficina.placa} — ${brl(r.maisOficina.ofic)}`);
-  L.push('\n*Ranking*'); r.linhas.slice(0, 10).forEach((l, i) => L.push(`${i + 1}. ${l.placa} — ${brl(l.total)}${l.km ? ` · ${fmtKm(l.km)} · ${brl(l.custoKm)}/km` : ''}`));
+  L.push('\n*Ranking*'); r.linhas.slice(0, 10).forEach((l, i) => L.push(`${i + 1}. ${l.placa} — ${brl(l.total)}${x(l, 'total')}${l.km ? ` · ${fmtKm(l.km)} · ${brl(l.custoKm)}/km` : ''}`));
   if (r.servicos.length) { L.push('\n*Onde mais se gastou na oficina*'); r.servicos.slice(0, 4).forEach(x => L.push(`• ${x.nome}: ${brl(x.valor)} (${x.vezes}x)`)); }
   L.push('\nCuidar do caminhão no dia a dia (checklist, avisar defeito cedo) é o que mais baixa esse custo. 👊');
   return L.join('\n');
@@ -1529,23 +1575,28 @@ function imprimirRelatorioCusto(r, janela) {
   .dest-placa{font-size:22px;font-weight:bold;letter-spacing:.04em;margin:2px 0}.dest-val{font-size:15px;font-weight:bold}.dest-sub{font-size:12px;opacity:.85;margin-top:2px}
   .tot{display:flex;gap:24px;margin:0 0 10px;font-size:12px}.tot b{font-size:15px;display:block}
   table{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:11.5px}th{text-align:left;vertical-align:bottom;font-size:9.5px;line-height:1.2;text-transform:uppercase;letter-spacing:.03em;border-bottom:2px solid #111;padding:4px 5px}th.n{text-align:right}td{padding:4px 5px;border-bottom:1px solid #ddd;vertical-align:middle}tr{break-inside:avoid}
-  td.cam{white-space:nowrap}td.cam small{display:inline-block;max-width:95px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;color:#555}
+  td.cam{white-space:nowrap}
   td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}tr.top td{font-weight:bold;background:#f3f3f3}td.bar{width:70px}.barra{height:9px;border:1px solid #111;border-radius:2px;overflow:hidden;min-width:60px;background:#fff}.barra i{display:block;height:100%;background:#111}
+  .vr{display:inline-block;min-width:36px;margin-left:5px;font-style:normal;font-weight:bold;font-size:9.5px;text-align:left}.tot .vr{font-size:11px;min-width:0;margin-left:6px}.nota.comp{color:#111;margin-bottom:4px}
+  .cmp td.bar,.cmp th.bar{display:none}.cmp td,.cmp th{padding:6px 5px}.cmp td.n{border-left:1px solid #ddd}.cmp th.n{text-align:left}.cmp td.tipo{border-left:1px solid #ddd}
   td.tipo{font-size:9.5px;line-height:1.3;white-space:nowrap}td.tipo span{display:block}
   .leg{font-size:10.5px;color:#222;margin:0 0 4px}.leg b{margin-left:10px}.nota{font-size:10px;color:#555;margin:0 0 12px}
   h2{font-size:14px;margin:0 0 6px;break-after:avoid}.serv{columns:2;column-gap:24px;margin:0;padding:0;list-style:none}.serv li{padding:3px 0;border-bottom:1px dotted #bbb;break-inside:avoid;display:flex;justify-content:space-between;gap:10px}
   @media print{@page{size:A4;margin:10mm}body{padding:0}}`;
-  const tabela = r.linhas.map((l, i) => `<tr class="${i === 0 ? 'top' : ''}"><td>${i + 1}º</td><td class="cam"><b>${e(l.placa)}</b>${l.modelo ? ` <small>${e(l.modelo)}</small>` : ''}</td>
-    <td class="bar"><div class="barra"><i style="width:${(l.total / max * 100).toFixed(1)}%"></i></div></td><td class="n"><b>${brl(l.total)}</b></td><td class="n">${brl(l.ofic)}</td><td class="n">${brl(l.comb)}</td>
-    <td class="n">${l.km ? fmtKm(l.km) : '-'}</td><td class="n">${l.km ? brl(l.custoKm) : '-'}</td><td class="n">${l.kmL ? l.kmL.toFixed(2).replace('.', ',') : '-'}</td><td class="tipo">${l.ofic > 0 ? pctClasse(l) : '-'}</td></tr>`).join('');
+  const vr = (o, k) => r.antes ? `<i class="vr">${(o.cmp && o.cmp[k]) || ''}</i>` : '';
+  const num = v => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });      // na tabela o "R$" fica no título da coluna: menos coisa por linha
+  const tabela = r.linhas.map((l, i) => `<tr class="${i === 0 ? 'top' : ''}"><td>${i + 1}º</td><td class="cam"><b>${e(l.placa)}</b></td>
+    <td class="bar"><div class="barra"><i style="width:${(l.total / max * 100).toFixed(1)}%"></i></div></td><td class="n"><b>${num(l.total)}</b>${vr(l, 'total')}</td><td class="n">${num(l.ofic)}${vr(l, 'ofic')}</td><td class="n">${num(l.comb)}${vr(l, 'comb')}</td>
+    <td class="n">${l.km ? Math.round(l.km).toLocaleString('pt-BR') : '-'}${vr(l, 'km')}</td><td class="n">${l.km ? num(l.custoKm) : '-'}${vr(l, 'custoKm')}</td><td class="n">${l.kmL ? l.kmL.toFixed(2).replace('.', ',') : '-'}</td><td class="tipo">${l.ofic > 0 ? pctClasse(l) : '-'}</td></tr>`).join('');
   const corpo = `<header><img src="${logo}" alt="Transmarina"><div><h1>Custo da frota por caminhão</h1><p>${e(r.nome)}: ${fmtData(r.de)} a ${fmtData(r.ate)} · emitido em ${emitido}</p></div></header>
     <div class="dests">${destaque('💸 Caminhão mais caro', r.maisCaro, r.maisCaro ? brl(r.maisCaro.total) : '', r.maisCaro ? `oficina ${brl(r.maisCaro.ofic)} · combustível ${brl(r.maisCaro.comb)}` : '')}
       ${destaque('📈 Maior custo por km', r.maisCaroKm, r.maisCaroKm ? brl(r.maisCaroKm.custoKm) + ' / km' : '', r.maisCaroKm ? fmtKm(r.maisCaroKm.km) + ' rodados no período' : '')}
       ${destaque('🔧 Mais gasto com oficina', r.maisOficina && r.maisOficina.ofic > 0 ? r.maisOficina : null, r.maisOficina ? brl(r.maisOficina.ofic) : '', r.maisOficina ? r.maisOficina.nServ + ' serviço(s)' : '')}</div>
-    <div class="tot"><div>Total da frota<b>${brl(r.total)}</b></div><div>Oficina<b>${brl(r.ofic)}</b></div><div>Combustível<b>${brl(r.comb)}</b></div><div>Rodagem estimada<b>${fmtKm(r.km)}</b></div><div>Custo médio<b>${r.km ? brl(r.total / r.km) + ' / km' : '-'}</b></div></div>
-    <table><thead><tr><th></th><th>Caminhão</th><th></th><th class="n">Total</th><th class="n">Oficina</th><th class="n">Combustível</th><th class="n">Km</th><th class="n">R$/km</th><th class="n">Km/L</th><th>Oficina<br>por tipo</th></tr></thead><tbody>${tabela}</tbody></table>
+    <div class="tot"><div>Total da frota<b>${brl(r.total)}${vr(r, 'total')}</b></div><div>Oficina<b>${brl(r.ofic)}${vr(r, 'ofic')}</b></div><div>Combustível<b>${brl(r.comb)}${vr(r, 'comb')}</b></div><div>Rodagem estimada<b>${fmtKm(r.km)}${vr(r, 'km')}</b></div><div>Custo médio<b>${r.km ? brl(r.total / r.km) + ' / km' : '-'}${vr(r, 'custoKm')}</b></div></div>
+    <table class="${r.antes ? 'cmp' : ''}"><thead><tr><th></th><th>Caminhão</th><th class="bar"></th><th class="n">Total (R$)</th><th class="n">Oficina (R$)</th><th class="n">Combustível (R$)</th><th class="n">Km</th><th class="n">R$/km</th><th class="n kml">Km/L</th><th>Oficina<br>por tipo</th></tr></thead><tbody>${tabela}</tbody></table>
     ${usadas.length ? `<div class="leg">Oficina por tipo (% do gasto de oficina do caminhão):${usadas.map(k => `<b>${k}</b> ${CLASSE_CURTA[k]}`).join(' ·')}</div>` : ''}
-    <p class="nota">Km rodado estimado pelo histórico de KM do caminhão. Custo por km considera só caminhões com pelo menos 500 km no período. Oficina soma mão de obra e peças. Combustível pelas faturas do posto e lançamentos.</p>
+    ${r.antes ? `<p class="nota comp"><b>+ e −</b>: comparado com ${fmtData(r.antes.de)} a ${fmtData(r.antes.ate)}. <b>=</b> mudou menos de 1%; <b>novo</b> não teve esse gasto no mês anterior.${r.antes.comb ? ` As faturas do posto vão até ${fmtData(r.antes.comb)}: o combustível é comparado só até esse dia, nos dois meses.` : r.antes.semComb ? ' As faturas do posto deste período ainda não chegaram: o combustível e o total não foram comparados.' : ''}</p>` : ''}
+    <p class="nota">Km rodado estimado pelo histórico de KM do caminhão. O quadro "Maior custo por km" só considera caminhões com pelo menos 500 km no período, porque com pouca rodagem o número engana. Oficina soma mão de obra e peças. Combustível pelas faturas do posto e lançamentos.</p>
     ${r.servicos.length ? `<h2>Onde mais se gastou na oficina</h2><ul class="serv">${r.servicos.map(x => `<li><span>${e(x.nome)} <small>(${x.vezes}x)</small></span><b>${brl(x.valor)}</b></li>`).join('')}</ul>` : ''}
 `;
   const w = janela || window.open('', '_blank', 'width=960,height=700'); if (!w) { toast('O navegador bloqueou a janela do relatório. Libere pop-ups para este site.', true); return; }
