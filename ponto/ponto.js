@@ -2339,10 +2339,18 @@ function construirImagemResumo(tipo) {
   ctx.fillStyle='#657689';ctx.font='20px Arial';ctx.fillText('Total por funcionário = cartas normais + cartas com tipo, como (FALTA) e (ADV).',margem,footer);
   return canvas;
 }
+/** Imagem para salvar e imprimir: vai para o meio de uma folha A4 em pé, com margem branca. Sem isso, o Windows esticava a imagem
+    para preencher o papel e cortava as bordas. A margem de cima e de baixo é maior para não cortar nem em papel carta. */
+function emFolhaA4(canvas) {
+  const lado=.055,alto=.075,W=Math.ceil(Math.max(canvas.width/(1-2*lado),canvas.height/(297/210-2*alto))),H=Math.round(W*297/210);
+  const folha=document.createElement('canvas'),ctx=folha.getContext('2d');folha.width=W;folha.height=H;
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.drawImage(canvas,Math.round((W-canvas.width)/2),Math.round(W*alto));
+  return folha;
+}
 async function obterBlobPNG(canvas){return new Promise((ok,erro)=>canvas.toBlob(blob=>blob?ok(blob):erro(Error('Falha ao gerar PNG.')),'image/png'));}
 async function compartilharImagem(tipo,modo='compartilhar'){
   try{
-    const canvas=construirImagemResumo(tipo),blob=await obterBlobPNG(canvas);
+    const canvas=construirImagemResumo(tipo),blob=await obterBlobPNG(modo==='baixar'?emFolhaA4(canvas):canvas);      // compartilhar no WhatsApp continua sem margem
     const nome=tipo==='banco'?'transmarina_resumo_banco_horas.png':'transmarina_ranking_cartas.png';
     if(modo==='compartilhar'&&navigator.share&&navigator.canShare){
       const arquivo=new File([blob],nome,{type:'image/png'});
