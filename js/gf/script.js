@@ -755,7 +755,7 @@ function maoDeObraDe(m) {
 }
 /** Editor de peças do lançamento: em "Agendar" vira a lista de peças necessárias (não mexe no estoque, só avisa o que falta comprar). */
 function montarEditorPecasManut(linhas) {
-  manutEditorPecas = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: linhas || [], aoMudar: manutTotalPecas, planejar: () => document.getElementById('mModo').value === 'agendar' }) : null;
+  manutEditorPecas = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: linhas || [], aoMudar: manutTotalPecas, planejar: () => document.getElementById('mModo').value === 'agendar', oficina: () => document.getElementById('mLoja').value }) : null;
   limpar(document.getElementById('mPecas')); if (manutEditorPecas) document.getElementById('mPecas').append(manutEditorPecas.el);
 }
 /** Com peças lançadas, o valor digitado é o do serviço e o total (serviço + peças) aparece embaixo. */
@@ -862,7 +862,7 @@ function abrirNotaServicos(op) {
     const valor = inp({ inputmode: 'decimal', placeholder: 'mão de obra', value: l.valor ? Number(l.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '', 'aria-label': 'Mão de obra deste serviço (R$)' });
     const classe = h('select', { 'aria-label': 'Tipo de manutenção' }, Object.keys(CLASSES).map(k => h('option', { value: k, text: CLASSES[k] })));
     const leitura = h('div', { class: 'nt-leitura' }), x = h('button', { type: 'button', class: 'ax-x', title: 'Tirar este serviço', 'aria-label': 'Tirar este serviço', text: '✕' });
-    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true, editando: !!edt && edt.modo === 'manut',
+    const ed = typeof Almox !== 'undefined' ? Almox.editorPecas({ linhas: l.pecas || [], aoMudar: () => { r.pintar(); atualizarRodape(); }, planejar: () => ehAg(), naNota: true, oficina: () => oficina.value, editando: !!edt && edt.modo === 'manut',
       origemInicial: () => { const i = rows.indexOf(r), com = rows.slice(0, i < 0 ? rows.length : i).reverse().concat(rows).find(o => o !== r && o.ed && o.ed.quantas()); return com ? com.ed.ultimaOrigem() : ''; } }) : null;      // 1ª peça de outro serviço: segue a opção já usada na nota
     const pecasBox = h('div', { class: 'nt-pecas' }, ed ? ed.el : null);
     const r = { serv, valor, classe, ed, el: null, mexeuClasse: false,
@@ -1460,10 +1460,10 @@ function pecasAvulsas(placa, de, ate) {
 }
 /** Com pouca rodagem o R$/km infla: abaixo disto o caminhão não entra no "Maior custo por km" nem na comparação dele. */
 const KM_MIN_CUSTO = 350;
-/** Em quais lojas ficou o valor de um serviço: a oficina dele; a peça comprada à parte vai para a loja dela; a do estoque, para o almoxarifado. */
+/** Em quais lojas ficou o valor de um serviço: a oficina dele; a peça com loja própria (comprada à parte ou na nota de outra loja) vai para a loja dela; a do estoque, para o almoxarifado. */
 function lojasDoServico(m, movs) {
   const out = []; let resta = Number(m.valor) || 0;
-  (movs || []).forEach(x => { if (x.tipo !== 'SAIDA' || x.origem === 'nota') return; const v = Math.min(resta, (Number(x.quantidade) || 0) * (Number(x.valorUnit) || 0)); if (v <= 0) return; resta -= v; out.push([x.origem === 'compra' ? String(x.fornecedor || '').trim() || String(m.oficina || '').trim() : 'Almoxarifado (estoque)', v]); });
+  (movs || []).forEach(x => { if (x.tipo !== 'SAIDA') return; const f = String(x.fornecedor || '').trim(), o = String(m.oficina || '').trim(); if (x.origem === 'nota' && (!f || /^oficina$/i.test(f) || f.toLowerCase() === o.toLowerCase())) return; const v = Math.min(resta, (Number(x.quantidade) || 0) * (Number(x.valorUnit) || 0)); if (v <= 0) return; resta -= v; out.push([x.origem === 'compra' || x.origem === 'nota' ? f || o : 'Almoxarifado (estoque)', v]); });
   if (resta > 0.004) out.push([String(m.oficina || '').trim(), resta]);
   return out;
 }

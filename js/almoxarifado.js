@@ -449,6 +449,7 @@ const Almox = {
 
   /* ---------- Editor de peças usadas numa manutenção ----------
      op = { linhas: [{pecaId, nome, qtd, origem, qtdComprada, valorUnit, fornecedor}], aoMudar() }
+     oficina() = quem fez o serviço: em "Veio na nota", a loja em branco quer dizer que a peça é da própria oficina.
      Devolve { el, custo(), quantas(), obter() → {linhas} ou {erro, campo}, precoSuspeito() }. */
   editorPecas(op) {
     op = op || {}; this.listas();
@@ -456,6 +457,8 @@ const Almox = {
     const plano = () => typeof op.planejar === 'function' ? !!op.planejar() : !!op.planejar;
     const caixa = h('div', { class: 'ax-ed' }), lista = h('div', { class: 'ax-ed-lista' }), rows = [];
     const mudou = () => { if (op.aoMudar) op.aoMudar(); };
+    // loja da peça que veio na nota: vazia quando é a mesma da oficina (o servidor preenche com ela)
+    const igual = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(), ofi0 = String(op.oficina ? op.oficina() || '' : '').trim(), lojaDe = l => { const f = String(l.fornecedor || '').trim(); return l.origem === 'compra' ? f : l.origem === 'nota' && f && !/^oficina$/i.test(f) && !igual(f, ofi0) ? f : ''; };
     // editando um lançamento: a peça que ele já tirou do estoque continua disponível para ele (o servidor devolve antes de lançar de novo)
     const ja = {}; if (op.editando) (op.linhas || []).forEach(l => { if (l.origem === 'estoque') ja[l.pecaId] = (ja[l.pecaId] || 0) + (Number(l.qtd) || 0); });
     const disp = p => this.qtd(p) + (ja[p.id] || 0);
@@ -469,7 +472,7 @@ const Almox = {
       let origem = l.origem || 'estoque';
       const seg = h('div', { class: 'ax-seg', role: 'radiogroup', 'aria-label': 'De onde veio' });
       const comp = this.txt({ inputmode: 'decimal', placeholder: 'igual', value: Number(l.qtdComprada) > 0 ? String(l.qtdComprada).replace('.', ',') : '', 'aria-label': 'Quantas comprou' });      // mostra o que foi lançado, mesmo se for igual ao que usou
-      const forn = this.txt({ maxlength: 60, placeholder: 'Ex.: Autopeças Sul', value: l.fornecedor && origem === 'compra' ? l.fornecedor : '', 'aria-label': 'Onde comprou' });
+      const forn = this.txt({ maxlength: 60, placeholder: 'Ex.: Autopeças Sul', value: lojaDe(l), 'aria-label': 'Onde comprou' });
       const vu = this.txt({ inputmode: 'decimal', placeholder: 'R$ de UMA', value: l.valorUnit ? String(l.valorUnit).replace('.', ',') : '', 'aria-label': 'Valor de uma unidade' });
       const info = h('div', { class: 'ax-ed-info' }), aviso = h('div', { class: 'ax-aviso', hidden: true });
       const rotC = h('span'), rotF = h('span'), rotV = h('span'), rotQ = h('span');
@@ -488,7 +491,7 @@ const Almox = {
         const pl = plano();
         rotQ.textContent = pl ? 'Precisa' : 'Usou'; rotC.textContent = pl ? 'Vai comprar' : 'Comprou'; rotF.textContent = pl ? 'Onde comprar' : 'Onde comprou'; rotV.textContent = pl ? 'Valor previsto de UMA' : 'Valor de UMA unidade';
         $$('button', seg).forEach(b => { const on = b.dataset.v === origem; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.textContent = ORIG.find(o => o[0] === b.dataset.v)[pl ? 2 : 1]; });
-        fCompra.hidden = origem === 'estoque'; fCompra.querySelector('.ax-ed-forn').hidden = origem === 'nota';
+        fCompra.hidden = origem === 'estoque'; forn.placeholder = origem === 'nota' ? 'Loja da nota (vazio = a da oficina)' : 'Ex.: Autopeças Sul';
         ex.mostrar(origem !== 'estoque' && peca.value.trim().length > 1); ex.existente(r.p());
         const p = r.p(), q = r.q(); limpar(info); info.className = 'ax-ed-info';
         if (origem === 'estoque') {
@@ -505,14 +508,16 @@ const Almox = {
           const ck = p && r.v() > 0 ? this.checarPreco(p, r.v(), q) : null; r.suspeito = !!ck; this.mostrarAviso(aviso, ck, vu, () => { pinta(); mudou(); });
         }
       };
-      ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; pinta(); mudou(); } })));
+      ORIG.forEach(([v, t]) => seg.append(h('button', { type: 'button', role: 'radio', dataset: { v }, text: t, onclick: () => { origem = v; if (v !== 'estoque' && !forn.value) { const o = rows.find(o => o !== r && o.origem() === v && o.forn.value); if (o) forn.value = r.seguia = o.forn.value; } pinta(); mudou(); } })));
+      // a loja se digita uma vez: as peças de mesma origem que ainda não tinham loja própria acompanham
+      r.forn = forn; r.seguia = forn.value; forn.addEventListener('input', () => { const antes = r.seguia; r.seguia = forn.value; rows.forEach(o => { if (o !== r && o.origem() === origem && o.forn.value === antes) { o.forn.value = o.seguia = forn.value; } }); });
       [peca, qtd, comp, forn, vu].forEach(i => i.addEventListener('input', () => { pinta(); mudou(); }));
       r.el = h('div', { class: 'ax-ed-lin' }, h('div', { class: 'ax-ed-l1' }, h('label', { class: 'ax-ed-nome' }, r.rotN = h('span', { text: 'Peça' }), this.acPeca(peca)), h('label', { class: 'ax-ed-q' }, rotQ, qtd)), fCompra, ex.el, seg, info, aviso, x);      // Tab: peça → quantas → comprou → valor → dados da peça; a origem (vale para as próximas) e o ✕ ficam por último
       x.onclick = () => { rows.splice(rows.indexOf(r), 1); r.el.remove(); pinta(); mudou(); botao(); };
       r.pinta = pinta; rows.push(r); lista.append(r.el); pinta(); botao();
       return r;
     };
-    const btnAdd = h('button', { type: 'button', class: 'btn secondary small ax-ed-add', onclick: () => { const ult = rows[rows.length - 1], o = ult ? ult.origem() : (op.origemInicial ? op.origemInicial() : ''); const r = add(o ? { origem: o } : null); mudou(); r.peca.focus(); } });      // a próxima peça segue a opção da anterior
+    const btnAdd = h('button', { type: 'button', class: 'btn secondary small ax-ed-add', onclick: () => { const ult = rows[rows.length - 1], o = ult ? ult.origem() : (op.origemInicial ? op.origemInicial() : ''); const r = add(o ? { origem: o, fornecedor: ult && o !== 'estoque' ? ult.forn.value : '' } : null); mudou(); r.peca.focus(); } });      // a próxima peça segue a opção da anterior
     const botao = () => { rows.forEach((r, i) => { r.rotN.textContent = 'Peça ' + (i + 1); r.peca.setAttribute('aria-label', 'Peça ' + (i + 1)); }); btnAdd.textContent = rows.length ? '＋ Outra peça' : (plano() ? '🔩 Vai precisar de peças? Adicionar' : '🔩 Usou peças? Adicionar'); caixa.classList.toggle('vazio', !rows.length); };
     caixa.append(lista, btnAdd);
     (op.linhas || []).forEach(l => add(l)); botao();
@@ -537,10 +542,10 @@ const Almox = {
             out.push({ pecaId: p.id, nome: p.nome, qtd: q, origem: o });
           } else {
             const v = r.v(), c = r.comp();
-            if (plano() && isNaN(v)) { out.push(Object.assign(p ? { pecaId: p.id, nome: p.nome, categoria: r.ex.dados().categoria, marca: r.ex.dados().marca } : Object.assign({ nome }, r.ex.dados()), { qtd: q, origem: o, valorUnit: '', qtdComprada: c || q, fornecedor: o === 'compra' ? r.el.querySelector('.ax-ed-forn input').value.trim() : '' })); continue; }
+            if (plano() && isNaN(v)) { out.push(Object.assign(p ? { pecaId: p.id, nome: p.nome, categoria: r.ex.dados().categoria, marca: r.ex.dados().marca } : Object.assign({ nome }, r.ex.dados()), { qtd: q, origem: o, valorUnit: '', qtdComprada: c || q, fornecedor: r.forn.value.trim() })); continue; }
             if (isNaN(v) || v < 0 || !String(v).length) return { erro: 'Diga o valor de UMA unidade de "' + nome + '".', campo: r.peca };
             if (c && c < q) return { erro: 'Comprou menos do que usou em "' + nome + '"?', campo: r.qtd };
-            const forn = o === 'compra' ? r.el.querySelector('.ax-ed-forn input').value.trim() : '';
+            const forn = r.forn.value.trim();
             out.push(Object.assign(p ? { pecaId: p.id, nome: p.nome, categoria: r.ex.dados().categoria, marca: r.ex.dados().marca } : Object.assign({ nome }, r.ex.dados()), { qtd: q, origem: o, valorUnit: v, qtdComprada: c || q, fornecedor: forn }));
           }
         }
