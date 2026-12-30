@@ -1190,7 +1190,7 @@ async function carregarCartas() {
     APP.pendentes=[];
     atualizarPendentesAdmLocal();
     return true;
-  }catch(e){$('tbody-cartas').innerHTML=`<tr><td colspan="7" class="empty">${esc(e.message)}</td></tr>`;return false;}
+  }catch(e){$('tbody-cartas').innerHTML=`<tr><td colspan="6" class="empty">${esc(e.message)}</td></tr>`;return false;}
 }
 function atualizarPendentesAdmLocal() {
   if(APP.sessao?.perfil!=='ADM')return;
@@ -1350,12 +1350,12 @@ function renderCartas() {
   $('cartas-assinadas').textContent=APP.cartas.filter(c=>c.status==='SIM').length;
   const lista=filtroDeCartas({texto:$('filtro-cartas').value,status:$('filtro-cartas-status').value,mes:$('filtro-cartas-mes').value});
   // Ordem pela data da ocorrência (mais recente em cima); no mesmo dia, a lançada por último primeiro.
-  const salvas=lista.map(c=>({dia:dataParaISO(c.dataOcorrencia),ordem:dataOrdemCarta(c),conteudo:`<tr class="carta-linha${APP.cartaEditando===c.id?' editando':''}" data-id="${esc(c.id)}" tabindex="0" title="Clique para editar" aria-label="Editar a carta de ${esc(c.funcionario)}"><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td><td>${esc(c.responsavel||'—')}</td><td class="mono">${fmtData(c.dataCorrecao)}</td><td class="carta-st-cel">${botaoStatusCarta(c)}</td><td>${esc(textoComplementarCarta(c)||'—')}</td><td class="carta-ac-cel"><div class="cell-actions carta-acoes"><button class="btn tiny carta-excluir" data-id="${esc(c.id)}" type="button" aria-label="Excluir carta de ${esc(c.funcionario)}">Excluir</button></div></td></tr>`}));
+  const salvas=lista.map(c=>({dia:dataParaISO(c.dataOcorrencia),ordem:dataOrdemCarta(c),conteudo:`<tr class="carta-linha${APP.cartaEditando===c.id?' editando':''}" data-id="${esc(c.id)}" tabindex="0" title="Clique para editar" aria-label="Editar a carta de ${esc(c.funcionario)}"><td class="mono">${fmtData(c.dataOcorrencia)}</td><td><strong>${esc(c.funcionario)}</strong></td><td>${esc(c.responsavel||'—')}</td><td class="mono">${fmtData(c.dataCorrecao)}</td><td class="carta-st-cel">${botaoStatusCarta(c)}</td><td>${esc(textoComplementarCarta(c)||'—')}</td></tr>`}));
   const locais=cartasEmEnvioVisiveis().map(item=>({dia:dataParaISO(item.dados&&item.dados.dataOcorrencia),ordem:dataOrdemCarta(item),conteudo:linhaCartaEmEnvio(item)}));
   const linhas=[...salvas,...locais].sort((a,b)=>(a.dia===b.dia?0:a.dia<b.dia?1:-1)||b.ordem-a.ordem);
   $('tbody-cartas').innerHTML=linhas.length?linhas.slice(0,200).map(x=>x.conteudo).join(''):
-    '<tr><td colspan="7" class="empty">Nenhuma carta encontrada.</td></tr>';
-  if(linhas.length>200)$('tbody-cartas').innerHTML+=`<tr><td colspan="7" class="empty">Exibindo 200 de ${linhas.length} cartas. Use os filtros para localizar outros registros.</td></tr>`;
+    '<tr><td colspan="6" class="empty">Nenhuma carta encontrada.</td></tr>';
+  if(linhas.length>200)$('tbody-cartas').innerHTML+=`<tr><td colspan="6" class="empty">Exibindo 200 de ${linhas.length} cartas. Use os filtros para localizar outros registros.</td></tr>`;
 }
 function identificarFuncionarioCarta(nome) {
   const {tag,nomeBase}=separarNomeCarta(nome), falta=tag;
@@ -1399,6 +1399,7 @@ function definirModoCarta(c=null) {
   $('titulo-form-carta').textContent=c?'Editar carta de ponto':'Registrar nova carta';
   $('btn-salvar-carta').textContent=c?'Salvar alterações':'Salvar carta';
   $('btn-cancelar-edicao-carta').hidden=!c;
+  $('btn-excluir-carta').hidden=!c;$('btn-excluir-carta').dataset.id=c?.id||'';
   $('form-carta').reset();
   $('carta-funcionario').value=c?.funcionario||'';
   $('carta-ocorrencia').value=dataISOParaCampo(c?.dataOcorrencia||ontem());
@@ -1456,7 +1457,7 @@ function cartasEmEnvioVisiveis() {
 }
 function linhaCartaEmEnvio(item) {
   const d=item.dados,erro=item.estado==='erro';
-  return `<tr class="tm-carta-linha-pendente ${erro?'tm-carta-com-erro':''}"><td class="mono">${fmtData(d.dataOcorrencia)}</td><td><strong>${esc(d.funcionario)}</strong></td><td>${esc(d.responsavel||'—')}</td><td class="mono">${fmtData(d.dataCorrecao)}</td><td><span class="tm-situacao-envio">${erro?'Falha ao salvar':'Enviando…'}</span></td><td>${esc(d.observacoes||'—')}</td><td>${erro?`<button type="button" class="btn tiny secondary tm-repetir-carta" data-id="${esc(item.id)}">Reenviar</button>`:'Aguardando confirmação'}</td></tr>`;
+  return `<tr class="tm-carta-linha-pendente ${erro?'tm-carta-com-erro':''}"><td class="mono">${fmtData(d.dataOcorrencia)}</td><td><strong>${esc(d.funcionario)}</strong></td><td>${esc(d.responsavel||'—')}</td><td class="mono">${fmtData(d.dataCorrecao)}</td><td><span class="tm-situacao-envio">${erro?'Falha ao salvar':'Enviando…'}</span>${erro?` <button type="button" class="btn tiny secondary tm-repetir-carta" data-id="${esc(item.id)}">Reenviar</button>`:''}</td><td>${esc(d.observacoes||'—')}</td></tr>`;
 }
 function agendarEnvioCartas() {
   if(tmEnvioCartasTimer||envioCartasAtivo)return;
@@ -2356,9 +2357,9 @@ async function compartilharImagem(tipo,modo='compartilhar'){
   }catch(e){showMessage(e.message,'Não foi possível gerar a imagem',true);}
 }
 
-/** Linha da carta: abre a edição. As colunas do status e das ações não abrem, para um clique errado ali não atrapalhar. */
+/** Linha da carta: abre a edição. A coluna do status não abre, para um clique errado ali não atrapalhar. */
 function onClickLinhaCarta(e) {
-  const linha=e.target.closest('.carta-linha');if(!linha||e.target.closest('.carta-st-cel,.carta-ac-cel,button,a,input'))return;
+  const linha=e.target.closest('.carta-linha');if(!linha||e.target.closest('.carta-st-cel,button,a,input'))return;
   if(String(window.getSelection?.()||'').trim())return;      // está selecionando o texto para copiar
   abrirEdicaoCarta(linha.dataset.id);
 }

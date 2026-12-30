@@ -6,13 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#1f4e78">
   <title>Gestão de Ponto | Transmarina</title>
-  <link rel="stylesheet" href="ponto.css?v=172">
-  <link rel="stylesheet" href="../css/toque.css?v=172">
+  <link rel="stylesheet" href="ponto.css?v=173">
+  <link rel="stylesheet" href="../css/toque.css?v=173">
 </head>
 <body class="embed">
   <div class="modal-overlay" id="modal-login" aria-modal="true" role="dialog">
     <div class="login-card">
-      <div class="login-brand"><img src="../logotrm.png?v=172" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
+      <div class="login-brand"><img src="../logotrm.png?v=173" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Transmarina • Acesso restrito</small></div></div>
       <h1 id="auth-titulo">Bem-vindo de volta</h1>
       <p id="auth-subtitulo">Entre com seu usuário e senha para acessar seu painel.</p>
       <section id="auth-painel-login" aria-label="Acessar conta">
@@ -125,7 +125,7 @@
 
   <div class="shell" id="shell" hidden>
     <aside class="sidebar">
-      <div class="brand"><img src="../logotrm.png?v=172" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
+      <div class="brand"><img src="../logotrm.png?v=173" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logotrm.png'}else{this.style.display='none'}"><div><strong>GESTÃO DE PONTO</strong><small>Painel corporativo</small></div></div>
       <div class="sidebar-label">GERENCIAMENTO</div>
       <nav class="main-nav" aria-label="Menu principal">
         <button class="nav-button active" data-tab="horas"><span class="nav-icon">◷</span> Horas extras</button>
@@ -190,7 +190,7 @@
 
           <div class="subpage active" id="sub-controle">
             <div class="two-columns">
-              <div class="panel"><h3 id="titulo-form-carta">Registrar nova carta</h3><form id="form-carta" class="form-grid">
+              <div class="panel"><div class="carta-form-topo"><h3 id="titulo-form-carta">Registrar nova carta</h3><button type="button" class="btn tiny carta-excluir" id="btn-excluir-carta" hidden>Excluir carta</button></div><form id="form-carta" class="form-grid">
                 <div class="wide carta-campo-autocomplete">
                   <label for="carta-funcionario">Colaborador</label>
                   <div class="carta-autocomplete-relativo"><input id="carta-funcionario" autocomplete="off" required placeholder="Nome do colaborador" role="combobox" aria-autocomplete="list" aria-controls="carta-sugestoes-funcionario" aria-expanded="false"><div id="carta-sugestoes-funcionario" class="carta-sugestoes" role="listbox" hidden></div></div>
@@ -227,7 +227,7 @@
               </section>
             </div>
             </div>
-            <div class="panel"><div class="panel-top"><h3>Histórico e controle</h3><div class="filter-row"><input type="search" id="filtro-cartas" placeholder="Buscar nome ou responsável…"><select id="filtro-cartas-status"><option value="">Todos os status</option><option value="NÃO">Não assinadas</option><option value="SIM">Assinadas</option></select><input type="month" id="filtro-cartas-mes" aria-label="Mês das cartas"><button class="btn subtle" id="limpar-filtro-cartas" type="button">Limpar</button></div></div><div class="table-scroll"><table class="tabela-cartoes"><thead><tr><th>Ocorrência</th><th>Colaborador</th><th>Entregue ao responsável</th><th>Correção</th><th>Assinado</th><th>Observações</th><th>Ações</th></tr></thead><tbody id="tbody-cartas"></tbody></table></div></div>
+            <div class="panel"><div class="panel-top"><h3>Histórico e controle</h3><div class="filter-row"><input type="search" id="filtro-cartas" placeholder="Buscar nome ou responsável…"><select id="filtro-cartas-status"><option value="">Todos os status</option><option value="NÃO">Não assinadas</option><option value="SIM">Assinadas</option></select><input type="month" id="filtro-cartas-mes" aria-label="Mês das cartas"><button class="btn subtle" id="limpar-filtro-cartas" type="button">Limpar</button></div></div><div class="table-scroll"><table class="tabela-cartoes"><thead><tr><th>Ocorrência</th><th>Colaborador</th><th>Entregue ao responsável</th><th>Correção</th><th>Assinado</th><th>Observações</th></tr></thead><tbody id="tbody-cartas"></tbody></table></div></div>
           </div>
 
           <div class="subpage" id="sub-capa">
@@ -360,8 +360,8 @@
       </main>
     </div>
   </div>
-  <script src="../js/toque.js?v=172"></script>
-  <script src="cartas.js?v=172"></script>
-<script src="ponto.js?v=172"></script>
+  <script src="../js/toque.js?v=173"></script>
+  <script src="cartas.js?v=173"></script>
+<script src="ponto.js?v=173"></script>
 </body>
 </html>

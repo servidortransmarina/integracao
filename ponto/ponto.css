@@ -1292,21 +1292,21 @@ button.tm-carregando .tm-logo-indisponivel img {display:none}
 .carta-dica-data {color:var(--muted);font-size:11px;line-height:1.4}
 .carta-form-acoes {display:flex;flex-wrap:wrap;gap:10px}
 .carta-form-acoes .btn {flex:1;min-width:145px}
-.carta-acoes {display:flex;gap:6px;flex-wrap:wrap}
+.carta-form-topo {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;margin-bottom:12px}
+.carta-form-topo h3 {margin:0}
 /* lista das cartas: a linha abre a edição; o SIM/NÃO é o botão que troca, com uma folga em volta que não abre nada */
 .carta-linha {cursor:pointer}
 .carta-linha:hover td,.carta-linha:focus-visible td {background:#f1f6fa}
 .carta-linha.editando td {background:#e6f0f8}
 .carta-linha:focus-visible {outline:2px solid #173a57;outline-offset:-2px}
-.carta-st-cel,.carta-ac-cel {cursor:default}
-table.tabela-cartoes td.carta-st-cel {padding-left:18px;padding-right:18px}
-.carta-st {min-width:76px;min-height:36px;padding:7px 16px;border-radius:9px;border:1px solid;font:inherit;font-size:13px;font-weight:800;letter-spacing:.3px;cursor:pointer;touch-action:manipulation}
+.carta-st-cel {cursor:default}
+.carta-st {display:block;min-width:62px;min-height:30px;padding:4px 10px;border-radius:8px;border:1px solid;font:inherit;font-size:12px;font-weight:800;letter-spacing:.3px;cursor:pointer;touch-action:manipulation}
 .carta-st.nao {background:#fff2de;border-color:#f0d3a3;color:#8a5710}
 .carta-st.sim {background:#dcf4e7;border-color:#a9dcc1;color:#0f6240}
 .carta-st:hover {filter:brightness(.96)}
 .carta-st:focus-visible {outline:3px solid #93c5fd;outline-offset:2px}
-.carta-acoes .carta-excluir {background:#fff0f0;border:1px solid #efc9c9;color:#ac3434}
-.carta-acoes .carta-excluir:hover {background:#fde1e1}
+.carta-excluir {background:#fff0f0;border:1px solid #efc9c9;color:#ac3434}
+.carta-excluir:hover {background:#fde1e1}
 @media(max-width:620px) {
   .carta-form-acoes .btn {min-width:100%}
 }
@@ -1709,7 +1709,7 @@ img,svg,canvas {max-width:100%;}
   }
   table.tabela-cartoes tbody tr.carta-linha:hover {background:#fff;}
   table.tabela-cartoes tbody tr.carta-linha.editando {background:#e6f0f8;border-color:#9dbbd4;}
-  .carta-st {min-width:96px;min-height:44px;font-size:14px;}
+  .carta-st {min-width:80px;min-height:40px;font-size:13px;}
   table.tabela-cartoes tbody tr td:first-child {grid-column:1/-1;font-size:14px;}
   table.tabela-cartoes tbody tr td:first-child::before {display:none;}
   table.tabela-cartoes tbody tr td:last-child {grid-column:1/-1;}
@@ -1718,7 +1718,7 @@ img,svg,canvas {max-width:100%;}
   table.tabela-cartoes tbody tr td.empty::before {display:none;}
   table.tabela-cartoes td .block {max-width:none;}
   table.tabela-cartoes td .saldo {min-width:0;}
-  table.tabela-cartoes .cell-actions,table.tabela-cartoes .carta-acoes,
+  table.tabela-cartoes .cell-actions,
   table.tabela-cartoes .tm-folga-botoes {flex-wrap:wrap;min-width:0;justify-content:flex-start;}
   table.tabela-cartoes .cell-actions .btn,table.tabela-cartoes .tm-folga-botoes .btn {flex:1 1 auto;}
   table.tabela-cartoes .acao-planejar {width:100%;}
