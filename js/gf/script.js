@@ -1467,11 +1467,13 @@ function lojasDoServico(m, movs) {
   if (resta > 0.004) out.push([String(m.oficina || '').trim(), resta]);
   return out;
 }
+/** Até dezembro/2026 a loja da peça não era pedida e ia "Transmarina" no lugar dela: nesses lançamentos, Transmarina conta como loja sem identificação. */
+function lojaDoRelatorio(nome, dia) { const n = String(nome || '').trim(); return /^transmarina$/i.test(n) && String(dia || '').slice(0, 10) <= '2026-12-31' ? '' : n; }
 /** Custos de cada caminhão no período: oficina (separada por classificação), combustível, km rodado e custo por km. */
 function dadosRelatorioCusto(de, ate) {
   const dentro = m => m.data >= de && m.data <= ate, linhas = [], servicos = {}, lojas = {}, movs = {};
   if (typeof Almox !== 'undefined') Almox.movs().forEach(x => { if (x.manutencaoId) (movs[x.manutencaoId] = movs[x.manutencaoId] || []).push(x); });
-  const naLoja = (nome, v) => { const n = /^transmarina$/i.test(nome) ? 'Transmarina (oficina própria)' : nome || 'Sem loja informada', k = n.toLowerCase().replace(/[\s.]+/g, ' ').trim(); (lojas[k] = lojas[k] || { nome: n, valor: 0, vazia: !nome }).valor += v; };
+  const naLoja = (nome0, v, dia) => { const nome = lojaDoRelatorio(nome0, dia), n = /^transmarina$/i.test(nome) ? 'Transmarina (oficina própria)' : nome || 'Loja sem identificação', k = n.toLowerCase().replace(/[\s.]+/g, ' ').trim(); (lojas[k] = lojas[k] || { nome: n, valor: 0, vazia: !nome }).valor += v; };
   db.veiculos.forEach(v => {
     const todas = db.manutencoes.filter(m => m.placa === v.placa).sort((a, b) => String(a.data).localeCompare(String(b.data))), per = todas.filter(dentro);
     let ofic = 0, comb = 0, litros = 0, nServ = 0; const porClasse = { PREV: 0, 'CORR-NP': 0, 'CORR-PL': 0, PRED: 0, DET: 0, SIN: 0 };
@@ -1480,7 +1482,7 @@ function dadosRelatorioCusto(de, ate) {
       if (m.tipo === 'abastecimento') { comb += val; const l = m._litros || ((String(m.observacao || '').match(/Qtd:\s*([\d.]+)\s*L/) || [])[1]); litros += Number(l) || 0; return; }
       if (m.descricao === 'Registro de KM') return;
       ofic += val; nServ++; porClasse[classeDe(m)] += val;
-      const nome = nomeManutencao(m); (servicos[nome] = servicos[nome] || { nome, valor: 0, vezes: 0 }); servicos[nome].valor += val; servicos[nome].vezes++; lojasDoServico(m, movs[m.id]).forEach(([l, v]) => naLoja(l, v));
+      const nome = nomeManutencao(m); (servicos[nome] = servicos[nome] || { nome, valor: 0, vezes: 0 }); servicos[nome].valor += val; servicos[nome].vezes++; lojasDoServico(m, movs[m.id]).forEach(([l, v]) => naLoja(l, v, m.data));
     });
     const av = pecasAvulsas(v.placa, de, ate); if (av) { ofic += av; const n = 'Peças do estoque, sem serviço'; (servicos[n] = servicos[n] || { nome: n, valor: 0, vezes: 0 }); servicos[n].valor += av; servicos[n].vezes++; naLoja('Almoxarifado (estoque)', av); }
     let km = 0; try { km = Number(estimarKmNoPeriodo(v, db.manutencoes, de, ate).km) || 0; } catch (e) { km = 0; }
@@ -1601,7 +1603,7 @@ function imprimirRelatorioCusto(r, janela) {
   .cmp td.bar,.cmp th.bar{display:none}.cmp td,.cmp th{padding:6px 5px}.cmp td.n{border-left:1px solid #ddd}.cmp th.n{text-align:left}.cmp td.tipo{border-left:1px solid #ddd}
   td.tipo{font-size:9.5px;line-height:1.3;white-space:nowrap}td.tipo span{display:block}
   .leg{font-size:10.5px;line-height:1.5;color:#222;margin:0 0 7px}.legs{margin-top:16px;padding-top:10px;border-top:1px solid #111;break-inside:avoid}.fonte{margin-top:12px;font-size:10px;line-height:1.5;color:#444;break-inside:avoid}.fonte b{color:#111}
-  h2{font-size:14px;margin:0 0 6px;break-after:avoid}.onde{display:grid;grid-template-columns:1fr 1fr;gap:24px;break-inside:avoid}.semloja{margin:5px 0 0;font-size:10px;color:#555}.serv{margin:0;padding:0;list-style:none}.serv li{padding:3px 0;border-bottom:1px dotted #bbb;break-inside:avoid;display:flex;justify-content:space-between;gap:10px}
+  h2{font-size:14px;margin:0 0 6px;break-after:avoid}.onde{display:grid;grid-template-columns:1fr 1fr;gap:24px;break-inside:avoid}.serv li.semloja{color:#555;font-style:italic}.serv{margin:0;padding:0;list-style:none}.serv li{padding:3px 0;border-bottom:1px dotted #bbb;break-inside:avoid;display:flex;justify-content:space-between;gap:10px}
   /* margem zero na folha: é o que tira a data, a hora e o título que o navegador põe no papel; quem dá a margem é a moldura, repetida em cada página */
   .folha,.folha>tbody>tr>td{width:100%;margin:0;padding:0;border:0;font-size:12px}.folha>*>tr{break-inside:auto}.folha>thead td,.folha>tfoot td{padding:0;border:0;height:0}
   @media print{@page{size:A4;margin:0}body{padding:0 10mm}.folha>thead td,.folha>tfoot td{height:10mm}}`;
@@ -1620,7 +1622,7 @@ function imprimirRelatorioCusto(r, janela) {
     <div class="tot"><div>Total da frota<b>${brl(r.total)}${vr(r, 'total')}</b></div><div>Oficina<b>${brl(r.ofic)}${vr(r, 'ofic')}</b></div><div>Combustível<b>${brl(r.comb)}${vr(r, 'comb')}</b></div><div>Rodagem estimada<b>${fmtKm(r.km)}${vr(r, 'km')}</b></div><div>Custo médio<b>${r.km ? brl(r.total / r.km) + ' / km' : '-'}${vr(r, 'custoKm')}</b></div></div>
     <table class="${r.antes ? 'cmp' : ''}"><thead><tr><th></th><th>Caminhão</th><th class="bar"></th><th class="n">Total (R$)</th><th class="n">Oficina (R$)</th><th class="n">Combustível (R$)</th><th class="n">Km</th><th class="n">R$/km</th><th class="n kml">Km/L</th><th>Oficina<br>por tipo</th></tr></thead><tbody>${tabela}</tbody></table>
     ${r.servicos.length ? `<div class="onde"><div><h2>Onde mais se gastou na oficina</h2><ul class="serv">${r.servicos.map(x => `<li><span>${e(x.nome)} <small>(${x.vezes}x)</small></span><b>${brl(x.valor)}</b></li>`).join('')}</ul></div>
-      <div><h2>Lojas com mais gastos</h2><ul class="serv">${r.lojas.filter(x => !x.vazia).slice(0, 6).map(x => `<li><span>${e(x.nome)}</span><b>${brl(x.valor)}</b></li>`).join('')}</ul>${r.lojas.filter(x => x.vazia).map(x => `<p class="semloja">Mais ${brl(x.valor)} lançados sem o nome da loja.</p>`).join('')}</div></div>` : ''}
+      <div><h2>Lojas com mais gastos</h2><ul class="serv">${r.lojas.filter(x => !x.vazia).slice(0, 6).map(x => `<li><span>${e(x.nome)}</span><b>${brl(x.valor)}</b></li>`).join('')}${r.lojas.filter(x => x.vazia).map(x => `<li class="semloja"><span>${e(x.nome)}</span><b>${brl(x.valor)}</b></li>`).join('')}</ul></div></div>` : ''}
     <div class="legs">${usadas.length ? `<p class="leg"><b>Oficina por tipo:</b> ${usadas.map(k => `<b>${k}</b> ${CLASSE_CURTA[k]}`).join(' · ')}</p>` : ''}
       ${r.antes ? `<p class="leg"><b>Porcentagem (%):</b> Comparado com o mesmo período do mês passado (${fmtData(r.antes.de)} a ${fmtData(r.antes.ate)}). <b>=</b> Mudou menos de 1%; <b>novo:</b> não teve esse gasto no mês anterior.</p>` : ''}
       <p class="leg"><b>Fundo cinza:</b> Maior valor de cada coluna (no Km/L, o menor, que é o pior consumo).</p>
