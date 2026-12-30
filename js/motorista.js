@@ -8,6 +8,13 @@ const Motorista = {
     const sel = h('select', { 'aria-label': 'Caminhão' }, h('option', { value: '', text: 'Escolha o caminhão…' }), ...this.veicAZ().map(v => h('option', { value: v.placa, text: v.placa + (v.modelo ? ' — ' + v.modelo : '') })));
     sel.value = def || ''; return sel;
   },
+  /** Painel com o hodômetro estragado: o campo do KM some e entra o do rastreador (o servidor também garante). */
+  semPainel(p) { return ((this.d().veiculos || []).find(v => v.placa === p) || {}).kmDefeito === 'SIM'; },
+  kmDe(sel, km) { return this.semPainel(sel.value) ? Number((this.d().veiculos.find(v => v.placa === sel.value) || {}).kmAtual) || 1 : this.numero(km.value); },
+  campoKm(sel, km, rotulo) {
+    const auto = h('div', { class: 'km-auto', text: '🛰️ Não precisa: o sistema pega sozinho.' }), f = h('div', { class: 'field' }, h('label', { text: rotulo }), km, auto);
+    const ver = () => { const on = this.semPainel(sel.value); km.hidden = on; auto.hidden = !on; }; sel.addEventListener('change', ver); ver(); return f;
+  },
   /** Caminhão do formulário, do jeito mais simples para o motorista: mostra a placa grande do caminhão de hoje e um botão
       bem visível "Não está com este caminhão? Trocar caminhão". Sem caminhão definido, já abre a lista para ele tocar. */
   caminhaoCampo(sel) {
@@ -31,7 +38,7 @@ const Motorista = {
       const busca = h('input', { type: 'search', class: 'cam-busca', placeholder: 'Digite a placa para achar mais rápido', autocomplete: 'off', 'aria-label': 'Procurar caminhão pela placa', oninput: e => { filtro = e.target.value; preencher(); } });
       preencher();
       box.append(h('div', { class: 'cam-esc-tit', text: sel.value ? 'Com qual caminhão você está?' : 'Qual caminhão você está usando hoje?' }), busca, lista,
-        sel.value ? h('button', { type: 'button', class: 'btn-link cam-cancela', text: 'Voltar: continuo com o ' + sel.value, onclick: () => { escolhendo = false; pinta(); } }) : null);
+        sel.value ? h('button', { type: 'button', class: 'btn-link cam-cancela', text: 'Voltar: continuo com o ' + sel.value, onclick: () => { escolhendo = false; pinta(); } }) : '');
     };
     sel._pintar = () => { escolhendo = !sel.value; pinta(); };      // quando o valor muda por código (rascunho)
     pinta(); return box;
@@ -257,7 +264,7 @@ const Motorista = {
     const raiz = h('div', { class: 'ck' },
       h('div', { class: 'card' }, h('h2', { text: tipo === 'DIARIO' ? 'Checklist diário (antes de sair)' : 'Checklist semanal (completo)' }), feitoHoje ? h('div', { class: 'ck-aviso' }, '✅ Você já enviou este checklist hoje. Só envie outro se trocou de caminhão.',
           tipo === 'DIARIO' && !this.situacaoCk().semanaFeita ? h('button', { class: 'btn small', type: 'button', text: '🗂️ Fazer o semanal agora', onclick: () => { this.tipoCk = 'SEMANAL'; this._ckEscolheu = true; App.abrirAba('checklists'); window.scrollTo(0, 0); } }) : null) : null,
-        h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'field' }, h('label', { text: 'KM atual' }), km),
+        h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), this.campoKm(placa, km, 'KM atual'),
         h('div', { class: 'ck-leg' }, h('span', { class: 'ok' }, h('i', { text: '✓' }), 'Ok: funcionando bem'), h('span', { class: 'warn' }, h('i', { text: '!' }), 'Atenção: algo estranho ou gasto'), h('span', { class: 'bad' }, h('i', { text: '✕' }), 'Ruim: defeito (a oficina é avisada)'),
           h('button', { class: 'btn small secondary', type: 'button', text: '? Como fazer', onclick: () => Ajuda.abrir('checklist') })), h('small', { class: 'ck-imp-leg', text: '⛔ item impeditivo: marcado como Ruim, o caminhão fica bloqueado na hora e a oficina é avisada.' }), contFotos));
     mod.categorias.forEach(c => {
@@ -292,7 +299,7 @@ const Motorista = {
       setTimeout(() => { void el.offsetWidth; el.classList.add('ck-alerta'); try { if (navigator.vibrate) navigator.vibrate(90); } catch (e) { /* sem vibrar */ } setTimeout(() => el.classList.remove('ck-alerta'), 1500); }, 380); };
     const pare = (el, texto) => { alerta(el); mensagem(msg, texto); return false; };
     const validar = () => {
-      const k = this.numero(km.value);
+      const k = this.kmDe(placa, km);
       if (!placa.value) return pare(placa.closest('.field') || placa, 'Escolha o caminhão.');
       if (!(k > 0)) return pare(km.closest('.field') || km, 'Informe o KM atual.');
       const falta = Object.keys(linhas).filter(n => !linhas[n].hidden && !resp[n]); if (falta.length) { falta.forEach(n => linhas[n].classList.add('falta')); return pare(linhas[falta[0]], falta.length === 1 ? 'Falta responder: ' + falta[0] + '.' : 'Falta responder ' + falta.length + ' itens (marcados em vermelho). O primeiro é: ' + falta[0] + '.'); }
@@ -322,7 +329,7 @@ const Motorista = {
         finally { clearInterval(pinta); }
         const fotos = fotosCx.valor(); fotos.itens = {}; Object.keys(fotoItem).forEach(n => { if (fotoItem[n].estado === 'ok' && fotoItem[n].id) fotos.itens[n] = fotoItem[n].id; });
         env.textContent = 'Enviando…';
-        const r = await API.chamar('enviarChecklist', { tipo, envioId: ped.envioId, placa: placa.value, km: this.numero(km.value), itens, fotos, outro: outroTx.value.trim() ? { descricao: outroTx.value.trim(), status: outroSt.v } : null }, { manter: true });
+        const r = await API.chamar('enviarChecklist', { tipo, envioId: ped.envioId, placa: placa.value, km: this.kmDe(placa, km), itens, fotos, outro: outroTx.value.trim() ? { descricao: outroTx.value.trim(), status: outroSt.v } : null }, { manter: true });
         fila.tirar(tipo); Motorista._ckEnviando = false; apagarRasc(); this.tipoCk = null; this._ckEscolheu = false; App.recarregar(true);
         (d.checklists = d.checklists || []).push({ id: r.id, tipo: r.tipo || tipo, data: Motorista.hoje(), aprovacao: 'PENDENTE', placa: placa.value, protocolo: r.protocolo });   // o seletor já mostra "feito" sem esperar
         const m = abrirModal(r.bloqueado ? 'Caminhão BLOQUEADO 🔴' : 'Checklist enviado ✅', h('div', { class: 'ck-ok' }, h('p', {}, h('b', { text: r.protocolo })),
@@ -423,7 +430,7 @@ const Motorista = {
     pintaNota(); nBox.append(nInp);
     const ehDiesel = () => /^Diesel/i.test(prod.value); prod.onchange = () => { aBloco.hidden = !ehDiesel(); }; aBloco.hidden = !ehDiesel();
     env.onclick = async () => {
-      mensagem(msg, ''); const l = this.numero(lit.value), v = this.numero(val.value), k = this.numero(km.value);
+      mensagem(msg, ''); const l = this.numero(lit.value), v = this.numero(val.value), k = this.kmDe(placa, km);
       if (!placa.value) return mensagem(msg, 'Escolha o caminhão.'); if (!(l > 0)) return mensagem(msg, 'Informe os litros.'); if (!(v > 0)) return mensagem(msg, 'Informe o valor.'); if (!(k > 0)) return mensagem(msg, 'Informe o KM.');
       let dArla = null;
       if (ehDiesel()) {
@@ -444,7 +451,7 @@ const Motorista = {
     this._rascAb = rasc; calc();
     card.append(h('h2', { text: 'Lançar abastecimento' }), rasc.aviso || '',
       h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Data' }), data), h('div', { class: 'field' }, h('label', { text: 'Hora (opcional)' }), hora)),
-      h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), h('div', { class: 'field' }, h('label', { text: 'KM' }), km), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
+      h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'Produto' }), prod), this.campoKm(placa, km, 'KM'), h('div', { class: 'field' }, h('label', { text: 'Litros' }), lit), h('div', { class: 'field' }, h('label', { text: 'Valor total' }), val)),
       unit, aBloco, nBox, msg, h('div', { class: 'modal-actions' }, env), h('small', { class: 'hint', text: 'Quando a fatura do posto chegar, o sistema confere sozinho.' }));
     return h('div', {}, card,
       ult.length ? h('div', { class: 'card' }, h('h2', { text: 'Últimos lançamentos' }), ...ult.map(a => this.linhaAbast(a))) : null);
@@ -469,7 +476,7 @@ const Motorista = {
     const card = h('div', { class: 'card' });
     const rasc = this._rascDf = this.rascForm('defeito', card, { placa, item, km, desc, grav: { get: () => grav.v, set: v => { const b = [...seg.querySelectorAll('button')][v === 'bad' ? 1 : 0]; if (b) b.click(); } }, parado: { get: () => parado.checked ? '1' : '', set: v => { parado.checked = !!v; } } });
     card.append(h('h2', { text: 'Defeito no caminhão' }), rasc.aviso || '', h('p', { class: 'hint', text: 'Para algo errado no caminhão sem precisar fazer o checklist. Vai direto para a oficina.' }),
-      h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'O que é' }), item), h('div', { class: 'field' }, h('label', { text: 'KM' }), km)),
+      h('div', { class: 'field' }, h('label', { text: 'Caminhão' }), this.caminhaoCampo(placa)), h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', { text: 'O que é' }), item), this.campoKm(placa, km, 'KM')),
       h('div', { class: 'field' }, h('label', { text: 'Descreva' }), desc), h('div', { class: 'field' }, h('label', { text: 'Gravidade' }), seg), linhaParado, msg, h('div', { class: 'modal-actions' }, env));
     return h('div', {}, card,
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus relatos' }), ...meus.map(o => this.linhaOc(o))) : null);
@@ -561,7 +568,7 @@ const Motorista = {
     card.append(h('h2', { text: 'Lançar manutenção' }), rasc.aviso || '', lista || '',
       h('p', { class: 'hint', text: 'Fez algum serviço no caminhão na rua (engraxamento, lâmpada, borracharia…)? Lance aqui. Ele só entra no histórico do caminhão depois que a gestão aprovar.' }),
       campo('Caminhão', this.caminhaoCampo(placa)), campo('Data', data), campo('O que foi feito', sugestoes(serv, () => SUG, { nome: true })),
-      h('div', { class: 'row' }, campo('KM', km), campo('Valor', val)), campo('Onde foi feito', local), campo('Observação', obs),
+      h('div', { class: 'row' }, this.campoKm(placa, km, 'KM'), campo('Valor', val)), campo('Onde foi feito', local), campo('Observação', obs),
       campo('Nota / recibo', caixa), campoGar, msg, h('div', { class: 'modal-actions' }, env));
     return h('div', {}, card,
       meus.length ? h('div', { class: 'card' }, h('h2', { text: 'Seus lançamentos' }), ...meus.map(x => this.linhaManut(x))) : null);
